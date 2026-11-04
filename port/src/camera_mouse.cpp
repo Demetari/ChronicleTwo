@@ -15,6 +15,7 @@
 #include "mapparts.hpp"
 #include "mglib_port.hpp"
 #include "scenesnd.hpp"
+#include "rea_mod.hpp"
 
 namespace {
 struct Vec {
@@ -400,11 +401,14 @@ bool MouseCameraEye(CCameraControl &camera, float &heading, float &tilt, float y
     heading = std::remainder(heading - yaw, 2 * std::numbers::pi_v<float>);
     // An existing controller overshoot is preserved when the mouse is idle or
     // turns away from that boundary, matching the reference eye-angle rules.
+    // game.rea_wider_tilt: eye tilt reaches +/-85 deg instead of retail ~[-57, +37] deg; no spring-back here.
+    const float lo = ReaMod(&Config::rea_wider_tilt) ? -85.0f * std::numbers::pi_v<float> / 180.0f : -1.0f;
+    const float hi = ReaMod(&Config::rea_wider_tilt) ? 85.0f * std::numbers::pi_v<float> / 180.0f : 0.65f;
     if (pitch > 0) {
-        tilt = std::max(tilt - pitch, std::min(tilt, -1.0f));
+        tilt = std::max(tilt - pitch, std::min(tilt, lo));
     }
     if (pitch < 0) {
-        tilt = std::min(tilt - pitch, std::max(tilt, 0.65f));
+        tilt = std::min(tilt - pitch, std::max(tilt, hi));
     }
     const Vec ray{.x = 10 * std::sin(heading) * std::cos(tilt), .y = -10 * std::sin(tilt), .z = 10 * std::cos(heading) * std::cos(tilt)};
     Write(camera.ref, Read(camera.pos) + ray);
@@ -476,7 +480,10 @@ float MouseCameraPitch(CCameraControl &camera, float pitch, CCPoly *polys, int c
     }
     const float angle = std::clamp(std::atan2(pending.y, distance) - pitch, -1.5, 1.5);
     const float wanted = param->height + (distance * std::tan(angle) - pending.y) / height_scale;
-    const float delta = (std::clamp(wanted, param->min_height, param->max_height) - param->height) * height_scale;
+    // game.rea_wider_tilt: follow-camera pitch uses +/-85 height instead of the retail param band.
+    const float pitch_lo = ReaMod(&Config::rea_wider_tilt) ? std::min(param->min_height, -85.0f) : param->min_height;
+    const float pitch_hi = ReaMod(&Config::rea_wider_tilt) ? std::max(param->max_height, 85.0f) : param->max_height;
+    const float delta = (std::clamp(wanted, pitch_lo, pitch_hi) - param->height) * height_scale;
     if (!std::isfinite(delta) || delta == 0 || !ClearRise(camera, 0, 0, polys, count)) {
         return 0;
     }

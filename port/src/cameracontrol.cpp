@@ -24,6 +24,7 @@
 #include "mglib_port.hpp"
 #include "photo.hpp"
 #include "platform/config.hpp"
+#include "rea_mod.hpp"
 #include "platform/input.hpp"
 #include "scenesnd.hpp"
 #include "subgame.hpp"
@@ -260,11 +261,15 @@ PORT_OVERRIDE void CCameraControl::MoveCamera(Control *control, float *player_ro
     rise = control->height;
     active->height += rise;
 
-    active->height = std::max(active->height, active->min_height);
+    // game.rea_wider_tilt: allow +/-85 height and skip the rest-angle spring (no recenter).
+    const bool rea_tilt = ReaMod(&Config::rea_wider_tilt);
+    const float tilt_lo = rea_tilt ? std::min(active->min_height, -85.0f) : active->min_height;
+    const float tilt_hi = rea_tilt ? std::max(active->max_height, 85.0f) : active->max_height;
+    active->height = std::max(active->height, tilt_lo);
 
-    active->height = std::min(active->height, active->max_height);
+    active->height = std::min(active->height, tilt_hi);
 
-    if (rise == 0.0f) {
+    if (rise == 0.0f && !rea_tilt) {
         if (active->rest_min_height > active->height) {
             active->height += (active->rest_min_height - active->height) / 20.0f;
         }

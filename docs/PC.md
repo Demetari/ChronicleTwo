@@ -678,6 +678,7 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_abs_3x` | bool | true | | REA mod: REA mod: every ABS gain is multiplied by 3. |
 | `game.rea_stack_255` | bool | true | | REA mod: REA mod: stackable items' stack, owned and bar caps rise to 255 when the item table loads (never lowered). |
 | `game.rea_red_loadbar` | bool | true | | REA mod: red loading bar (fill 255,32,32 / track 50,5,5 instead of retail blue). |
+| `game.rea_wider_tilt` | bool | true | | REA mod: camera tilt reaches +/-85 deg (eye) / +/-85 height and does not spring back to a rest angle. |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |
 | `game.monster_cap` | number | 60 | 24-104, whole | slots a floor uses with `game.more_monsters` on; read once per floor |
 | `game.monster_clip_scale` | number | 1 | 0.25-8 | multiplies every monster's draw distance (`clip_dist`: 500 by default, 800 for some kinds, or a script's value) |

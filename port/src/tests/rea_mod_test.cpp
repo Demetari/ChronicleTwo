@@ -24,3 +24,12 @@ TEST(ReaMod, DropsWaitSixtySecondsOnlyWhileEnabled) {
     pickup.SetItem(position, velocity, PULL_ITEM_ITEM);
     EXPECT_EQ(pickup.wait_time, 300);
 }
+
+TEST(ReaMod, WiderTiltGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_wider_tilt);
+    EXPECT_TRUE(ReaMod(&Config::rea_wider_tilt));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_wider_tilt));
+}

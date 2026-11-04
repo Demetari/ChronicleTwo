@@ -287,6 +287,15 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_spawn_daze") {
         return ReadBool(value, config.rea_spawn_daze);
     }
+    if (name == "game.rea_guard_block") {
+        return ReadBool(value, config.rea_guard_block);
+    }
+    if (name == "game.rea_double_iframes") {
+        return ReadBool(value, config.rea_double_iframes);
+    }
+    if (name == "game.rea_no_oneshot") {
+        return ReadBool(value, config.rea_no_oneshot);
+    }
     if (name == "game.more_monsters") {
         return ReadBool(value, config.more_monsters);
     }
@@ -607,6 +616,9 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_no_kill_cap"] = config.rea_no_kill_cap;
     root["game"]["rea_clip_range"] = config.rea_clip_range;
     root["game"]["rea_spawn_daze"] = config.rea_spawn_daze;
+    root["game"]["rea_guard_block"] = config.rea_guard_block;
+    root["game"]["rea_double_iframes"] = config.rea_double_iframes;
+    root["game"]["rea_no_oneshot"] = config.rea_no_oneshot;
     root["game"]["more_monsters"] = config.more_monsters;
     root["game"]["monster_cap"] = Shortest(config.monster_cap);
     root["game"]["monster_clip_scale"] = Shortest(config.monster_clip_scale);

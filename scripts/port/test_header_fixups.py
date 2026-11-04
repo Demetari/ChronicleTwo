@@ -135,6 +135,20 @@ class UnitFixups(unittest.TestCase):
         self.assertNotIn('30.0f + clip_dist', result)
         self.assertEqual(result.count(chr(10)), source.count(chr(10)))
 
+    def test_checkdamage_guard_iframes_oneshot_helpers(self):
+        source = (Path(__file__).resolve().parents[2] / "ps2/src/actionchara.cpp").read_text(encoding="latin-1")
+        self.assertEqual(source.count("        guarded = guard_flag;"), 1)
+        self.assertEqual(source.count("            damage *= 0.01f * hit->param->critical_rate;"), 1)
+        self.assertEqual(source.count("        battle->AddHp_Point(-damage, 0.0f);"), 1)
+        result = header_fixups.fixup_unit_text("actionchara.cpp", source)
+        self.assertIn("guarded = PortReaGuarded(guard_flag);", result)
+        self.assertIn("PortReaGuardDamage(damage, hit->param->critical_rate);", result)
+        self.assertIn("PortReaGuardBreakClears()", result)
+        self.assertIn("PortReaNoOneshot(damage, now_hp)", result)
+        self.assertIn("PortReaIFrameMul(2)", result)
+        self.assertIn("PortReaIFrameMul(7)", result)
+        self.assertIn("PortReaIFrameMul(3)", result)
+        self.assertEqual(result.count("\n"), source.count("\n"))
     def test_invent_constructor_emitted_exactly_once(self):
         source = "// constructor\ninline CMenuInvent::CMenuInvent() {\n    card_cursor = 0;\n}\n"
         result = header_fixups.fixup_unit_text("inventmn.cpp", source)

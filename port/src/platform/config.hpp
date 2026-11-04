@@ -66,6 +66,12 @@ struct Config : HostSettings {
     bool rea_clip_range = true;
     // game.rea_spawn_daze: REA mod: new spawns start stunned ~1 s (piyori); script/mimic spawns idle 0.5 s (PS2 0.0.0.20 / 23b tune).
     bool rea_spawn_daze = true;
+    // game.rea_guard_block: REA mod: CheckDamage full block + R1 (PadCtrl) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard).
+    bool rea_guard_block = true;
+    // game.rea_double_iframes: REA mod: double post-hit i-frames in CheckDamage (x2->x4, x7->x15, x3->x7; PS2 0.0.0.20).
+    bool rea_double_iframes = true;
+    // game.rea_no_oneshot: REA mod: lethal hits leave 1 HP when now_hp > 1 (PS2 0.0.0.20 no_oneshot).
+    bool rea_no_oneshot = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

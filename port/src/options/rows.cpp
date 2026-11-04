@@ -344,7 +344,11 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_respawns>("game.rea_respawns", "Dungeon respawns", "Monsters respawn in waves every 30 s (PS2 0.0.0.20\ntune: 80/floor, 40 live, 800 range).", {"Off", "On"}),
                              Choice<&Config::rea_no_kill_cap>("game.rea_no_kill_cap", "No 25-kill cap", "Respawn waves do not stop after 25 kills\n(PS2 0.0.0.15).", {"Off", "On"}),
                              Choice<&Config::rea_clip_range>("game.rea_clip_range", "3x monster clip", "Monsters stay drawn/active 3x farther (PS2 0.0.0.20)\nand fade hysteresis rises 30->400.", {"Off", "On"}),
-                             Choice<&Config::rea_spawn_daze>("game.rea_spawn_daze", "Spawn grace daze", "New spawns are stunned ~1 s; chest/mimic/script\nspawns idle 0.5 s instead (PS2 0.0.0.20 / 23b).", {"Off", "On"}),
+                             Choice<&Config::rea_spawn_daze>("game.rea_spawn_daze", "Spawn grace daze", "New spawns are stunned ~1 s; chest/mimic/script\nspawns idle 0.5 s instead (PS2 0.0.0.20 / 23b).", {"Off", "On"}),
+                             Choice<&Config::rea_guard_block>("game.rea_guard_block", "Full guard block", "R1 or guard pose blocks all damage; guard-break hits keep the block\n(PS2 0.0.0.20 / mods/guard).", {"Off", "On"}),
+                             Choice<&Config::rea_double_iframes>("game.rea_double_iframes", "Double i-frames", "Doubles post-hit stun i-frames in CheckDamage (x2->x4, x7->x15, x3->x7).", {"Off", "On"}),
+                             Choice<&Config::rea_no_oneshot>("game.rea_no_oneshot", "No one-shot", "Lethal hits leave 1 HP when you had more than 1 (PS2 0.0.0.20).", {"Off", "On"}),
+
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),
                             Choice<&Config::dungeon_fog>("game.dungeon_fog", "Dungeon fog", "Draws the dungeon floors' fog.", {"Off", "On"}),

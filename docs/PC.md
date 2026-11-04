@@ -680,6 +680,8 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_red_loadbar` | bool | true | | REA mod: red loading bar (fill 255,32,32 / track 50,5,5 instead of retail blue). |
 | `game.rea_wider_tilt` | bool | true | | REA mod: camera tilt reaches +/-85 deg (eye) / +/-85 height and does not spring back to a rest angle. |
 | `game.rea_enemy_stats_25` | bool | true | | REA mod: enemies and bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6 formula). |
+| `game.rea_respawns` | bool | true | | REA mod: dungeon monsters respawn in waves every 30 s (PS2 0.0.0.20 tune: 80/floor, 40 live, 800 range). |
+| `game.rea_no_kill_cap` | bool | true | | REA mod: respawn waves do not stop after 25 floor kills (PS2 0.0.0.15). |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |
 | `game.monster_cap` | number | 60 | 24-104, whole | slots a floor uses with `game.more_monsters` on; read once per floor |
 | `game.monster_clip_scale` | number | 1 | 0.25-8 | multiplies every monster's draw distance (`clip_dist`: 500 by default, 800 for some kinds, or a script's value) |

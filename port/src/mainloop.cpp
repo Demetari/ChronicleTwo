@@ -49,6 +49,7 @@
 #include "platform/paths.hpp"
 #include "play_time.hpp"
 #include "quick_loadout.hpp"
+#include "rea_respawn.hpp"
 #include "save_slots.hpp"
 #include "savedata.hpp"
 #include "scene.hpp"
@@ -511,6 +512,7 @@ PORT_OVERRIDE void MainLoop() {
             MainScene.StepSnd();
             GamePad__2.UpDate();
             PortQuickLoadoutPad();
+            ReaRespawnTick();
             PadCtrl.Update(&GamePad__2);
             PortStepQuickChangeEffect();
             PortDrawQuickChangeBanner();

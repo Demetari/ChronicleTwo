@@ -58,6 +58,10 @@ struct Config : HostSettings {
     bool rea_wider_tilt = true;
     // game.rea_enemy_stats_25: REA mod: enemies/bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6).
     bool rea_enemy_stats_25 = true;
+    // game.rea_respawns: REA mod: dungeon floors respawn monsters in waves (PS2 ISO mod 0.0.0.20 tuning: 30 s / 80 floor / 40 slots).
+    bool rea_respawns = true;
+    // game.rea_no_kill_cap: REA mod: do not stop respawn waves after 25 floor kills (PS2 0.0.0.15 no-25-kill; default on).
+    bool rea_no_kill_cap = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

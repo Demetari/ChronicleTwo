@@ -52,6 +52,8 @@ struct Config : HostSettings {
     bool rea_abs_3x = true;
     // game.rea_stack_255: REA mod: stackable items' stack, owned and bar caps rise to 255 when the item table loads (never lowered).
     bool rea_stack_255 = true;
+    // game.rea_red_loadbar: REA quick-win: red loading bar (default ON)
+    bool rea_red_loadbar = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

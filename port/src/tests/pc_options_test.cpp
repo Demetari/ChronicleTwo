@@ -62,6 +62,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_minimap_opacity",
         "game.rea_abs_3x",
         "game.rea_stack_255",
+        "game.rea_red_loadbar",
         "game.monster_cap",
         "game.monster_clip_scale",
         "game.dungeon_fog",

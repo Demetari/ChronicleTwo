@@ -338,6 +338,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_minimap_opacity>("game.rea_minimap_opacity", "REA minimap opacity", "Fainter minimap backdrop and tiles.", {"Off", "On"}),
                              Choice<&Config::rea_abs_3x>("game.rea_abs_3x", "REA 3x ABS", "Triples every ABS gain.", {"Off", "On"}),
                              Choice<&Config::rea_stack_255>("game.rea_stack_255", "REA 255 stacks", "Stackable items hold up to 255 (applies when item data loads).", {"Off", "On"}),
+                             Choice<&Config::rea_red_loadbar>("game.rea_red_loadbar", "Red loading bar", "REA: red loading bar instead of blue", {"Off", "On"}),
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),
                             Choice<&Config::dungeon_fog>("game.dungeon_fog", "Dungeon fog", "Draws the dungeon floors' fog.", {"Off", "On"}),

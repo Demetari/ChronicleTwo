@@ -179,6 +179,11 @@ UNIT_FIXUPS = [
     # game.skip_intro: the boot's language select and title image load stay; the logo's fade frames are skipped.
     ("nowload.cpp", "    for (; frame <= 22; ++frame, opacity_value += 128) {",
      "    for (; frame <= 22 && !PortSkipIntro(); ++frame, opacity_value += 128) {"),
+    # game.rea_red_loadbar: REA's red loading bar (fill 255,32,32 and track 50,5,5 instead of retail's blues).
+    ("nowload.cpp", "                prim.Color(40, 100, 255, 128);",
+     "                if (PortReaRedLoadBar()) prim.Color(255, 32, 32, 128); else prim.Color(40, 100, 255, 128);"),
+    ("nowload.cpp", "                prim.Color(5, 20, 50, 128);",
+     "                if (PortReaRedLoadBar()) prim.Color(50, 5, 5, 128); else prim.Color(5, 20, 50, 128);"),
     ("editeff.cpp", "\ninline CMapParts::CMapParts() { Initialize(); }", "\n"),
     # sgLoopGyoRace's ending keeps its event record in an anonymous union, which a CSceneEventData with a
     # constructor cannot sit in on the host; a plain local, memset as retail does, replaces it.

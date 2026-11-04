@@ -62,6 +62,10 @@ struct Config : HostSettings {
     bool rea_respawns = true;
     // game.rea_no_kill_cap: REA mod: do not stop respawn waves after 25 floor kills (PS2 0.0.0.15 no-25-kill; default on).
     bool rea_no_kill_cap = true;
+    // game.rea_clip_range: REA mod: 3x monster draw/clip range + CheckView hysteresis 30->400 (PS2 0.0.0.20).
+    bool rea_clip_range = true;
+    // game.rea_spawn_daze: REA mod: new spawns start stunned ~1 s (piyori); script/mimic spawns idle 0.5 s (PS2 0.0.0.20 / 23b tune).
+    bool rea_spawn_daze = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

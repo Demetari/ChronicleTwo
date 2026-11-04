@@ -215,7 +215,18 @@ void PortMonsterLogPlaced(int requested) {
     CT_LOG_INFO(Data, "monsters: floor placed {} of {} requested, {} slots", placed, requested, active_monsters);
 }
 
-float PortMonsterClipScale() { return ConfigGet().monster_clip_scale; }
+float PortMonsterClipScale() {
+    float scale = ConfigGet().monster_clip_scale;
+    // PS2 ISO mod 0.0.0.20: clip 800->2400 and script SET_CLIP x20->x60 (3x).
+    if (ReaMod(&Config::rea_clip_range)) {
+        scale *= 3.0f;
+    }
+    return scale;
+}
+
+float PortMonsterClipHysteresis() {
+    return ReaMod(&Config::rea_clip_range) ? 400.0f : 30.0f;
+}
 
 // game.rea_enemy_stats_25: PS2 gen6 +25% at spawn — (v*5+2)/4, matching mods/v0006/gen6.py.
 int PortReaEnemyStat25(int value) {

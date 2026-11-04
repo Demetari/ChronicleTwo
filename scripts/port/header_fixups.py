@@ -274,6 +274,9 @@ UNIT_FIXUPS = [
     # game.monster_clip_scale stretches how far away monsters are still drawn.
     ("monster.cpp", "    clip_dist = 500.0f;", "    clip_dist = 500.0f * PortMonsterClipScale();"),
     ("monster.cpp", "monster->clip_dist = 800.0f;", "monster->clip_dist = 800.0f * PortMonsterClipScale();"),
+    # game.rea_clip_range: CheckView hysteresis 30 -> 400 (PS2 0.0.0.20) via PortMonsterClipHysteresis().
+    ("monster.cpp", "        if (!(target_dist <= 30.0f + clip_dist) || rank >= rank_limit) {",
+     "        if (!(target_dist <= PortMonsterClipHysteresis() + clip_dist) || rank >= rank_limit) {"),
     # game.rea_enemy_stats_25: +25% life/attack/defense at SetActiveMonster spawn (PS2 gen6).
     ("monster.cpp", "    monster->max_life = monster->life = tbl->life;",
      "    monster->max_life = monster->life = PortReaEnemyStat25(tbl->life);"),

@@ -127,6 +127,14 @@ class UnitFixups(unittest.TestCase):
         self.assertIn("PortReaEnemyStat25(tbl->defense)", result)
         self.assertEqual(result.count("\n"), source.count("\n"))
 
+    def test_clip_range_hysteresis_uses_port_helper(self):
+        source = (Path(__file__).resolve().parents[2] / 'ps2/src/monster.cpp').read_text(encoding='latin-1')
+        self.assertEqual(source.count('target_dist <= 30.0f + clip_dist'), 1)
+        result = header_fixups.fixup_unit_text('monster.cpp', source)
+        self.assertIn('PortMonsterClipHysteresis() + clip_dist', result)
+        self.assertNotIn('30.0f + clip_dist', result)
+        self.assertEqual(result.count(chr(10)), source.count(chr(10)))
+
     def test_invent_constructor_emitted_exactly_once(self):
         source = "// constructor\ninline CMenuInvent::CMenuInvent() {\n    card_cursor = 0;\n}\n"
         result = header_fixups.fixup_unit_text("inventmn.cpp", source)

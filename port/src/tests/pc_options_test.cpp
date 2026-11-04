@@ -67,6 +67,8 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_enemy_stats_25",
         "game.rea_respawns",
         "game.rea_no_kill_cap",
+        "game.rea_clip_range",
+        "game.rea_spawn_daze",
         "game.monster_cap",
         "game.monster_clip_scale",
         "game.dungeon_fog",

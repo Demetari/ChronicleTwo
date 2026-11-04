@@ -24,6 +24,8 @@ struct SlotState {
     bool                  live = false;
     bool                  respawned = false;
     int                   refer = -1;
+    int                   idle = 0; // frames left pinned in place (spawn grace mid-floor)
+    float                 pos[4] = {};
 };
 
 std::array<SlotState, MONSTER_ACTIVE_MAX> g_slots;
@@ -69,6 +71,11 @@ CActiveMonster *Place(int refer, float *pos) {
         state.live = true;
         state.respawned = true;
         state.refer = refer;
+    }
+    // PORT_PLAN #17: wave respawns get the 1 s piyori daze (PS2 0.0.0.20 / 23b).
+    if (ReaSpawnDaze() && (monster->attrib & MONSTER_ATTRIB_NO_DAMAGE) == 0) {
+        monster->req_prog = MONSTER_PROG_PIYORI;
+        monster->piyori_time = kReaSpawnDazeFrames;
     }
     return monster;
 }
@@ -163,6 +170,23 @@ void ReaRespawnTick() {
                 state.monster = monster;
                 state.live = true;
                 state.refer = -1;
+                if (ReaSpawnDaze()) {
+                    if (g_ticks_since_load <= 2) {
+                        // Floor's own population: 1 s spawn daze.
+                        if ((monster->attrib & MONSTER_ATTRIB_NO_DAMAGE) == 0) {
+                            monster->req_prog = MONSTER_PROG_PIYORI;
+                            monster->piyori_time = kReaSpawnDazeFrames;
+                        }
+                    } else {
+                        // Mid-floor spawn (mimic/chest/script): no stun, short idle pin.
+                        monster->GetPosition(state.pos);
+                        state.idle = kReaSpawnIdleFrames;
+                    }
+                }
+            }
+            if (state.idle > 0) {
+                --state.idle;
+                monster->SetPosition(state.pos);
             }
             continue;
         }
@@ -187,3 +211,5 @@ int ReaRespawnWaveSize(int ticks_since_load, int ticks_since_wave, int alive, in
     const int room = std::min(slot_cap - alive, kReaRespawnFloorTotal - floor_total);
     return room <= 0 ? 0 : std::min(room, want);
 }
+
+bool ReaSpawnDaze() { return ReaMod(&Config::rea_spawn_daze); }

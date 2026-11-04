@@ -45,3 +45,20 @@ TEST(ReaMod, RespawnGatesFollowMasterAndFeatures) {
     EXPECT_FALSE(ReaMod(&Config::rea_respawns));
     EXPECT_FALSE(ReaMod(&Config::rea_no_kill_cap));
 }
+
+TEST(ReaRespawn, SpawnDazeTuneMatches23b) {
+    EXPECT_EQ(kReaSpawnDazeFrames, 60);
+    EXPECT_EQ(kReaSpawnIdleFrames, 30);
+}
+
+TEST(ReaMod, ClipAndSpawnDazeGates) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_clip_range);
+    ASSERT_TRUE(ConfigGet().rea_spawn_daze);
+    EXPECT_TRUE(ReaMod(&Config::rea_clip_range));
+    EXPECT_TRUE(ReaSpawnDaze());
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_clip_range));
+    EXPECT_FALSE(ReaSpawnDaze());
+}

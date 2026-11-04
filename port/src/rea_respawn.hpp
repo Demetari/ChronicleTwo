@@ -16,6 +16,11 @@ constexpr float kReaRespawnMinDistance = 800.0f;
 // PS2 respawn_v2 CFG+0x28 goal; with game.rea_no_kill_cap off, waves stop once floor kills reach this.
 constexpr int kReaRespawnKillCap = 25;
 
+// PORT_PLAN #17 spawn grace (PS2 0.0.0.20 / PC 0.0.0.23b Rick tune): per-spawn daze / short idle.
+constexpr int kReaSpawnDazeFrames = 60;  // 1 s piyori (1/3 of PS2 180)
+constexpr int kReaSpawnIdleFrames = 30;  // 0.5 s pin for script/mimic/chest mid-floor spawns
+bool ReaSpawnDaze();
+
 // Called at the end of the floor monster load (LoadMonsterFile): resets the floor state.
 void ReaRespawnFloorLoaded();
 // Once a frame from the main loop while a dungeon floor is in control.

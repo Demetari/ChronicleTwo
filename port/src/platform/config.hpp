@@ -66,7 +66,7 @@ struct Config : HostSettings {
     bool rea_clip_range = true;
     // game.rea_spawn_daze: REA mod: new spawns start stunned ~1 s (piyori); script/mimic spawns idle 0.5 s (PS2 0.0.0.20 / 23b tune).
     bool rea_spawn_daze = true;
-    // game.rea_guard_block: REA mod: CheckDamage full block + R1 (PadCtrl) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard).
+    // game.rea_guard_block: REA mod: CheckDamage full block + R1 (GamePad__2) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard).
     bool rea_guard_block = true;
     // game.rea_double_iframes: REA mod: double post-hit i-frames in CheckDamage (x2->x4, x7->x15, x3->x7; PS2 0.0.0.20).
     bool rea_double_iframes = true;

@@ -1,8 +1,8 @@
 #include "common.h"
 
 #include "actionchara.hpp"
+#include "mainloop.hpp"
 #include "menu_world.hpp"
-#include "padcontrol.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 
@@ -12,12 +12,12 @@ PORT_OVERRIDE void CActionChara::DrawEffect() {
     PortRetailDrawEffect();
 }
 
-// PORT_PLAN #24: treat scripted guard_flag or held R1 (PadCtrl, not a raw pad address) as guarding.
+// PORT_PLAN #24: treat scripted guard_flag or held R1 (GamePad__2, not a raw pad address) as guarding.
 int PortReaGuarded(int guard_flag) {
     if (guard_flag != 0) {
         return 1;
     }
-    if (ReaMod(&Config::rea_guard_block) && PadCtrl.Btn(PAD_BTN_R1_HELD) != 0) {
+    if (ReaMod(&Config::rea_guard_block) && GamePad__2.On(PAD_R1) != 0) {
         return 1;
     }
     return 0;

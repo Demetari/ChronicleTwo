@@ -684,7 +684,7 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_no_kill_cap` | bool | true | | REA mod: respawn waves do not stop after 25 floor kills (PS2 0.0.0.15). |
 | `game.rea_clip_range` | bool | true | | REA mod: 3x monster draw/clip range (800->2400, script x20->x60) and CheckView hysteresis 30->400 (PS2 0.0.0.20); stacks with `game.monster_clip_scale`. |
 | `game.rea_spawn_daze` | bool | true | | REA mod: new floor/respawn spawns are stunned ~1 s (60 frames); mid-floor script/mimic/chest spawns idle 0.5 s instead (PS2 0.0.0.20 / 23b tune). |
-| `game.rea_guard_block` | bool | true | | REA mod: CheckDamage full block + R1 (PadCtrl) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard). |
+| `game.rea_guard_block` | bool | true | | REA mod: CheckDamage full block + R1 (GamePad__2) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard). |
 | `game.rea_double_iframes` | bool | true | | REA mod: double post-hit i-frames in CheckDamage (x2->x4, x7->x15, x3->x7; PS2 0.0.0.20). |
 | `game.rea_no_oneshot` | bool | true | | REA mod: lethal hits leave 1 HP when now_hp > 1 (PS2 0.0.0.20 no_oneshot). |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |

@@ -40,7 +40,7 @@ TEST(ReaMod, EnemyStat25ScalesOnlyWhileEnabled) {
     ReaModTestScope rea;
     ASSERT_TRUE(ConfigGet().rea_mod);
     ASSERT_TRUE(ConfigGet().rea_enemy_stats_25);
-    EXPECT_EQ(PortReaEnemyStat25(100), 126); // (100*5+2)/4
+    EXPECT_EQ(PortReaEnemyStat25(100), 125); // (100*5+2)/4 integer
     EXPECT_EQ(PortReaEnemyStat25(4), 5);     // (4*5+2)/4
     EXPECT_EQ(PortReaEnemyStat25(0), 0);
     g_rea_force_retail = true;

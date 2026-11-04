@@ -64,6 +64,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_stack_255",
         "game.rea_red_loadbar",
         "game.rea_wider_tilt",
+        "game.rea_enemy_stats_25",
         "game.monster_cap",
         "game.monster_clip_scale",
         "game.dungeon_fog",

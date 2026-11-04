@@ -5,6 +5,8 @@
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 
+int PortReaEnemyStat25(int value);
+
 // REA mod features (C:/REA/build/PORT_PLAN_REA.md). Each test opts into the REA settings for its own scope.
 
 TEST(ReaMod, DropsWaitSixtySecondsOnlyWhileEnabled) {
@@ -33,3 +35,15 @@ TEST(ReaMod, WiderTiltGateFollowsMasterAndFeature) {
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_wider_tilt));
 }
+
+TEST(ReaMod, EnemyStat25ScalesOnlyWhileEnabled) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_enemy_stats_25);
+    EXPECT_EQ(PortReaEnemyStat25(100), 126); // (100*5+2)/4
+    EXPECT_EQ(PortReaEnemyStat25(4), 5);     // (4*5+2)/4
+    EXPECT_EQ(PortReaEnemyStat25(0), 0);
+    g_rea_force_retail = true;
+    EXPECT_EQ(PortReaEnemyStat25(100), 100);
+}
+

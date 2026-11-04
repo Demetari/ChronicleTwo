@@ -119,6 +119,14 @@ class UnitFixups(unittest.TestCase):
         self.assertIn("if (PortReaRedLoadBar()) prim.Color(255, 32, 32, 128);", result)
         self.assertEqual(result.count("\n"), source.count("\n"))
 
+    def test_enemy_stats_25_scales_spawn_life_attack_defense(self):
+        source = (Path(__file__).resolve().parents[2] / "ps2/src/monster.cpp").read_text()
+        result = header_fixups.fixup_unit_text("monster.cpp", source)
+        self.assertIn("PortReaEnemyStat25(tbl->life)", result)
+        self.assertIn("PortReaEnemyStat25(tbl->attack)", result)
+        self.assertIn("PortReaEnemyStat25(tbl->defense)", result)
+        self.assertEqual(result.count("\n"), source.count("\n"))
+
     def test_invent_constructor_emitted_exactly_once(self):
         source = "// constructor\ninline CMenuInvent::CMenuInvent() {\n    card_cursor = 0;\n}\n"
         result = header_fixups.fixup_unit_text("inventmn.cpp", source)

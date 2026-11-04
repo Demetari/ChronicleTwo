@@ -274,6 +274,13 @@ UNIT_FIXUPS = [
     # game.monster_clip_scale stretches how far away monsters are still drawn.
     ("monster.cpp", "    clip_dist = 500.0f;", "    clip_dist = 500.0f * PortMonsterClipScale();"),
     ("monster.cpp", "monster->clip_dist = 800.0f;", "monster->clip_dist = 800.0f * PortMonsterClipScale();"),
+    # game.rea_enemy_stats_25: +25% life/attack/defense at SetActiveMonster spawn (PS2 gen6).
+    ("monster.cpp", "    monster->max_life = monster->life = tbl->life;",
+     "    monster->max_life = monster->life = PortReaEnemyStat25(tbl->life);"),
+    ("monster.cpp", "    monster->attack = tbl->attack;",
+     "    monster->attack = PortReaEnemyStat25(tbl->attack);"),
+    ("monster.cpp", "    monster->defense = tbl->defense;",
+     "    monster->defense = PortReaEnemyStat25(tbl->defense);"),
     ("runscript_opcodes.cpp", "nowMonster->clip_dist = 20.0f * GetStackFloat(stack);",
      "nowMonster->clip_dist = 20.0f * GetStackFloat(stack) * PortMonsterClipScale();"),
     # game.dungeon_fog turns dungeon fog off; game.fog_scale pushes it out. game.map_far_scale draws map parts further.

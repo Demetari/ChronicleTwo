@@ -28,6 +28,7 @@
 #include "monster_memory.hpp"
 #include "platform/arena.hpp"
 #include "platform/config.hpp"
+#include "rea_mod.hpp"
 #include "platform/model_assets.hpp"
 #include "snd_mngr.hpp"
 #include "sound_port.hpp"
@@ -215,6 +216,19 @@ void PortMonsterLogPlaced(int requested) {
 }
 
 float PortMonsterClipScale() { return ConfigGet().monster_clip_scale; }
+
+// game.rea_enemy_stats_25: PS2 gen6 +25% at spawn — (v*5+2)/4, matching mods/v0006/gen6.py.
+int PortReaEnemyStat25(int value) {
+    if (!ReaMod(&Config::rea_enemy_stats_25)) {
+        return value;
+    }
+    if (value <= 0) {
+        return value;
+    }
+    const int scaled = (value * 5 + 2) / 4;
+    return scaled > 0x7fff ? 0x7fff : scaled;
+}
+
 bool  PortDngFogOn() { return ConfigGet().dungeon_fog; }
 float PortDngFogScale() { return ConfigGet().fog_scale; }
 float PortMapFarScale() { return ConfigGet().map_far_scale; }

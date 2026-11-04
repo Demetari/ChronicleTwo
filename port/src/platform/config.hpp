@@ -56,6 +56,8 @@ struct Config : HostSettings {
     bool rea_red_loadbar = true;
     // game.rea_wider_tilt: REA mod: camera tilt reaches +/-85 deg (eye) / +/-85 height, and does not spring back to a rest angle.
     bool rea_wider_tilt = true;
+    // game.rea_enemy_stats_25: REA mod: enemies/bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6).
+    bool rea_enemy_stats_25 = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

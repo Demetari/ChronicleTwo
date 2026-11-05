@@ -31,7 +31,7 @@ marked as already covered, or ported onto the main line on its own. Main line wi
 | `game.rea_shop_bar` | ported, 0.0.0.37 | pairs with 0.0.0.36 shop sort |
 | `game.rea_blessing` | to port | blessing chest + level hooks; saved in `pc.blessings` |
 | `game.rea_guests`, `game.rea_full_start`, `game.rea_lost_rescue`, `game.rea_death_escape`, `game.rea_loot_x3` | to port | check `game.rea_abs_3x` and UNSTUCK overlap first |
-| `game.rea_ridepod_storage` | to port | |
+| `game.rea_ridepod_storage` | ported, 0.0.0.37 | |
 | `game.rea_relocator` | to port | check against main respawn spacing |
 | `game.rea_bigfloors` | to port | 20x16 random floors |
 | `game.rea_fog_view` | probably covered | 0.0.0.28 defaults set fog and map distance to 400% |

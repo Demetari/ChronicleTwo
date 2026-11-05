@@ -7,6 +7,7 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
 - **Fish race underwater wobble** now draws. The race already ran, but its full-screen water raster drew nothing on PC. It now builds retail's 48-row strip natively. From Tornel's rea-mods work.
 
 - **Shop bar unload** (`game.rea_shop_bar`, on; PS2 ISO mod 0.0.0.22c): opening a shop moves your six action-bar items into the bag, so you can sell or sort them; closing the shop puts them back. From Tornel's rea-mods work.
+- **Ridepod storage early** (`game.rea_ridepod_storage`, on): the bag has its expanded Ridepod size (144) from the start, without waiting for Steve. Applies to new games and to saves when they load. From Tornel's rea-mods work.
 
 ## Fixed
 - **The PC port builds again outside Tornel's machine.** It pointed at an engine (Kazarov) commit that only existed there. The build now uses the public engine plus two small REA patches in `tools/kazarov-patches`, applied automatically:

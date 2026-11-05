@@ -34,3 +34,12 @@ TEST(ReaMod, ShopBarGateFollowsMasterAndFeature) {
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_shop_bar));
 }
+
+// 0.0.0.37 (from rea-mods): the early Ridepod bag follows game.rea_mod and its own key.
+TEST(ReaMod, RidepodStorageGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_ridepod_storage);
+    EXPECT_TRUE(ReaMod(&Config::rea_ridepod_storage));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_ridepod_storage));
+}

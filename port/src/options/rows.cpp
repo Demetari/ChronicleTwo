@@ -412,6 +412,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_red_loadbar>("game.rea_red_loadbar", "Red loading bar", "Red loading bar (PS2 mod).", {"Off", "On"}),
                              Choice<&Config::rea_shop_sort>("game.rea_shop_sort", "Shop sort", "Select in shop bag pane sorts inventory (PS2 0.0.0.22c).", {"Off", "On"}),
                              Choice<&Config::rea_shop_bar>("game.rea_shop_bar", "Shop bar unload", "Action-bar items move into the bag while a shop\nis open and return when it closes (PS2 0.0.0.22c).", {"Off", "On"}),
+                             Choice<&Config::rea_ridepod_storage>("game.rea_ridepod_storage", "Ridepod storage early", "Unlocks the expanded item bag (144 slots) without\nwaiting for Steve and the Ridepod story.", {"Off", "On"}),
                              Choice<&Config::rea_purple_orbs>("game.rea_purple_orbs", "Purple orbs", "Purple ABS orbs (PS2 mod 0.0.0.22).", {"Off", "On"}),
                              Choice<&Config::rea_backfloors>("game.rea_backfloors", "Back floors", "A pink ? spot opens a back floor with a Back Floor Key (+10% mob life/attack\nper level). Stamina = timer: 100->0 in 4 min, +10 per kill; at 0, -2% HP/sec (min 1 HP).", {"Off", "On"}),
                              Choice<&Config::rea_backfloor_pit>("game.rea_backfloor_pit", "Back floor pit", "Falling off a floor also enters its back floor\n(same key needed). (Original): Off.", {"Off (Original)", "On"}),

@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "dng_object.hpp"
+#include "camera_control_port.hpp"
 #include "dng_pickup_port.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
@@ -43,6 +44,23 @@ TEST(ReaMod, PickupRangeGateFollowsMasterAndFeature) {
     EXPECT_TRUE(ReaMod(&Config::rea_pickup_range));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_pickup_range));
+}
+
+TEST(ReaMod, CamcolProbeExtentsCoverWiderTilt) {
+    EXPECT_FLOAT_EQ(PortReaCamcolMargin(), 15.0f);
+    EXPECT_FLOAT_EQ(PortReaCamcolProbeHi(37.0f), 85.0f);
+    EXPECT_FLOAT_EQ(PortReaCamcolProbeHi(90.0f), 90.0f);
+    EXPECT_FLOAT_EQ(PortReaCamcolProbeLo(-57.0f), -85.0f);
+    EXPECT_FLOAT_EQ(PortReaCamcolProbeLo(-90.0f), -90.0f);
+}
+
+TEST(ReaMod, CamcolGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_camcol);
+    EXPECT_TRUE(ReaMod(&Config::rea_camcol));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_camcol));
 }
 
 TEST(ReaMod, WiderTiltGateFollowsMasterAndFeature) {

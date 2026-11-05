@@ -56,6 +56,8 @@ struct Config : HostSettings {
     bool rea_red_loadbar = true;
     // game.rea_wider_tilt: REA mod: camera tilt reaches +/-85 deg (eye) / +/-85 height, and does not spring back to a rest angle.
     bool rea_wider_tilt = true;
+    // game.rea_camcol: REA mod: CheckGround vertical probe covers +/-85 with margin 15 (PS2 22d/22e camcol; pairs with wider tilt).
+    bool rea_camcol = true;
     // game.rea_enemy_stats_25: REA mod: enemies/bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6).
     bool rea_enemy_stats_25 = true;
     // game.rea_respawns: REA mod: dungeon floors respawn monsters in waves (PS2 ISO mod 0.0.0.20 tuning: 30 s / 80 floor / 40 slots).

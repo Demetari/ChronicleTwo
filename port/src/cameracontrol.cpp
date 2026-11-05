@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include "camera_control_port.hpp"
+#include "gameutil.hpp"
 #include "first_person_walk.hpp"
 
 #define CAMERA_CONTROL_USE_RETAIL_ASSIGNMENT
@@ -365,6 +366,115 @@ PORT_OVERRIDE void CCameraControl::Step(int frames) {
             MeasureControlPose(*this);
         } else {
             angle = next_angle = angle_h;
+        }
+    }
+}
+
+
+// PORT_PLAN sec4 step 16 / #34: PS2 22d/22e camcol vertical probe (margin 15, +/-85).
+float PortReaCamcolMargin() {
+    return 15.0f;
+}
+
+float PortReaCamcolProbeHi(float max_height) {
+    return max_height > 85.0f ? max_height : 85.0f;
+}
+
+float PortReaCamcolProbeLo(float min_height) {
+    return min_height < -85.0f ? min_height : -85.0f;
+}
+
+PORT_OVERRIDE void CCameraControl::CheckGround(CCPoly *polys, int poly_count) {
+    int              ceiling_index;
+    float            target[4];
+    int              indices[0x20];
+    float            from[4];
+    float            line_high[4];
+    float            line_low[4];
+    float            hits[0x20][4];
+    float            hit_info[4];
+    float            floor_normal[4];
+    float            ceiling_normal[4];
+    CameraCtrlParam *active;
+    float            top;
+    float            bottom;
+    int              floor_index;
+    int              count;
+    int              i;
+
+    active = GetActiveParam();
+
+    if (check_ref_on) {
+        *(u_long128 *) target = *(u_long128 *) check_ref;
+        target[1] += follow_offset[1];
+    } else {
+        *(u_long128 *) target = *(u_long128 *) next_ref;
+    }
+
+    const bool  camcol = ReaMod(&Config::rea_camcol);
+    const float hi = camcol ? PortReaCamcolProbeHi(active->max_height) : active->max_height;
+    const float lo = camcol ? PortReaCamcolProbeLo(active->min_height) : active->min_height;
+    const float floor_clear = camcol ? PortReaCamcolMargin() : active->ground_space;
+    const float ceiling_clear = camcol ? PortReaCamcolMargin() : 20.0f;
+
+    *(u_long128 *) from = *(u_long128 *) next_pos;
+    *(u_long128 *) line_high = *(u_long128 *) next_pos;
+    *(u_long128 *) line_low = *(u_long128 *) next_pos;
+    line_high[1] = 20.0f + (target[1] + hi);
+    line_low[1] = (target[1] + lo) - floor_clear;
+    top = line_high[1];
+    bottom = line_low[1];
+
+    if (CheckHit(polys, poly_count, from, line_high, hit_info, 1, 0) >= 0) {
+        top = hit_info[1];
+    }
+
+    if (CheckHit(polys, poly_count, from, line_low, hit_info, 1, 0) >= 0) {
+        bottom = hit_info[1];
+    }
+
+    ceiling_index = -1;
+    floor_index = ceiling_index;
+    line_high[1] = 2.0f + top;
+    line_low[1] = bottom - 2.0f;
+    count = CheckHits(polys, poly_count, line_high, line_low, 0x20, indices, hits, 1, 0);
+
+    for (i = 0; i < count; i++) {
+        if (hits[i][1] <= 1.0f + top) {
+            sceVu0Normalize(floor_normal, polys[indices[i]].normal);
+
+            if (next_pos[1] - hits[i][1] < floor_clear) {
+                if (floor_normal[1] > 0.5f) {
+                    floor_index = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    for (count--; count >= 0; count--) {
+        if (!(hits[count][1] < bottom - 1.0f)) {
+            sceVu0Normalize(ceiling_normal, polys[indices[count]].normal);
+
+            if (hits[count][1] - next_pos[1] < (camcol ? (ceiling_clear + 5.0f) : 20.0f)) {
+                if (ceiling_normal[1] < -0.5f) {
+                    ceiling_index = count;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (floor_index >= 0 && ceiling_index >= 0) {
+        next_pos[1] =
+            0.5f * (floor_clear + hits[floor_index][1] + hits[ceiling_index][1] - ceiling_clear);
+    } else {
+        if (floor_index >= 0) {
+            next_pos[1] = floor_clear + hits[floor_index][1];
+        }
+
+        if (ceiling_index >= 0) {
+            next_pos[1] = hits[ceiling_index][1] - ceiling_clear;
         }
     }
 }

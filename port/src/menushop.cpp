@@ -11,6 +11,10 @@
 #include "menushop.hpp"
 #include "stubs/menushop.hpp"
 #include "userdata.hpp"
+#include "menu_mouse_shop.hpp"
+#include "menusys.hpp"
+#include "platform/config.hpp"
+#include "rea_mod.hpp"
 
 namespace {
 
@@ -105,4 +109,97 @@ PORT_OVERRIDE void CShop::AnalyzeShopList(char *script, int /*length*/) {
     item_num = Now_ShopListNum;
     CheckEventItem();
     CheckSyojiHin();
+}
+
+namespace {
+
+struct ReaShopBarRec {
+    s16            id = 0;
+    s16            num = 0;
+    CGameDataUsed *bag = nullptr;
+};
+
+ReaShopBarRec g_rea_shop_bar_rec[6];
+bool          g_rea_shop_bar_flag = false;
+
+CGameDataUsed *ReaShopBarSlot(CUserDataManager *udm, int index) {
+    return &udm->chara_data[index / 3].active_item[index % 3];
+}
+
+} // namespace
+
+// PORT_PLAN sec4 step 17 / #38: PS2 22c action-bar unload into bag on shop open.
+void ReaShopBarUnload() {
+    if (!ReaMod(&Config::rea_shop_bar) || g_rea_shop_bar_flag) {
+        return;
+    }
+    CUserDataManager *udm = GetUserDataMan();
+    if (udm == nullptr) {
+        return;
+    }
+    for (int i = 0; i < 6; i++) {
+        g_rea_shop_bar_rec[i] = {};
+        CGameDataUsed *slot = ReaShopBarSlot(udm, i);
+        if (slot->item_no <= 0) {
+            continue;
+        }
+        int empty = udm->SearchSpaceUsedData();
+        if (empty < 0) {
+            continue;
+        }
+        CGameDataUsed *bag = udm->GetUsedDataPtr(empty);
+        g_rea_shop_bar_rec[i].id = slot->item_no;
+        g_rea_shop_bar_rec[i].num = static_cast<s16>(slot->GetNum());
+        g_rea_shop_bar_rec[i].bag = bag;
+        bag->CopyGameData(slot);
+        slot->Init();
+        g_rea_shop_bar_flag = true;
+    }
+}
+
+// PORT_PLAN sec4 step 17 / #38: restore bar slots on shop close (KeyStep fade exit).
+void ReaShopBarRestore() {
+    if (!g_rea_shop_bar_flag) {
+        return;
+    }
+    CUserDataManager *udm = GetUserDataMan();
+    if (udm == nullptr) {
+        g_rea_shop_bar_flag = false;
+        return;
+    }
+    for (int i = 0; i < 6; i++) {
+        ReaShopBarRec &rec = g_rea_shop_bar_rec[i];
+        if (rec.id <= 0) {
+            continue;
+        }
+        CGameDataUsed *slot = ReaShopBarSlot(udm, i);
+        if (slot->item_no > 0) {
+            continue;
+        }
+        CGameDataUsed *bag = rec.bag;
+        if (bag == nullptr || bag->item_no != rec.id) {
+            bag = nullptr;
+            for (int j = 0; j < 150; j++) {
+                CGameDataUsed *cand = udm->GetUsedDataPtr(j);
+                if (cand != nullptr && cand->item_no == rec.id) {
+                    bag = cand;
+                    break;
+                }
+            }
+            if (bag == nullptr) {
+                continue;
+            }
+        }
+        rec.bag = bag;
+        const int bag_num = bag->GetNum();
+        slot->CopyGameData(bag);
+        if (rec.num > 0 && rec.num < bag_num) {
+            slot->DeleteNum(bag_num - rec.num);
+            bag->DeleteNum(rec.num);
+        } else {
+            bag->Init();
+        }
+    }
+    g_rea_shop_bar_flag = false;
+    CheckEnableHaveItemNum();
 }

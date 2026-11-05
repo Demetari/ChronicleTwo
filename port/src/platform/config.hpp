@@ -129,6 +129,8 @@ struct Config : HostSettings {
     bool rea_red_loadbar = true;
     // game.rea_shop_sort: REA mod (PC port) 0.0.0.36, PS2 ISO mod 0.0.0.22c: Select in the shop bag pane sorts the inventory (MenuSeiton).
     bool rea_shop_sort = true;
+    // game.rea_shop_bar: REA mod (PC port 0.0.0.37, PS2 ISO mod 0.0.0.22c): action-bar items move into the bag while a shop is open and return on close.
+    bool rea_shop_bar = true;
     // game.rea_purple_orbs: REA mod (PC port) 0.0.0.23b, PS2 ISO mod 0.0.0.22: ABS orb (CPullItem) colour 80/80/80 -> C0/40/FF.
     bool rea_purple_orbs = true;
     // game.rea_backfloors: REA mod (PC port) 0.0.0.30/31: falling off a dungeon floor (any dungeon since 0.0.0.31, boss maps excepted; depth plate, depth saved, jester chest every 2nd level) enters a regenerated back floor one level deeper (+10% monster life/attack per level, deeper chest rolls); the exit returns to the origin floor.

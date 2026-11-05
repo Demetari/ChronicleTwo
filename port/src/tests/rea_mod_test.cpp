@@ -24,3 +24,13 @@ TEST(ReaMod, DropsWaitSixtySecondsOnlyWhileEnabled) {
     pickup.SetItem(position, velocity, PULL_ITEM_ITEM);
     EXPECT_EQ(pickup.wait_time, 300);
 }
+
+// 0.0.0.37 (from rea-mods): the shop action-bar unload follows game.rea_mod and its own key.
+TEST(ReaMod, ShopBarGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_shop_bar);
+    EXPECT_TRUE(ReaMod(&Config::rea_shop_bar));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_shop_bar));
+}

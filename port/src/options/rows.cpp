@@ -356,6 +356,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_land_momentum>("game.rea_land_momentum", "Land momentum", "Skip land pose when jump horiz momentum is high (PS2 0.0.0.16).", {"Off", "On"}),
                              Choice<&Config::rea_air_attack>("game.rea_air_attack", "Air-attack arc", "Keep air-attack momentum; skip land cancel mid-attack (PS2 0.0.0.19/20).", {"Off", "On"}),
                              Choice<&Config::rea_auto_equip>("game.rea_auto_equip", "Auto-equip bar", "Fill empty item-bar slots from inventory (PS2 0.0.0.20).", {"Off", "On"}),
+                             Choice<&Config::rea_pickup_range>("game.rea_pickup_range", "Pickup range bless", "IsGet radius x (20+2L)/20, L<=40 (PS2 0.0.0.22;\nblessing levels arrive with chests).", {"Off", "On"}),
 
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),

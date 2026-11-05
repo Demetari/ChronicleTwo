@@ -86,6 +86,8 @@ struct Config : HostSettings {
     bool rea_air_attack = true;
     // game.rea_auto_equip: REA mod: fill empty item-bar slots from inventory each HumanMoveIF frame (PS2 0.0.0.20).
     bool rea_auto_equip = true;
+    // game.rea_pickup_range: REA mod: IsGet radius x (20+2L)/20, L<=40 (PS2 0.0.0.22; levels in step 18).
+    bool rea_pickup_range = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

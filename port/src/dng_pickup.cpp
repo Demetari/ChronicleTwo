@@ -12,7 +12,10 @@
 #include "gfx/gfx.hpp"
 #include "mglib.hpp"
 #include "prespr.hpp"
+#include "mainloop.hpp"
+#include "mg_math.hpp"
 #include "rea_mod.hpp"
+#include "snd_mngr.hpp"
 
 namespace {
 std::unordered_map<const void *, uint64_t> generations;
@@ -200,5 +203,49 @@ PORT_OVERRIDE void CPullItem::SetItem(float *position, float *new_velocity, int 
             wait_time = DropWaitTicks(300);
             bob_height = 25.0f;
             return;
+    }
+}
+
+
+// PORT_PLAN sec4 step 15 / #6: pickup range blessing (PS2 0.0.0.22 cave PKR).
+// Radius becomes 20*get_range * (20+2L)/20 with L = blessing level capped at 40.
+
+float PortReaPickupRangeMul(int level) {
+    if (level < 0) {
+        level = 0;
+    }
+    if (level > 40) {
+        level = 40;
+    }
+    return (20.0f + 2.0f * static_cast<float>(level)) / 20.0f;
+}
+
+// Stub until PORT_PLAN step 18 blessing chest system stores Pickup level in save JSON.
+int ReaBlessingPickupLevel() {
+    return 0;
+}
+
+PORT_OVERRIDE void CPullItem::IsGet(float *player_pos) {
+    if (state == PULL_ITEM_STATE_FREE || !can_get || get_delay > 0) {
+        return;
+    }
+
+    if (type == PULL_ITEM_GATE_KEY || type == PULL_ITEM_STOLEN) {
+        can_get = false;
+        state = PULL_ITEM_STATE_COLLECT;
+        return;
+    }
+
+    float threshold = 20.0f * get_range;
+    if (ReaMod(&Config::rea_pickup_range)) {
+        threshold *= PortReaPickupRangeMul(ReaBlessingPickupLevel());
+    }
+    if (mgDistVector(player_pos, pos) < threshold) {
+        state = PULL_ITEM_STATE_COLLECT;
+        can_get = false;
+
+        if (type == PULL_ITEM_ITEM || type == PULL_ITEM_BADGE) {
+            sndSePlay(SystemSND_ID, 18, 0);
+        }
     }
 }

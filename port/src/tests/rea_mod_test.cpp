@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "dng_object.hpp"
+#include "dng_pickup_port.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 
@@ -25,6 +26,23 @@ TEST(ReaMod, DropsWaitSixtySecondsOnlyWhileEnabled) {
     EXPECT_EQ(pickup.wait_time, 180);
     pickup.SetItem(position, velocity, PULL_ITEM_ITEM);
     EXPECT_EQ(pickup.wait_time, 300);
+}
+
+TEST(ReaMod, PickupRangeMulFollowsBlessingFormula) {
+    EXPECT_FLOAT_EQ(PortReaPickupRangeMul(0), 1.0f);
+    EXPECT_FLOAT_EQ(PortReaPickupRangeMul(10), 2.0f);   // (20+20)/20
+    EXPECT_FLOAT_EQ(PortReaPickupRangeMul(40), 5.0f);   // (20+80)/20
+    EXPECT_FLOAT_EQ(PortReaPickupRangeMul(100), 5.0f);  // capped
+    EXPECT_FLOAT_EQ(PortReaPickupRangeMul(-3), 1.0f);
+}
+
+TEST(ReaMod, PickupRangeGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_pickup_range);
+    EXPECT_TRUE(ReaMod(&Config::rea_pickup_range));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_pickup_range));
 }
 
 TEST(ReaMod, WiderTiltGateFollowsMasterAndFeature) {

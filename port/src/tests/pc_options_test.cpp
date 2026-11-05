@@ -79,6 +79,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_land_momentum",
         "game.rea_air_attack",
         "game.rea_auto_equip",
+        "game.rea_pickup_range",
         "game.monster_cap",
         "game.monster_clip_scale",
         "game.dungeon_fog",

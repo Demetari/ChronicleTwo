@@ -5,6 +5,9 @@
 // Presentation history lives outside the retail pickup layout. SetItem begins a new emission.
 void mgPortEmitPickup(const void *pickup);
 
+// PORT_PLAN sec4 step 15 / #6: IsGet radius multiplier (20+2L)/20, L clamped to [0,40].
+float PortReaPickupRangeMul(int level);
+
 class mgPortPickupScope {
 public:
     explicit mgPortPickupScope(const void *pickup);

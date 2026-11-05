@@ -35,7 +35,7 @@
 ## draw2d audit fix (final tip)
 - s/draw2d tip = 0f82663 (on 1309723, 031f24b, cb9e212, 56a311e, 6fad5a4; base fee9c9c); needs s/present-core 023a274 merged first. prog0's copies of older draw2d commits must be dropped in favour of these (rebase --onto as in the prog0 section; resolve toward draw2d's final versions).
 - GIF PACKED decoder removed from mgCDrawPrim (a packed run logs one stderr line and draws nothing); Data0/Data4 only fill `write`. New native overrides: effectlist.cpp's two DivSpriteScreen overloads, wavetable.cpp CWaveTable::CreateTexture, via seam helpers mgPortPrimSubmit/mgPortPrimVertex/mgPortPrimColor/mgPortStripTriangles (mg_drawprim_port.hpp).
-- gyorace's static DivSpriteScreen NOT overridden: W4 sweep-town (owner of gyorace.cpp) must override sgEffectDrawGyoRace together with porting sgLoopGyoRace (shared unit-private state water_cam/raster phase), using mgPortPrimVertex/mgPortPrimSubmit. Carry into the W4 brief.
+- gyorace's static DivSpriteScreen NOT overridden: W4 sweep-town (owner of gyorace.cpp) must override sgEffectDrawGyoRace together with porting sgLoopGyoRace (shared unit-private state water_cam/raster phase), using mgPortPrimVertex/mgPortPrimSubmit. Carry into the W4 brief. DONE (sec4 step29): a unit fixup sends sgEffectDrawGyoRace's call to port/src/gyorace.cpp PortGyoRaceRasterScreen, passing the unit's raster statics; sgLoopGyoRace already runs retail.
 - docs/PC.md: add the "3D sprites drawn as 2D, not camera-interpolated (as Chronicle)" line.
 
 ## audio-game (finished; worktrees ChronicleTwo-sound s/audio-game 0c91a2c/6dffe94/98d45d0, Kazarov-sound kz/audio-game d7b64c2)

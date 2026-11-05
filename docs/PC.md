@@ -687,6 +687,9 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_lost_rescue` | bool | true | | REA mod: teleport OOB/fallen live monsters back (PORT_PLAN #15). |
 | `game.rea_death_escape` | bool | true | | REA mod: Escape Powder auto-use on fatal dungeon damage (PORT_PLAN #12; half-loot deferred). |
 | `game.rea_loot_x3` | bool | true | | REA mod: x3 death money + denser item drops (PORT_PLAN #1). |
+| `game.rea_logo_colors` | bool | true | | REA mod (PC port): loads `rea_packs/logo_colors` (PS2 0.0.0.16 title recolour); always-on with rea_mod. |
+| `game.rea_max_outfit` | number | 1 | 0-3 | REA mod (PC port): Max outfit pack selector (dev; runtime uses max_outfit_C + hat/shoe shuffle). |
+| `game.rea_sewer_nowalls` | bool | true | | REA mod (PC port) 0.0.0.23b: loads `rea_packs/sewer_nowalls` for d01f01/d01f09 collision without invisible walls (restart). |
 | `game.rea_enemy_stats_25` | bool | true | | REA mod: enemies and bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6 formula). |
 | `game.rea_respawns` | bool | true | | REA mod: dungeon monsters respawn in waves every 30 s (PS2 0.0.0.20 tune: 80/floor, 40 live, 800 range). |
 | `game.rea_no_kill_cap` | bool | true | | REA mod: respawn waves do not stop after 25 floor kills (PS2 0.0.0.15). |

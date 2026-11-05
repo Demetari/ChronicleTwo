@@ -2,6 +2,7 @@
 
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
+#include "rea_packs.hpp"
 #include "rea_respawn.hpp"
 
 TEST(ReaRespawn, WaveWaitsForGraceAndInterval) {
@@ -49,6 +50,29 @@ TEST(ReaMod, RespawnGatesFollowMasterAndFeatures) {
 TEST(ReaRespawn, SpawnDazeTuneMatches23b) {
     EXPECT_EQ(kReaSpawnDazeFrames, 60);
     EXPECT_EQ(kReaSpawnIdleFrames, 30);
+}
+
+TEST(ReaPacks, RetailHasNoPacks) {
+    // The test binary forces retail behaviour outside ReaModTestScope.
+    EXPECT_TRUE(ReaPackNames().empty());
+}
+
+TEST(ReaPacks, LogoAndBlackWhiteOutfitAreAlwaysOn) {
+    ReaModTestScope scope;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    const auto names = ReaPackNames();
+    const auto [hat, shoe] = ReaHatShoeShuffle();
+    const std::size_t overlays = (hat > 0 ? 1u : 0u) + (shoe > 0 ? 1u : 0u);
+    ASSERT_EQ(names.size(), (ConfigGet().rea_sewer_nowalls ? 3u : 2u) + overlays);
+    EXPECT_EQ(names[0], "logo_colors");
+    EXPECT_EQ(names[1], "max_outfit_C");
+    std::size_t at = 2;
+    if (hat > 0) { EXPECT_EQ(names[at++], "max_hat_" + std::to_string(hat)); }
+    if (shoe > 0) { EXPECT_EQ(names[at++], "max_shoe_" + std::to_string(shoe)); }
+    if (ConfigGet().rea_sewer_nowalls) { EXPECT_EQ(names[at], "sewer_nowalls"); }
+    // The shuffle is fixed for the whole run.
+    EXPECT_EQ(ReaHatShoeShuffle(), std::make_pair(hat, shoe));
+    EXPECT_GE(hat, 0); EXPECT_LE(hat, 2); EXPECT_GE(shoe, 0); EXPECT_LE(shoe, 2);
 }
 
 TEST(ReaMod, ClipAndSpawnDazeGates) {

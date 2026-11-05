@@ -104,6 +104,12 @@ struct Config : HostSettings {
     bool rea_auto_equip = true;
     // game.rea_pickup_range: REA mod: IsGet radius x (20+2L)/20, L<=40 (PS2 0.0.0.22; levels in step 18).
     bool rea_pickup_range = true;
+    // game.rea_logo_colors: REA mod (PC port): recoloured title logo pack (PS2 ISO mod 0.0.0.16); always-on when rea_mod.
+    bool rea_logo_colors = true;
+    // game.rea_max_outfit: REA mod (PC port): Max outfit recolour pack, 0 off, 1 purple/green, 2 blue/red, 3 black/white (dev; runtime uses black/white + hat/shoe shuffle).
+    int rea_max_outfit = 1;
+    // game.rea_sewer_nowalls: REA mod (PC port) 0.0.0.23b: loads rea_packs/sewer_nowalls (d01f01/d01f09 collision without invisible walls).
+    bool rea_sewer_nowalls = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

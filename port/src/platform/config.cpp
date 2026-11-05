@@ -281,6 +281,21 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_blessing") {
         return ReadBool(value, config.rea_blessing);
     }
+    if (name == "game.rea_guests") {
+        return ReadBool(value, config.rea_guests);
+    }
+    if (name == "game.rea_full_start") {
+        return ReadBool(value, config.rea_full_start);
+    }
+    if (name == "game.rea_lost_rescue") {
+        return ReadBool(value, config.rea_lost_rescue);
+    }
+    if (name == "game.rea_death_escape") {
+        return ReadBool(value, config.rea_death_escape);
+    }
+    if (name == "game.rea_loot_x3") {
+        return ReadBool(value, config.rea_loot_x3);
+    }
     if (name == "game.rea_enemy_stats_25") {
         return ReadBool(value, config.rea_enemy_stats_25);
     }
@@ -647,6 +662,11 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_camcol"] = config.rea_camcol;
     root["game"]["rea_shop_bar"] = config.rea_shop_bar;
     root["game"]["rea_blessing"] = config.rea_blessing;
+    root["game"]["rea_guests"] = config.rea_guests;
+    root["game"]["rea_full_start"] = config.rea_full_start;
+    root["game"]["rea_lost_rescue"] = config.rea_lost_rescue;
+    root["game"]["rea_death_escape"] = config.rea_death_escape;
+    root["game"]["rea_loot_x3"] = config.rea_loot_x3;
     root["game"]["rea_enemy_stats_25"] = config.rea_enemy_stats_25;
     root["game"]["rea_respawns"] = config.rea_respawns;
     root["game"]["rea_no_kill_cap"] = config.rea_no_kill_cap;

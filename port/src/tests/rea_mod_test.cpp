@@ -8,6 +8,8 @@
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 #include "rea_blessing.hpp"
+#include "rea_guests.hpp"
+#include "rea_loot.hpp"
 
 int PortReaEnemyStat25(int value);
 
@@ -132,4 +134,44 @@ TEST(ReaMod, BlessingLevelsApplyAndRoundtripJson) {
     EXPECT_EQ(loaded.lockon, 1);
     EXPECT_EQ(loaded.move_speed, 1);
     ReaBlessingReset();
+}
+
+TEST(ReaMod, GuestsLootGatesFollowMaster) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_guests);
+    ASSERT_TRUE(ConfigGet().rea_full_start);
+    ASSERT_TRUE(ConfigGet().rea_lost_rescue);
+    ASSERT_TRUE(ConfigGet().rea_death_escape);
+    ASSERT_TRUE(ConfigGet().rea_loot_x3);
+    EXPECT_TRUE(ReaMod(&Config::rea_guests));
+    EXPECT_TRUE(ReaMod(&Config::rea_loot_x3));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_guests));
+    EXPECT_FALSE(ReaMod(&Config::rea_loot_x3));
+}
+
+TEST(ReaMod, GuestSwapRateAndPadHelpers) {
+    EXPECT_TRUE(ReaGuestsShouldSwap(0));
+    EXPECT_TRUE(ReaGuestsShouldSwap(199));
+    EXPECT_FALSE(ReaGuestsShouldSwap(200));
+    EXPECT_FALSE(ReaGuestsShouldSwap(9999));
+    EXPECT_EQ(ReaGuestsPadCount(0), 0);
+    EXPECT_EQ(ReaGuestsPadCount(12), 22);
+    EXPECT_EQ(ReaGuestsPadCount(22), 22);
+    EXPECT_EQ(ReaGuestsPadCount(30), 30);
+}
+
+TEST(ReaMod, LootX3Helpers) {
+    ReaModTestScope rea;
+    EXPECT_FLOAT_EQ(PortReaLootMoneyRate(), 3.0f);
+    EXPECT_TRUE(PortReaLootItemRoll(0));
+    EXPECT_FALSE(PortReaLootItemRoll(1));
+    EXPECT_TRUE(PortReaLootSecondRoll(1));
+    g_rea_force_retail = true;
+    EXPECT_FLOAT_EQ(PortReaLootMoneyRate(), 1.0f);
+    EXPECT_TRUE(PortReaLootItemRoll(0));
+    EXPECT_FALSE(PortReaLootItemRoll(1));
+    EXPECT_TRUE(PortReaLootSecondRoll(0));
+    EXPECT_FALSE(PortReaLootSecondRoll(1));
 }

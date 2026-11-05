@@ -682,6 +682,11 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_camcol` | bool | true | | REA mod: CheckGround vertical probe covers +/-85 with margin 15 (PS2 22d/22e camcol). |
 | `game.rea_shop_bar` | bool | true | | REA mod: action-bar items move into the bag while a shop is open and restore on close (PS2 0.0.0.22c). |
 | `game.rea_blessing` | bool | true | | REA mod: blessing chest floor convert + weapon level-up spawn; levels in `pc.blessings` JSON (PORT_PLAN #30/R1/R2/R7). |
+| `game.rea_guests` | bool | true | | REA mod: ~2% foreign guest spawn + gate key never on guest (PORT_PLAN #16). |
+| `game.rea_full_start` | bool | true | | REA mod: pad short floor locate lists toward 22 (PORT_PLAN #11). |
+| `game.rea_lost_rescue` | bool | true | | REA mod: teleport OOB/fallen live monsters back (PORT_PLAN #15). |
+| `game.rea_death_escape` | bool | true | | REA mod: Escape Powder auto-use on fatal dungeon damage (PORT_PLAN #12; half-loot deferred). |
+| `game.rea_loot_x3` | bool | true | | REA mod: x3 death money + denser item drops (PORT_PLAN #1). |
 | `game.rea_enemy_stats_25` | bool | true | | REA mod: enemies and bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6 formula). |
 | `game.rea_respawns` | bool | true | | REA mod: dungeon monsters respawn in waves every 30 s (PS2 0.0.0.20 tune: 80/floor, 40 live, 800 range). |
 | `game.rea_no_kill_cap` | bool | true | | REA mod: respawn waves do not stop after 25 floor kills (PS2 0.0.0.15). |

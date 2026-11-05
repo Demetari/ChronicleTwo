@@ -9,3 +9,6 @@ void PortMonsterLogPlaced(int requested);
 
 // PORT_PLAN sec4 step 18 / #30: after AutoSetTreasureBox, convert ~1/3 loot chests.
 void ReaBlessingMaybeFloorChest();
+
+void ReaGuestsAfterLoad();
+void ReaGuestsAutoSetMonster();

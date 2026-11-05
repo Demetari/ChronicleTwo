@@ -18,3 +18,6 @@ void PrepareMonsterMemory(CMonsterMan &manager);
 int PortMonsterLatchLimits();
 // Monster slots the current floor uses: retail's 24, or MONSTER_ACTIVE_MAX with game.more_monsters.
 int PortMonsterActiveLimit();
+
+// Logs the monsters a floor placed against its slot limit (port/src/monster.cpp).
+void PortMonsterLogPlaced(int requested);

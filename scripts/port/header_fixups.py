@@ -239,8 +239,8 @@ UNIT_FIXUPS = [
      "            if (scene->GetType(SCENE_DATA_CHARA, j + SUBGAME_CHARA_BASE) != SCENE_CHARA_TYPE_MONSTER) scene->DeleteChara(j + SUBGAME_CHARA_BASE);"),
     ("monster.cpp", "    for (slot = 0; slot < MONSTER_ACTIVE_MAX; slot++) {\n        monster = active[slot];",
      "    for (slot = 0; slot < PortMonsterActiveLimit(); slot++) {\n        monster = active[slot];"),
-    ("dng_event.cpp", "        if (spawn_count > MONSTER_ACTIVE_MAX) {\n            spawn_count = MONSTER_ACTIVE_MAX;",
-     "        if (spawn_count > PortMonsterActiveLimit()) {\n            spawn_count = PortMonsterActiveLimit();"),
+    # PORT_PLAN sec4 step 19: AutoSetMonster is PORT_OVERRIDE (ReaGuestsAutoSetMonster);
+    # the spawn_count/PortMonsterActiveLimit patch lived in that body and no longer applies.
     ("event_func.cpp", "    for (j = 0; j < MONSTER_ACTIVE_MAX; j++) {\n        u_long128 *buffer = monster_stack->stAlloc64(0xFA0);",
      "    for (j = 0; j < PortMonsterActiveLimit(); j++) {\n        u_long128 *buffer = monster_stack->stAlloc64(0xFA0);"),
     # Monster scene slots start at DNG_CHARA_SLOT_MONSTER rather than at MONSTER_ACTIVE_MAX, which grows above.
@@ -341,9 +341,8 @@ UNIT_FIXUPS = [
      "    in_range = 1;\n\n    if (far_dist > 0.0f && dist > far_dist * PortMapFarScale()) {"),
     ("object.cpp", "    dist = GetCameraDist();\n\n    if (far_dist > 0.0f && dist > far_dist) {",
      "    dist = GetCameraDist();\n\n    if (far_dist > 0.0f && dist > far_dist * PortMapFarScale()) {"),
-    # Each floor logs how many monsters it placed into how many slots.
-    ("dng_event.cpp", "            } while (!placed);\n        }\n    }\n}",
-     "            } while (!placed);\n        }\n        PortMonsterLogPlaced(spawn_count);    }\n}"),
+    # PORT_PLAN sec4 step 19: PortMonsterLogPlaced now called from ReaGuestsAutoSetMonster
+    # (AutoSetMonster PORT_OVERRIDE); the dng_event.cpp body patch no longer applies.
     # Geostone announcement updates and draws reserve eight nullable message slots.
     ("editmenu.cpp", "static CDC2Mes *DownLoadMes[6];", "static CDC2Mes *DownLoadMes[8];"),
     # The train fight takes, throws and reloads the bomb at retail frames of its motions, which native motion sets
@@ -420,6 +419,21 @@ UNIT_FIXUPS = [
      "    { int old_state = box->state; int new_state = GetStackInt(stack); ReaBlessingNotifyTbStatus(box_no, old_state, new_state); box->state = new_state; }\n"
      "    return true;\n"
      "}\n"),
+
+    # PORT_PLAN sec4 step 19 / #1: x3 loot money rate baseline.
+    ("runscript_opcodes.cpp",
+     "    money_rate = 1.0f;\n",
+     "    money_rate = PortReaLootMoneyRate();\n"),
+
+    # PORT_PLAN sec4 step 19 / #1: denser primary item drop roll.
+    ("runscript_opcodes.cpp",
+     "    if (roll % 6 == 0) {\n",
+     "    if (PortReaLootItemRoll(roll)) {\n"),
+
+    # PORT_PLAN sec4 step 19 / #1: denser second item drop roll.
+    ("runscript_opcodes.cpp",
+     "    if (iRand(100) % 4 == 0) {\n",
+     "    if (PortReaLootSecondRoll(iRand(100))) {\n"),
 ]
 
 # MWCC-only pragmas. ct_port builds with -Wall and no -Wno-unknown-pragmas, so they are blanked, not silenced.

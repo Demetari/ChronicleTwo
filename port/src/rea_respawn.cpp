@@ -16,6 +16,7 @@
 #include "monster.hpp"
 #include "monster_memory.hpp"
 #include "rea_mod.hpp"
+#include "rea_lost_rescue.hpp"
 
 namespace {
 
@@ -136,6 +137,7 @@ void Wave() {
 } // namespace
 
 void ReaRespawnFloorLoaded() {
+    ReaLostRescueFloorReset();
     g_slots.fill({});
     g_native_ids.clear();
     g_ticks_since_load = 0;
@@ -198,6 +200,7 @@ void ReaRespawnTick() {
     if (ReaMod(&Config::rea_respawns)) {
         Wave();
     }
+    ReaLostRescueTick();
 }
 
 int ReaRespawnWaveSize(int ticks_since_load, int ticks_since_wave, int alive, int slot_cap, int floor_total, int want,

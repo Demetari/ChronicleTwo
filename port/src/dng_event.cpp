@@ -29,10 +29,15 @@
 #include "scene.hpp"
 #include "snd_mngr.hpp"
 #include "rea_respawn.hpp"
+#include "rea_guests.hpp"
+#include "rea_death_escape.hpp"
 
 // Retail's body is empty. Every dungeon's floor load event (1010) calls it once the floor is chosen and before the
 // floor's own events, which makes it the state a dungeon autosave keeps.
-PORT_OVERRIDE void DungeonFloorInit() { SaveSlotRecordFloorEntry(); }
+PORT_OVERRIDE void DungeonFloorInit() {
+    SaveSlotRecordFloorEntry();
+    ReaDeathEscapeClear();
+}
 
 PORT_OVERRIDE void CTreasureBoxManager::SetCollisionModel(u32 *model, mgCMemory *memory) {
     const auto path = DataReadBufferPath(model);
@@ -82,6 +87,7 @@ PORT_OVERRIDE void LoadMonsterFile() {
             ActiveMonster->EntryRefer(id, memory);
         }
     }
+    ReaGuestsAfterLoad();
     ReaRespawnFloorLoaded();
 }
 
@@ -318,3 +324,5 @@ PORT_OVERRIDE void CreatTresuarBoxInfo(TRESURE_BOX_FLOOR_INFO *table, char *scri
 
     table->group_num += 1;
 }
+
+PORT_OVERRIDE void AutoSetMonster() { ReaGuestsAutoSetMonster(); }

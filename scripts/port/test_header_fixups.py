@@ -205,7 +205,7 @@ class UnitFixups(unittest.TestCase):
 
     def test_monster_slots_keep_to_the_floor_limit(self):
         root = Path(__file__).resolve().parents[2] / "ps2/src"
-        for unit, calls in (("monster.cpp", 1), ("dng_event.cpp", 2), ("event_func.cpp", 1)):
+        for unit, calls in (("monster.cpp", 1), ("dng_event.cpp", 0), ("event_func.cpp", 1)):  # dng_event AutoSetMonster is PORT_OVERRIDE (ReaGuests; step 19)
             source = (root / unit).read_text(encoding="latin-1")
             result = header_fixups.fixup_unit_text(unit, source)
             self.assertEqual(result.count("PortMonsterActiveLimit()"), calls)

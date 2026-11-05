@@ -308,6 +308,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_clip_range") {
         return ReadBool(value, config.rea_clip_range);
     }
+    if (name == "game.rea_relocator") {
+        return ReadBool(value, config.rea_relocator);
+    }
     if (name == "game.rea_spawn_daze") {
         return ReadBool(value, config.rea_spawn_daze);
     }
@@ -688,6 +691,7 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_respawns"] = config.rea_respawns;
     root["game"]["rea_no_kill_cap"] = config.rea_no_kill_cap;
     root["game"]["rea_clip_range"] = config.rea_clip_range;
+    root["game"]["rea_relocator"] = config.rea_relocator;
     root["game"]["rea_spawn_daze"] = config.rea_spawn_daze;
     root["game"]["rea_guard_block"] = config.rea_guard_block;
     root["game"]["rea_double_iframes"] = config.rea_double_iframes;

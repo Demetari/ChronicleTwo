@@ -352,6 +352,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_respawns>("game.rea_respawns", "Dungeon respawns", "Monsters respawn in waves every 30 s (PS2 0.0.0.20\ntune: 80/floor, 40 live, 800 range).", {"Off", "On"}),
                              Choice<&Config::rea_no_kill_cap>("game.rea_no_kill_cap", "No 25-kill cap", "Respawn waves do not stop after 25 kills\n(PS2 0.0.0.15).", {"Off", "On"}),
                              Choice<&Config::rea_clip_range>("game.rea_clip_range", "3x monster clip", "Monsters stay drawn/active 3x farther (PS2 0.0.0.20)\nand fade hysteresis rises 30->400.", {"Off", "On"}),
+                             Choice<&Config::rea_relocator>("game.rea_relocator", "Relocator fix", "Respawn/relocator never warps onto the player; min\nwarp 2608 and fall gap 2000 (PS2 0.0.0.20).", {"Off", "On"}),
                              Choice<&Config::rea_spawn_daze>("game.rea_spawn_daze", "Spawn grace daze", "New spawns are stunned ~1 s; chest/mimic/script\nspawns idle 0.5 s instead (PS2 0.0.0.20 / 23b).", {"Off", "On"}),
 
                              Choice<&Config::rea_guard_block>("game.rea_guard_block", "Full guard block", "R1 or guard pose blocks all damage; guard-break hits keep the block\n(PS2 0.0.0.20 / mods/guard).", {"Off", "On"}),

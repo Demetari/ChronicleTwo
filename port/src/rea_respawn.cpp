@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <vector>
 
@@ -82,13 +83,17 @@ CActiveMonster *Place(int refer, float *pos) {
 }
 
 bool FindSpawnPoint(float *pos, const float *player) {
+    // PORT_PLAN #43: never fall back to the player position (PS2 respawn-v4 magnetized bug).
+    const bool reloc = ReaMod(&Config::rea_relocator);
     for (int attempt = 0; attempt < 24; ++attempt) {
         if (SearchMapFlatPosition(pos, &AutoMapGen) == 0) {
             continue;
         }
         pos[3] = 1.0f;
         float p[4] = {player[0], player[1], player[2], 1.0f};
-        if (mgDistVector(p, pos) >= kReaRespawnMinDistance && CheckObjectPutArea(pos) != 0) {
+        const float dist = mgDistVector(p, pos);
+        const float dy = pos[1] - player[1];
+        if (ReaRespawnPointOk(dist, dy, reloc) && CheckObjectPutArea(pos) != 0) {
             return true;
         }
     }
@@ -213,6 +218,17 @@ int ReaRespawnWaveSize(int ticks_since_load, int ticks_since_wave, int alive, in
     }
     const int room = std::min(slot_cap - alive, kReaRespawnFloorTotal - floor_total);
     return room <= 0 ? 0 : std::min(room, want);
+}
+
+bool ReaRespawnPointOk(float dist, float dy, bool relocator) {
+    const float min_d = relocator ? kReaRelocatorMinDistance : kReaRespawnMinDistance;
+    if (dist < min_d) {
+        return false;
+    }
+    if (relocator && std::fabs(dy) > kReaRelocatorFallGap) {
+        return false;
+    }
+    return true;
 }
 
 bool ReaSpawnDaze() { return ReaMod(&Config::rea_spawn_daze); }

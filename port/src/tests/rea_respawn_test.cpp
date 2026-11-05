@@ -32,7 +32,21 @@ TEST(ReaRespawn, TuneMatchesPs2V20) {
     EXPECT_EQ(kReaRespawnSlotCap, 40);
     EXPECT_EQ(kReaRespawnGraceTicks, 3 * 60);
     EXPECT_FLOAT_EQ(kReaRespawnMinDistance, 800.0f);
+    EXPECT_FLOAT_EQ(kReaRelocatorMinDistance, 2608.0f);
+    EXPECT_FLOAT_EQ(kReaRelocatorFallGap, 2000.0f);
     EXPECT_EQ(kReaRespawnKillCap, 25);
+}
+
+TEST(ReaRespawn, RelocatorPointGate) {
+    // Baseline (relocator off): 800 min, no fall-gap check.
+    EXPECT_FALSE(ReaRespawnPointOk(799.0f, 0.0f, false));
+    EXPECT_TRUE(ReaRespawnPointOk(800.0f, 5000.0f, false));
+    // Relocator on: 2608 min + |dy| <= 2000.
+    EXPECT_FALSE(ReaRespawnPointOk(2607.0f, 0.0f, true));
+    EXPECT_TRUE(ReaRespawnPointOk(2608.0f, 0.0f, true));
+    EXPECT_TRUE(ReaRespawnPointOk(2608.0f, 2000.0f, true));
+    EXPECT_FALSE(ReaRespawnPointOk(2608.0f, 2000.1f, true));
+    EXPECT_FALSE(ReaRespawnPointOk(3000.0f, -2000.1f, true));
 }
 
 TEST(ReaMod, RespawnGatesFollowMasterAndFeatures) {
@@ -79,10 +93,13 @@ TEST(ReaMod, ClipAndSpawnDazeGates) {
     ReaModTestScope rea;
     ASSERT_TRUE(ConfigGet().rea_mod);
     ASSERT_TRUE(ConfigGet().rea_clip_range);
+    ASSERT_TRUE(ConfigGet().rea_relocator);
     ASSERT_TRUE(ConfigGet().rea_spawn_daze);
     EXPECT_TRUE(ReaMod(&Config::rea_clip_range));
+    EXPECT_TRUE(ReaMod(&Config::rea_relocator));
     EXPECT_TRUE(ReaSpawnDaze());
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_clip_range));
+    EXPECT_FALSE(ReaMod(&Config::rea_relocator));
     EXPECT_FALSE(ReaSpawnDaze());
 }

@@ -80,6 +80,8 @@ struct Config : HostSettings {
     bool rea_no_kill_cap = true;
     // game.rea_clip_range: REA mod: 3x monster draw/clip range + CheckView hysteresis 30->400 (PS2 0.0.0.20).
     bool rea_clip_range = true;
+    // game.rea_relocator: REA mod: respawn/relocator fix - never warp onto player, min distance 2608, fall gap 2000 (PS2 0.0.0.20 relocator_fix).
+    bool rea_relocator = true;
     // game.rea_spawn_daze: REA mod: new spawns start stunned ~1 s (piyori); script/mimic spawns idle 0.5 s (PS2 0.0.0.20 / 23b tune).
     bool rea_spawn_daze = true;
     // game.rea_guard_block: REA mod: CheckDamage full block + R1 (GamePad__2) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard).

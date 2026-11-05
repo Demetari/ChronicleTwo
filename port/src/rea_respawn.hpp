@@ -13,8 +13,14 @@ constexpr int   kReaRespawnFloorTotal = 80;
 constexpr int   kReaRespawnSlotCap = 40;
 constexpr int   kReaRespawnGraceTicks = 3 * 60;
 constexpr float kReaRespawnMinDistance = 800.0f;
+// PORT_PLAN #43 / sec4.22: relocator_fix (PS2 0.0.0.20) - tighter when game.rea_relocator is on.
+constexpr float kReaRelocatorMinDistance = 2608.0f;
+constexpr float kReaRelocatorFallGap = 2000.0f;
 // PS2 respawn_v2 CFG+0x28 goal; with game.rea_no_kill_cap off, waves stop once floor kills reach this.
 constexpr int kReaRespawnKillCap = 25;
+
+// Pure helper (unit tested): distance + optional fall-gap gate. Never accepts player-pos fallback.
+bool ReaRespawnPointOk(float dist, float dy, bool relocator);
 
 // PORT_PLAN #17 spawn grace (PS2 0.0.0.20 / PC 0.0.0.23b Rick tune): per-spawn daze / short idle.
 constexpr int kReaSpawnDazeFrames = 60;  // 1 s piyori (1/3 of PS2 180)

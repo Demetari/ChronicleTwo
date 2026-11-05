@@ -76,6 +76,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_respawns",
         "game.rea_no_kill_cap",
         "game.rea_clip_range",
+        "game.rea_relocator",
         "game.rea_spawn_daze",
         "game.rea_guard_block",
         "game.rea_double_iframes",

@@ -49,6 +49,7 @@
 #include "platform/paths.hpp"
 #include "play_time.hpp"
 #include "quick_loadout.hpp"
+#include "rea_mod.hpp"
 #include "rea_respawn.hpp"
 #include "save_slots.hpp"
 #include "savedata.hpp"
@@ -209,6 +210,10 @@ PORT_OVERRIDE void InitSaveData() {
     GetSaveData()->Initialize();
     SaveSlotSetPendingSpawn(std::nullopt);
     PlayTimeReset();
+    // PORT_PLAN #10 / sec4.21: Ridepod storage without Steve - retail sets 0xFE from events.
+    if (ReaMod(&Config::rea_ridepod_storage)) {
+        GetSaveData()->SetBitFlag(SAVE_FLAG_ITEM_BOARD_EXPANDED, 1);
+    }
 }
 
 void PortDrawFrameBorder() {

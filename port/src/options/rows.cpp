@@ -366,6 +366,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_auto_equip>("game.rea_auto_equip", "Auto-equip bar", "Fill empty item-bar slots from inventory (PS2 0.0.0.20).", {"Off", "On"}),
                              Choice<&Config::rea_pickup_range>("game.rea_pickup_range", "Pickup range bless", "IsGet radius x (20+2L)/20, L<=40 (PS2 0.0.0.22;\nblessing levels arrive with chests).", {"Off", "On"}),
                              Choice<&Config::rea_sewer_nowalls>("game.rea_sewer_nowalls", "Sewer no walls", "Removes the invisible walls in the Underground\nWater Channel (restart to apply).", {"Off", "On"}),
+                             Choice<&Config::rea_ridepod_storage>("game.rea_ridepod_storage", "Ridepod storage early", "Unlocks the expanded item bag (144 slots) without\nSteve / Ridepod story progress.", {"Off", "On"}),
 
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),

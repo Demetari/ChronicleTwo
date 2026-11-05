@@ -144,11 +144,14 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     ASSERT_TRUE(ConfigGet().rea_lost_rescue);
     ASSERT_TRUE(ConfigGet().rea_death_escape);
     ASSERT_TRUE(ConfigGet().rea_loot_x3);
+    ASSERT_TRUE(ConfigGet().rea_ridepod_storage);
     EXPECT_TRUE(ReaMod(&Config::rea_guests));
     EXPECT_TRUE(ReaMod(&Config::rea_loot_x3));
+    EXPECT_TRUE(ReaMod(&Config::rea_ridepod_storage));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_guests));
     EXPECT_FALSE(ReaMod(&Config::rea_loot_x3));
+    EXPECT_FALSE(ReaMod(&Config::rea_ridepod_storage));
 }
 
 TEST(ReaMod, GuestSwapRateAndPadHelpers) {

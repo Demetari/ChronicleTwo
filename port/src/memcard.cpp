@@ -14,6 +14,8 @@
 #include "title.hpp"
 #include "userdata.hpp"
 #include "rea_blessing.hpp"
+#include "rea_mod.hpp"
+#include "savedata.hpp"
 
 namespace {
 CMemoryCardManager *active_manager;
@@ -332,6 +334,10 @@ PORT_OVERRIDE int CMemoryCardManager::LoadFromMc(int row) {
     }
     if (save->tour.base_day <= 0 && save->GetBitFlag(SAVE_FLAG_FISHING_CONTEST_UNLOCKED)) {
         save->tour.base_day = 7;
+    }
+    // PORT_PLAN #10 / sec4.21: keep expanded bag on loaded saves when toggle is on.
+    if (ReaMod(&Config::rea_ridepod_storage)) {
+        save->SetBitFlag(SAVE_FLAG_ITEM_BOARD_EXPANDED, 1);
     }
     PlayTimeReset();
     total_transferred = transferred = sizeof(image);

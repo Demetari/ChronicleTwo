@@ -721,7 +721,7 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `video.show_fps` | bool | false | | FPS counter (windowed runs; `--show-fps` forces it headless); 0.0.0.35a: off by default, a config below `rea_config_version` 35 gets it off once) |
 | `video.fps_detail` | string | all | fps, ticks, all | FPS counter text |
 | `audio.master_volume` | number | 1 | 0 to 1 | final mixer gain, independent of the game's fades and core volumes; applies live |
-| `audio.sound` | string | stereo | stereo, surround | output layout; read and saved, not yet applied (the output is stereo) |
+| `audio.sound` | string | stereo | stereo, surround | output layout; `surround` upmixes the stereo mix to 5.1 (front pair kept, centre from the sum, LFE from its low end, rears from the difference, delayed and softened) and SDL folds it down on a device with fewer speakers; applies live from Options > Audio |
 | `audio.soundtrack` | string | ps2 | ps2, custom | `custom` plays recordings from `soundtrack/` beside the save root, as named by its `soundtrack.json` |
 | `audio.dualsense_speaker` | bool | true | | plays the Ridepod's voice lines, the treasure chests' opening and the menus' sound effects on a DualSense speaker; see "Controller speaker" |
 | `audio.controller_volume` | number | 1 | 0 to 2 | controller speaker gain, applied after `audio.master_volume` |

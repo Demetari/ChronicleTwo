@@ -114,6 +114,8 @@ struct Config : HostSettings {
     bool rea_sewer_nowalls = true;
     // game.rea_ridepod_storage: REA mod: force SAVE_FLAG_ITEM_BOARD_EXPANDED (0xFE) on new game + load so bag is 144/6 without Steve (PORT_PLAN #10).
     bool rea_ridepod_storage = true;
+    // game.rea_bigfloors: REA mod: normal random dungeon grid 20x16 instead of 14x14 (PS2 0.0.0.20 / PORT_PLAN #36).
+    bool rea_bigfloors = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

@@ -356,6 +356,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_ridepod_storage") {
         return ReadBool(value, config.rea_ridepod_storage);
     }
+    if (name == "game.rea_bigfloors") {
+        return ReadBool(value, config.rea_bigfloors);
+    }
     if (name == "game.rea_max_outfit") {
         int outfit = 0;
         if (!value.is_number_integer() || (outfit = value.get<int>()) < 0 || outfit > 3) {
@@ -708,6 +711,7 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_max_outfit"] = config.rea_max_outfit;
     root["game"]["rea_sewer_nowalls"] = config.rea_sewer_nowalls;
     root["game"]["rea_ridepod_storage"] = config.rea_ridepod_storage;
+    root["game"]["rea_bigfloors"] = config.rea_bigfloors;
     root["game"]["more_monsters"] = config.more_monsters;
     root["game"]["monster_cap"] = Shortest(config.monster_cap);
     root["game"]["monster_clip_scale"] = Shortest(config.monster_clip_scale);

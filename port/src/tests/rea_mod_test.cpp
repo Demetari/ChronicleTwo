@@ -7,6 +7,7 @@
 #include "dng_pickup_port.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
+#include "rea_bigfloors.hpp"
 #include "rea_blessing.hpp"
 #include "rea_guests.hpp"
 #include "rea_loot.hpp"
@@ -145,13 +146,33 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     ASSERT_TRUE(ConfigGet().rea_death_escape);
     ASSERT_TRUE(ConfigGet().rea_loot_x3);
     ASSERT_TRUE(ConfigGet().rea_ridepod_storage);
+    ASSERT_TRUE(ConfigGet().rea_bigfloors);
     EXPECT_TRUE(ReaMod(&Config::rea_guests));
     EXPECT_TRUE(ReaMod(&Config::rea_loot_x3));
     EXPECT_TRUE(ReaMod(&Config::rea_ridepod_storage));
+    EXPECT_TRUE(ReaMod(&Config::rea_bigfloors));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_guests));
     EXPECT_FALSE(ReaMod(&Config::rea_loot_x3));
     EXPECT_FALSE(ReaMod(&Config::rea_ridepod_storage));
+    EXPECT_FALSE(ReaMod(&Config::rea_bigfloors));
+}
+
+TEST(ReaMod, BigfloorsGridHelpers) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_bigfloors);
+    EXPECT_EQ(PortReaBigfloorsGridW(), 20);
+    EXPECT_EQ(PortReaBigfloorsGridH(), 16);
+    EXPECT_EQ(PortReaBigfloorsRoomGoalBase(), 6);
+    EXPECT_EQ(PortReaBigfloorsExtraLinkBase(), 3);
+    EXPECT_EQ(PortReaBigfloorsDummyRootBase(), 2);
+    g_rea_force_retail = true;
+    EXPECT_EQ(PortReaBigfloorsGridW(), 14);
+    EXPECT_EQ(PortReaBigfloorsGridH(), 14);
+    EXPECT_EQ(PortReaBigfloorsRoomGoalBase(), 4);
+    EXPECT_EQ(PortReaBigfloorsExtraLinkBase(), 1);
+    EXPECT_EQ(PortReaBigfloorsDummyRootBase(), 1);
 }
 
 TEST(ReaMod, GuestSwapRateAndPadHelpers) {

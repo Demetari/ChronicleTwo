@@ -91,6 +91,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_pickup_range",
         "game.rea_sewer_nowalls",
         "game.rea_ridepod_storage",
+        "game.rea_bigfloors",
         "game.monster_cap",
         "game.monster_clip_scale",
         "game.dungeon_fog",

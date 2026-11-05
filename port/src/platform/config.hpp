@@ -60,6 +60,8 @@ struct Config : HostSettings {
     bool rea_camcol = true;
     // game.rea_shop_bar: REA mod: action-bar items move into the bag while a shop is open, restored on close (PS2 0.0.0.22c).
     bool rea_shop_bar = true;
+    // game.rea_blessing: REA mod: blessing chest spawn/save + weapon level-up chest + move-speed levels (PORT_PLAN #30/R1/R2/R7).
+    bool rea_blessing = true;
     // game.rea_enemy_stats_25: REA mod: enemies/bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6).
     bool rea_enemy_stats_25 = true;
     // game.rea_respawns: REA mod: dungeon floors respawn monsters in waves (PS2 ISO mod 0.0.0.20 tuning: 30 s / 80 floor / 40 slots).

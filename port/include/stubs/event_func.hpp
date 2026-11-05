@@ -11,3 +11,6 @@ ClsMes *GetMes(int id) asm("EventFunc_GetMes");
 // The monster slot limits of the current floor (port/src/monster.cpp).
 int PortMonsterLatchLimits();
 int PortMonsterActiveLimit();
+
+// PORT_PLAN sec4 step 18: blessing chest open hook from _SET_TB_STATUS.
+void ReaBlessingNotifyTbStatus(int box_index, int old_state, int new_state);

@@ -342,6 +342,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_wider_tilt>("game.rea_wider_tilt", "Wider camera tilt", "Camera tilts to +/-85 and stays where you leave it\ninstead of easing back.", {"Off", "On"}),
                              Choice<&Config::rea_camcol>("game.rea_camcol", "Camera floor/ceiling", "Vertical CheckGround probe covers +/-85 with\nmargin 15 (PS2 22d/22e camcol).", {"Off", "On"}),
                              Choice<&Config::rea_shop_bar>("game.rea_shop_bar", "Shop bar unload", "Action-bar items move into the bag while a shop\nis open, restored on close (PS2 0.0.0.22c).", {"Off", "On"}),
+                             Choice<&Config::rea_blessing>("game.rea_blessing", "Blessing chests", "Floor/weapon-level blessing chests; levels in save JSON\n(PORT_PLAN #30 / R1 / R2 / R7).", {"Off", "On"}),
                              Choice<&Config::rea_enemy_stats_25>("game.rea_enemy_stats_25", "Enemy stats +25%", "Enemies and bosses get +25% life, attack and defense\nat spawn (same as PS2 mod 0.0.0.6).", {"Off", "On"}),
                              Choice<&Config::rea_respawns>("game.rea_respawns", "Dungeon respawns", "Monsters respawn in waves every 30 s (PS2 0.0.0.20\ntune: 80/floor, 40 live, 800 range).", {"Off", "On"}),
                              Choice<&Config::rea_no_kill_cap>("game.rea_no_kill_cap", "No 25-kill cap", "Respawn waves do not stop after 25 kills\n(PS2 0.0.0.15).", {"Off", "On"}),

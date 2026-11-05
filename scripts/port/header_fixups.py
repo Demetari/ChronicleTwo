@@ -318,7 +318,7 @@ UNIT_FIXUPS = [
     (
         "actionchara.cpp",
         '    if (DebugInfo.chara_move >= 2) {\n        if (GamePad__2.Down(PAD_SQUARE) != 0) {\n            move_velocity[1] = 8.0f;\n        }\n    }\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
-        '    PortReaMaybeJump(move_velocity, move_check.landed);\n    PortReaNoteMoveProg(move_check.landed, prog_no);\n    PortReaAutoEquipBar(GetBattleCharaInfo());\n    /* PORT_PLAN sec4 step 14 HumanMoveIF */\n    /* jump + note prog + auto-equip */\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
+        '    PortReaMaybeJump(move_velocity, move_check.landed); PortReaApplyMoveSpeedBless(move_velocity);\n    PortReaNoteMoveProg(move_check.landed, prog_no);\n    PortReaAutoEquipBar(GetBattleCharaInfo());\n    /* PORT_PLAN sec4 step 14/18 HumanMoveIF */\n    /* jump + move-speed bless + note prog + auto-equip */\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
     ),
     (
         "actionchara.cpp",
@@ -391,6 +391,35 @@ UNIT_FIXUPS = [
      "                        menu->make_num_max = (short) (menu->make_parts->max_num < 99 ? menu->make_parts->max_num : 99);"),
     # Towns have no polygon budget, so every Georama menu hides the polygon counter as retail's fifth town does.
     ("editmenu.cpp", "    if (town_no == 4) {\n        ExeScript(\"POLYOF\");", "    if (true) {\n        ExeScript(\"POLYOF\");"),
+
+    # PORT_PLAN sec4 step 18 / #30: after floor loot boxes, convert ~1/3 into blessing chests.
+    ("dng_event.cpp",
+     "    for (i = 0; i < ActiveMonster->locate.num; i++) {\n"
+     "        int monster_id = ActiveMonster->locate.monster_id[i];\n",
+     "    ReaBlessingMaybeFloorChest();\n"
+     "    for (i = 0; i < ActiveMonster->locate.num; i++) { int monster_id = ActiveMonster->locate.monster_id[i];\n"),
+
+    # PORT_PLAN sec4 step 18 / R1: weapon level-up spawns a blessing chest beside the player.
+    ("maintex.cpp",
+     "    if (leveled_up != 0) {\n"
+     "        LevelupInfo.SetLevelUpInfo(0x100, mgScreenHeight / 2, slot, 0);\n"
+     "        sndSePlay(SystemSND_ID, SYSTEM_SE_PARAM_UP, 0);\n"
+     "    }\n"
+     "}\n",
+     "    if (leveled_up != 0) {\n"
+     "        LevelupInfo.SetLevelUpInfo(0x100, mgScreenHeight / 2, slot, 0);\n"
+     "        sndSePlay(SystemSND_ID, SYSTEM_SE_PARAM_UP, 0); ReaBlessingSpawnAtPlayer();\n"
+     "    }\n"
+     "}\n"),
+
+    # PORT_PLAN sec4 step 18: when a blessing chest opens, apply a random upgrade (menu UI deferred).
+    ("event_func.cpp",
+     "    box->state = GetStackInt(stack);\n"
+     "    return true;\n"
+     "}\n",
+     "    { int old_state = box->state; int new_state = GetStackInt(stack); ReaBlessingNotifyTbStatus(box_no, old_state, new_state); box->state = new_state; }\n"
+     "    return true;\n"
+     "}\n"),
 ]
 
 # MWCC-only pragmas. ct_port builds with -Wall and no -Wno-unknown-pragmas, so they are blanked, not silenced.

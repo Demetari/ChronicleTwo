@@ -15,6 +15,7 @@
 #include "mainloop.hpp"
 #include "mg_math.hpp"
 #include "rea_mod.hpp"
+#include "rea_blessing.hpp"
 #include "snd_mngr.hpp"
 
 namespace {
@@ -218,11 +219,6 @@ float PortReaPickupRangeMul(int level) {
         level = 40;
     }
     return (20.0f + 2.0f * static_cast<float>(level)) / 20.0f;
-}
-
-// Stub until PORT_PLAN step 18 blessing chest system stores Pickup level in save JSON.
-int ReaBlessingPickupLevel() {
-    return 0;
 }
 
 PORT_OVERRIDE void CPullItem::IsGet(float *player_pos) {

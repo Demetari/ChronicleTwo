@@ -29,6 +29,7 @@
 #include "platform/arena.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
+#include "rea_blessing.hpp"
 #include <cmath>
 #include "platform/model_assets.hpp"
 #include "snd_mngr.hpp"
@@ -229,7 +230,7 @@ float PortMonsterClipHysteresis() {
     return ReaMod(&Config::rea_clip_range) ? 400.0f : 30.0f;
 }
 
-// game.rea_enemy_stats_25: PS2 gen6 +25% at spawn — (v*5+2)/4, matching mods/v0006/gen6.py.
+// game.rea_enemy_stats_25: PS2 gen6 +25% at spawn â€” (v*5+2)/4, matching mods/v0006/gen6.py.
 int PortReaEnemyStat25(int value) {
     if (!ReaMod(&Config::rea_enemy_stats_25)) {
         return value;
@@ -265,9 +266,6 @@ float PortReaRescaleDamage(float atk, float defense, int skip_min1) {
 }
 
 // PORT_PLAN #31: lock-on damage blessing +2%/level while locked on to this monster.
-// Blessing chest levels land in step 18; until then ReaBlessingLockOnLevel() is 0.
-int ReaBlessingLockOnLevel();
-
 float PortReaLockOnBlessDamage(float damage, int player_lock_on, int player_target_no, int monster_scene_no) {
     if (!ReaMod(&Config::rea_lockon_bless)) {
         return damage;
@@ -280,11 +278,6 @@ float PortReaLockOnBlessDamage(float damage, int player_lock_on, int player_targ
         return damage;
     }
     return damage * (1.0f + 0.02f * static_cast<float>(level));
-}
-
-// Stub until PORT_PLAN step 18 blessing chest system stores levels in save JSON.
-int ReaBlessingLockOnLevel() {
-    return 0;
 }
 
 // PORT_PLAN #21 / PS2 0.0.0.15: x1.2 in a 120deg rear arc, player hits only (attacker 0 or 1).

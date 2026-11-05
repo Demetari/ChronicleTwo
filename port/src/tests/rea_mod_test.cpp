@@ -7,6 +7,7 @@
 #include "dng_pickup_port.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
+#include "rea_blessing.hpp"
 
 int PortReaEnemyStat25(int value);
 
@@ -92,4 +93,43 @@ TEST(ReaMod, ShopBarGateFollowsMasterAndFeature) {
     EXPECT_TRUE(ReaMod(&Config::rea_shop_bar));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_shop_bar));
+}
+
+TEST(ReaMod, BlessingGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_blessing);
+    EXPECT_TRUE(ReaMod(&Config::rea_blessing));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_blessing));
+}
+
+TEST(ReaMod, BlessingLevelsApplyAndRoundtripJson) {
+    ReaBlessingReset();
+    EXPECT_EQ(ReaBlessingJumpLevel(), 0);
+    EXPECT_EQ(ReaBlessingPickupLevel(), 0);
+    EXPECT_EQ(ReaBlessingLockOnLevel(), 0);
+    EXPECT_FLOAT_EQ(ReaBlessingMoveSpeedMul(0), 1.0f);
+    EXPECT_FLOAT_EQ(ReaBlessingMoveSpeedMul(10), 1.3f);
+    EXPECT_FLOAT_EQ(ReaBlessingMoveSpeedMul(40), 2.2f);
+    EXPECT_FLOAT_EQ(ReaBlessingMoveSpeedMul(100), 2.2f);
+
+    ReaBlessingApplyChoice(ReaBlessingKind::Jump);
+    ReaBlessingApplyChoice(ReaBlessingKind::Jump);
+    ReaBlessingApplyChoice(ReaBlessingKind::Pickup);
+    ReaBlessingApplyChoice(ReaBlessingKind::LockOn);
+    ReaBlessingApplyChoice(ReaBlessingKind::MoveSpeed);
+    EXPECT_EQ(ReaBlessingJumpLevel(), 2);
+    EXPECT_EQ(ReaBlessingPickupLevel(), 1);
+    EXPECT_EQ(ReaBlessingLockOnLevel(), 1);
+    EXPECT_EQ(ReaBlessingMoveSpeedLevel(), 1);
+
+    const std::string json = ReaBlessingToJson(ReaBlessingState());
+    ReaBlessingLevels loaded{};
+    ASSERT_TRUE(ReaBlessingFromJson(json, loaded));
+    EXPECT_EQ(loaded.jump, 2);
+    EXPECT_EQ(loaded.pickup, 1);
+    EXPECT_EQ(loaded.lockon, 1);
+    EXPECT_EQ(loaded.move_speed, 1);
+    ReaBlessingReset();
 }

@@ -1068,6 +1068,18 @@ std::string SaveJsonWrite(const SaveDocument &document) {
     if (document.spawn) {
         pc["spawn"] = SpawnJson(*document.spawn);
     }
+    if (document.blessings) {
+        const ReaBlessingLevels &b = *document.blessings;
+        pc["blessings"] = OrderedJson{
+            {"max_hp", b.max_hp},
+            {"defense", b.defense},
+            {"lockon", b.lockon},
+            {"jump", b.jump},
+            {"pickup", b.pickup},
+            {"move_speed", b.move_speed},
+            {"attack_speed", b.attack_speed},
+        };
+    }
 
     OrderedJson root = {
         {"format",         kFormat                       },
@@ -1111,9 +1123,19 @@ SaveJsonError SaveJsonRead(std::string_view text, SaveDocument &document) {
         }
 
         document.spawn.reset();
+        document.blessings.reset();
         if (const Json *pc = object.Find("pc")) {
-            if (const Json *spawn = Reader(*pc).Find("spawn")) {
+            const Reader pc_reader(*pc);
+            if (const Json *spawn = pc_reader.Find("spawn")) {
                 document.spawn = ReadSpawn(*spawn, image.unique_counter);
+            }
+            if (const Json *bless = pc_reader.Find("blessings")) {
+                ReaBlessingLevels levels{};
+                if (ReaBlessingFromJson(bless->dump(), levels)) {
+                    document.blessings = levels;
+                } else {
+                    Fail(SaveJsonError::BadValue);
+                }
             }
         }
         return SaveJsonError::None;

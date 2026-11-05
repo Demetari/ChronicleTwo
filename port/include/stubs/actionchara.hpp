@@ -14,3 +14,6 @@ int PortReaShouldLandCancel(int prog_no, float old_vx, float old_vy, float old_v
 void PortReaNoteMoveProg(int landed, int prog_no);
 int PortReaAirKeepArc(int landed, int prog_no);
 void PortReaAutoEquipBar(class CBattleCharaInfo *battle);
+
+// PORT_PLAN sec4 step 18 / R2: move-speed blessing multiplier on HumanMoveIF velocity.
+void PortReaApplyMoveSpeedBless(float *move_velocity);

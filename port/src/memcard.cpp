@@ -13,6 +13,7 @@
 #include "save_slots.hpp"
 #include "title.hpp"
 #include "userdata.hpp"
+#include "rea_blessing.hpp"
 
 namespace {
 CMemoryCardManager *active_manager;
@@ -95,6 +96,7 @@ std::unique_ptr<SaveDocument> BuildDocument(int program_loop_no, unsigned long l
             document->towns[i] = *town;
         }
     }
+    document->blessings = ReaBlessingState();
     return document;
 }
 } // namespace
@@ -313,6 +315,11 @@ PORT_OVERRIDE int CMemoryCardManager::LoadFromMc(int row) {
     std::memcpy(static_cast<void *>(save), &image.save_data, sizeof(*save));
     for (std::size_t i = 0; i < document->towns.size(); ++i) {
         PortTownLayout(save->edit_data[i]) = std::move(document->towns[i]);
+    }
+    if (document->blessings) {
+        ReaBlessingSet(*document->blessings);
+    } else {
+        ReaBlessingReset();
     }
     load_program_loop_no = image.program_loop_no;
     load_map_no = image.map_no;

@@ -5,6 +5,7 @@
 #include "menu_world.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
+#include "rea_blessing.hpp"
 
 // The player's effects are tagged while the dungeon pause frame is recorded, so the playerless picture drops them.
 PORT_OVERRIDE void CActionChara::DrawEffect() {
@@ -74,8 +75,6 @@ static int s_rea_jump_boost = 0;
 static int s_rea_ground_prog = 200; // ACTION_PROG_MAIN
 static int s_rea_air_jumps_used = 0;
 
-int ReaBlessingJumpLevel();
-
 void PortReaMaybeJump(float *move_velocity, int landed) {
     if (move_velocity == nullptr) {
         return;
@@ -120,11 +119,6 @@ void PortReaMaybeJump(float *move_velocity, int landed) {
     s_rea_jump_hx = move_velocity[0];
     s_rea_jump_hz = move_velocity[2];
     s_rea_jump_boost = 1;
-}
-
-// Stub until PORT_PLAN step 18 blessing chest system stores Jump level in save JSON.
-int ReaBlessingJumpLevel() {
-    return 0;
 }
 
 void PortReaNoteMoveProg(int landed, int prog_no) {

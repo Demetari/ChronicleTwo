@@ -167,6 +167,7 @@ class UnitFixups(unittest.TestCase):
         self.assertEqual(source.count("            move_velocity[1] = 8.0f;"), 2)
         result = header_fixups.fixup_unit_text("actionchara.cpp", source)
         self.assertIn("PortReaMaybeJump(move_velocity, move_check.landed);", result)
+        self.assertIn("PortReaApplyMoveSpeedBless(move_velocity);", result)
         self.assertIn("PortReaAutoEquipBar(GetBattleCharaInfo());", result)
         self.assertIn("PortReaShouldLandCancel(prog_no, old_velocity[0], old_velocity[1], old_velocity[2])", result)
         self.assertIn("PortReaAirKeepArc(move_check.landed, prog_no)", result)

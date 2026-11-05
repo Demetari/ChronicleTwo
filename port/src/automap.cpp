@@ -18,6 +18,7 @@
 
 #include "automap.hpp"
 #include "rea_mod.hpp"
+#include "rea_bigfloors.hpp"
 #include "dng_main.hpp"
 #include "gfx/gfx.hpp"
 #include "maintex.hpp"
@@ -444,3 +445,87 @@ PORT_OVERRIDE void CAutoMapGen::SetupRoomInfo(char *name, int /*length*/, mgCMem
         ApplyRoomPreset(room_info[room_info_num++], preset, mem);
     }
 }
+
+PORT_OVERRIDE void CAutoMapGen::Build() {
+    // Retail Build with game.rea_bigfloors: normal random floors use 20x16
+    // (same as AUTOMAP_GEN_FIXED_START) instead of 14x14. Room-density deferred.
+    int        floor_no;
+    int        preset_no;
+    int        mode;
+    CMap      *map;
+    CMapParts *parts;
+
+    minimap_enable = true;
+    navi_enable = true;
+    mode = gen_flag;
+
+    if (mode & AUTOMAP_GEN_FIXED_FLOOR) {
+        AUTOMAP_ROOM_INFO *preset = room_info;
+        int                h = preset->h;
+        grid_w = preset->w;
+        grid_h = h;
+        CreatFixedMap(0);
+        IndexToPartsPlace();
+        return;
+    }
+
+    if (mode & AUTOMAP_GEN_PRESET_FLOOR) {
+        floor_no = DngSaveDataDungeon->floor_id[DngSaveDataDungeon->stage_id];
+        printf("%d\n", floor_no);
+        preset_no = 0;
+
+        if (floor_no < 8) {
+            if (floor_no == 5) {
+                preset_no = 0;
+            } else {
+                preset_no = iRand(19) + 1;
+            }
+        }
+
+        if (floor_no < 19) {
+            if (floor_no >= 8) {
+                if (floor_no == 11) {
+                    preset_no = 0;
+                } else {
+                    preset_no = iRand(19) + 1;
+                }
+            }
+        }
+
+        if (floor_no >= 19) {
+            preset_no = iRand(10);
+        }
+
+        int h = room_info[preset_no].h;
+        grid_w = room_info[preset_no].w;
+        grid_h = h;
+        CreatFixedMap(preset_no);
+        IndexToPartsPlace();
+        return;
+    }
+
+    if (mode & AUTOMAP_GEN_FIXED_START) {
+        grid_w = 20;
+        grid_h = 16;
+        RandomMapMainProc();
+        return;
+    }
+
+    grid_w = static_cast<s16>(PortReaBigfloorsGridW());
+    grid_h = static_cast<s16>(PortReaBigfloorsGridH());
+    RandomMapMainProc();
+    map = DngMainScene->GetMap(0);
+
+    if (map != NULL) {
+        parts = map->GetPlacPartsTable(&place_parts_num);
+        place_parts_num = 0;
+
+        if (place_parts_num > 0) {
+            while ((parts->name[0] == 0) == 0) {
+                parts++;
+                place_parts_num++;
+            }
+        }
+    }
+}
+

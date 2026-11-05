@@ -8,6 +8,7 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
 
 - **Shop bar unload** (`game.rea_shop_bar`, on; PS2 ISO mod 0.0.0.22c): opening a shop moves your six action-bar items into the bag, so you can sell or sort them; closing the shop puts them back. From Tornel's rea-mods work.
 - **Ridepod storage early** (`game.rea_ridepod_storage`, on): the bag has its expanded Ridepod size (144) from the start, without waiting for Steve. Applies to new games and to saves when they load. From Tornel's rea-mods work.
+- **Big floors** (`game.rea_bigfloors`, on; PS2 ISO mod 0.0.0.20): random dungeon floors are laid out on a 20x16 grid instead of 14x14, the size retail already uses for its fixed starting floors. The number of rooms is unchanged for now, so floors are more spread out. Needs a playtest, back floors included; turn it off in Options if a floor misbehaves. From Tornel's rea-mods work.
 
 ## Fixed
 - **The PC port builds again outside Tornel's machine.** It pointed at an engine (Kazarov) commit that only existed there. The build now uses the public engine plus two small REA patches in `tools/kazarov-patches`, applied automatically:

@@ -3,6 +3,7 @@
 
 #include "dng_object.hpp"
 #include "camera_control_port.hpp"
+#include "menu_mouse_shop.hpp"
 #include "dng_pickup_port.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
@@ -83,3 +84,12 @@ TEST(ReaMod, EnemyStat25ScalesOnlyWhileEnabled) {
     EXPECT_EQ(PortReaEnemyStat25(100), 100);
 }
 
+
+TEST(ReaMod, ShopBarGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_shop_bar);
+    EXPECT_TRUE(ReaMod(&Config::rea_shop_bar));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_shop_bar));
+}

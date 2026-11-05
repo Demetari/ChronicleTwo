@@ -65,6 +65,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_red_loadbar",
         "game.rea_wider_tilt",
         "game.rea_camcol",
+        "game.rea_shop_bar",
         "game.rea_enemy_stats_25",
         "game.rea_respawns",
         "game.rea_no_kill_cap",

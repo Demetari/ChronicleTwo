@@ -680,6 +680,7 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_red_loadbar` | bool | true | | REA mod: red loading bar (fill 255,32,32 / track 50,5,5 instead of retail blue). |
 | `game.rea_wider_tilt` | bool | true | | REA mod: camera tilt reaches +/-85 deg (eye) / +/-85 height and does not spring back to a rest angle. |
 | `game.rea_camcol` | bool | true | | REA mod: CheckGround vertical probe covers +/-85 with margin 15 (PS2 22d/22e camcol). |
+| `game.rea_shop_bar` | bool | true | | REA mod: action-bar items move into the bag while a shop is open and restore on close (PS2 0.0.0.22c). |
 | `game.rea_enemy_stats_25` | bool | true | | REA mod: enemies and bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6 formula). |
 | `game.rea_respawns` | bool | true | | REA mod: dungeon monsters respawn in waves every 30 s (PS2 0.0.0.20 tune: 80/floor, 40 live, 800 range). |
 | `game.rea_no_kill_cap` | bool | true | | REA mod: respawn waves do not stop after 25 floor kills (PS2 0.0.0.15). |

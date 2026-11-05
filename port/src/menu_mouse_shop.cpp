@@ -13,6 +13,8 @@
 #include "menumain.hpp"
 #include "menushop.hpp"
 #include "menusys.hpp"
+#include "platform/config.hpp"
+#include "rea_mod.hpp"
 
 namespace {
 CShopMenu          *shop_menu = nullptr;
@@ -243,4 +245,15 @@ PORT_OVERRIDE void CShopMenu::AttachForm() {
         list_y += 48;
     }
     GiftBoxViewForm = MenuPosData->GetFormInfo("giftview");
+    // MenuShopInit calls AttachForm before CheckEnableHaveItemNum; unload here (22c MOVE).
+    ReaShopBarUnload();
+}
+
+// PORT_PLAN sec4 step 17 / #38: restore bar on KeyStep fade-exit (ret==1).
+PORT_OVERRIDE int MenuShopKey() {
+    int ret = shop_menu != nullptr ? shop_menu->KeyStep() : 0;
+    if (ret == 1) {
+        ReaShopBarRestore();
+    }
+    return ret;
 }

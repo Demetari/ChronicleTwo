@@ -22,6 +22,7 @@
 #include "mainloop.hpp"
 #include "mainloop_port.hpp"
 #include "mglib_port.hpp"
+#include "platform/audio.hpp"
 #include "platform/clock.hpp"
 #include "platform/config.hpp"
 #include "platform/display.hpp"
@@ -255,6 +256,9 @@ void ApplyConfigChange(const HostSettings &before, const HostSettings &after) {
     }
     InputApplyGameConfig(after);
     SoundApplySettings();
+    if (before.surround != after.surround) {
+        AudioSetSurround(after.surround);
+    }
     if (before.soundtrack != after.soundtrack) {
         audio::SoundtrackReload();
     }

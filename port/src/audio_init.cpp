@@ -93,6 +93,8 @@ bool AudioInit(bool headless) {
     if (OutputDisabled()) {
         return true;
     }
+    // audio.sound: the 5.1 upmix is chosen before the device opens, so its first callback already writes it.
+    AudioSetSurround(SettingsGet().surround);
     audio::Mixer &mixer = audio::DefaultMixer();
     return AudioOutputStart(mixer.Rate(), RenderMixer, &mixer);
 }

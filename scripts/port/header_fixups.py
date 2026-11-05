@@ -313,6 +313,23 @@ UNIT_FIXUPS = [
         "damage = PortReaBackstabDamage(damage, monster->position[0], monster->position[2], monster->rotation[1], "
         "player->position[0], player->position[2], prim->attacker); monster->life -= (int) damage;",
     ),
+
+# PORT_PLAN sec4 step 14 / #26 #27 #28 #29: HumanMoveIF jump / land / air-attack / auto-equip.
+    (
+        "actionchara.cpp",
+        '    if (DebugInfo.chara_move >= 2) {\n        if (GamePad__2.Down(PAD_SQUARE) != 0) {\n            move_velocity[1] = 8.0f;\n        }\n    }\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
+        '    PortReaMaybeJump(move_velocity, move_check.landed);\n    PortReaNoteMoveProg(move_check.landed, prog_no);\n    PortReaAutoEquipBar(GetBattleCharaInfo());\n    /* PORT_PLAN sec4 step 14 HumanMoveIF */\n    /* jump + note prog + auto-equip */\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
+    ),
+    (
+        "actionchara.cpp",
+        '    if (hold_type == ACTION_HOLD_NONE &&\n        (battle->chr_no == USER_CHARA_MAX || battle->chr_no == USER_CHARA_MONICA) &&\n        move_check.landed != 0 && old_velocity[1] <= -3.5f) {\n',
+        '    if (hold_type == ACTION_HOLD_NONE &&\n        (battle->chr_no == USER_CHARA_MAX || battle->chr_no == USER_CHARA_MONICA) &&\n        move_check.landed != 0 && old_velocity[1] <= -3.5f && PortReaShouldLandCancel(prog_no, old_velocity[0], old_velocity[1], old_velocity[2])) {\n',
+    ),
+    (
+        "actionchara.cpp",
+        '    SetPosition(new_position);\n    sceVu0CopyVector(velocity, adjusted_velocity);\n\n    if (hold_type == ACTION_HOLD_NONE &&\n',
+        '    if (PortReaAirKeepArc(move_check.landed, prog_no)) { adjusted_velocity[0] = old_velocity[0]; adjusted_velocity[2] = old_velocity[2]; } PortReaNoteMoveProg(move_check.landed, prog_no); SetPosition(new_position);\n    sceVu0CopyVector(velocity, adjusted_velocity);\n\n    if (hold_type == ACTION_HOLD_NONE &&\n',
+    ),
     ("runscript_opcodes.cpp", "nowMonster->clip_dist = 20.0f * GetStackFloat(stack);",
      "nowMonster->clip_dist = 20.0f * GetStackFloat(stack) * PortMonsterClipScale();"),
     # game.dungeon_fog turns dungeon fog off; game.fog_scale pushes it out. game.map_far_scale draws map parts further.

@@ -690,6 +690,10 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_damage_rescale` | bool | true | | REA mod: max(ATK-DEF, ceil(ATK*100/(100+DEF))), min 1 (PS2 0.0.0.15). |
 | `game.rea_backstab` | bool | true | | REA mod: x1.2 in 120deg rear arc, player hits only (PS2 0.0.0.15). |
 | `game.rea_lockon_bless` | bool | true | | REA mod: +2%/level lock-on damage while locked on (PS2 0.0.0.22; levels step 18). |
+| `game.rea_jump` | bool | true | | REA mod: HumanMoveIF jump vy=6.0 grounded+Square (PS2 22d; blessing extras step 18). |
+| `game.rea_land_momentum` | bool | true | | REA mod: skip land pose/lock when jump horiz momentum high (PS2 0.0.0.16). |
+| `game.rea_air_attack` | bool | true | | REA mod: keep air-attack arc; skip land cancel mid-attack (PS2 0.0.0.19/20). |
+| `game.rea_auto_equip` | bool | true | | REA mod: fill empty item-bar slots from inventory (PS2 0.0.0.20). |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |
 | `game.monster_cap` | number | 60 | 24-104, whole | slots a floor uses with `game.more_monsters` on; read once per floor |
 | `game.monster_clip_scale` | number | 1 | 0.25-8 | multiplies every monster's draw distance (`clip_dist`: 500 by default, 800 for some kinds, or a script's value) |

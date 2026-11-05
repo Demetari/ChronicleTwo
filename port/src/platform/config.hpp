@@ -78,6 +78,14 @@ struct Config : HostSettings {
     bool rea_backstab = true;
     // game.rea_lockon_bless: REA mod: +2%/level lock-on damage blessing while locked on (PS2 0.0.0.22; levels in step 18).
     bool rea_lockon_bless = true;
+    // game.rea_jump: REA mod: HumanMoveIF jump (22d: vy=6.0 grounded+Square; blessing extras in step 18).
+    bool rea_jump = true;
+    // game.rea_land_momentum: REA mod: skip land pose/lock when jump horiz momentum is high (PS2 0.0.0.16).
+    bool rea_land_momentum = true;
+    // game.rea_air_attack: REA mod: keep air-attack arc; skip land cancel mid-attack (PS2 0.0.0.19/20).
+    bool rea_air_attack = true;
+    // game.rea_auto_equip: REA mod: fill empty item-bar slots from inventory each HumanMoveIF frame (PS2 0.0.0.20).
+    bool rea_auto_equip = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

@@ -161,6 +161,18 @@ class UnitFixups(unittest.TestCase):
         self.assertNotIn("float damage = prim->damage - monster->defense;", result)
         self.assertEqual(result.count("\n"), source.count("\n"))
 
+
+    def test_humanmove_jump_land_air_autoequip_helpers(self):
+        source = (Path(__file__).resolve().parents[2] / "ps2/src/actionchara.cpp").read_text(encoding="latin-1")
+        self.assertEqual(source.count("            move_velocity[1] = 8.0f;"), 2)
+        result = header_fixups.fixup_unit_text("actionchara.cpp", source)
+        self.assertIn("PortReaMaybeJump(move_velocity, move_check.landed);", result)
+        self.assertIn("PortReaAutoEquipBar(GetBattleCharaInfo());", result)
+        self.assertIn("PortReaShouldLandCancel(prog_no, old_velocity[0], old_velocity[1], old_velocity[2])", result)
+        self.assertIn("PortReaAirKeepArc(move_check.landed, prog_no)", result)
+        self.assertEqual(result.count("move_velocity[1] = 8.0f;"), 1)
+        self.assertEqual(result.count("\n"), source.count("\n"))
+
     def test_invent_constructor_emitted_exactly_once(self):
         source = "// constructor\ninline CMenuInvent::CMenuInvent() {\n    card_cursor = 0;\n}\n"
         result = header_fixups.fixup_unit_text("inventmn.cpp", source)

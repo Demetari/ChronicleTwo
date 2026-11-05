@@ -687,6 +687,9 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_guard_block` | bool | true | | REA mod: CheckDamage full block + R1 (GamePad__2) zeros damage; IGNORE_GUARD keeps guard (PS2 0.0.0.20 / mods/guard). |
 | `game.rea_double_iframes` | bool | true | | REA mod: double post-hit i-frames in CheckDamage (x2->x4, x7->x15, x3->x7; PS2 0.0.0.20). |
 | `game.rea_no_oneshot` | bool | true | | REA mod: lethal hits leave 1 HP when now_hp > 1 (PS2 0.0.0.20 no_oneshot). |
+| `game.rea_damage_rescale` | bool | true | | REA mod: max(ATK-DEF, ceil(ATK*100/(100+DEF))), min 1 (PS2 0.0.0.15). |
+| `game.rea_backstab` | bool | true | | REA mod: x1.2 in 120deg rear arc, player hits only (PS2 0.0.0.15). |
+| `game.rea_lockon_bless` | bool | true | | REA mod: +2%/level lock-on damage while locked on (PS2 0.0.0.22; levels step 18). |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |
 | `game.monster_cap` | number | 60 | 24-104, whole | slots a floor uses with `game.more_monsters` on; read once per floor |
 | `game.monster_clip_scale` | number | 1 | 0.25-8 | multiplies every monster's draw distance (`clip_dist`: 500 by default, 800 for some kinds, or a script's value) |

@@ -149,6 +149,18 @@ class UnitFixups(unittest.TestCase):
         self.assertIn("PortReaIFrameMul(7)", result)
         self.assertIn("PortReaIFrameMul(3)", result)
         self.assertEqual(result.count("\n"), source.count("\n"))
+
+    def test_monster_checkdamage_rescale_backstab_lockon_helpers(self):
+        source = (Path(__file__).resolve().parents[2] / "ps2/src/monster.cpp").read_text(encoding="latin-1")
+        self.assertEqual(source.count("            float damage = prim->damage - monster->defense;"), 1)
+        self.assertEqual(source.count("            monster->life -= (int) damage;"), 1)
+        result = header_fixups.fixup_unit_text("monster.cpp", source)
+        self.assertIn("PortReaRescaleDamage(prim->damage, monster->defense, monster->muteki_time)", result)
+        self.assertIn("PortReaLockOnBlessDamage", result)
+        self.assertIn("PortReaBackstabDamage", result)
+        self.assertNotIn("float damage = prim->damage - monster->defense;", result)
+        self.assertEqual(result.count("\n"), source.count("\n"))
+
     def test_invent_constructor_emitted_exactly_once(self):
         source = "// constructor\ninline CMenuInvent::CMenuInvent() {\n    card_cursor = 0;\n}\n"
         result = header_fixups.fixup_unit_text("inventmn.cpp", source)

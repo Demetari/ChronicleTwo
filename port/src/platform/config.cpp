@@ -296,6 +296,15 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_no_oneshot") {
         return ReadBool(value, config.rea_no_oneshot);
     }
+    if (name == "game.rea_damage_rescale") {
+        return ReadBool(value, config.rea_damage_rescale);
+    }
+    if (name == "game.rea_backstab") {
+        return ReadBool(value, config.rea_backstab);
+    }
+    if (name == "game.rea_lockon_bless") {
+        return ReadBool(value, config.rea_lockon_bless);
+    }
     if (name == "game.more_monsters") {
         return ReadBool(value, config.more_monsters);
     }
@@ -619,6 +628,9 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_guard_block"] = config.rea_guard_block;
     root["game"]["rea_double_iframes"] = config.rea_double_iframes;
     root["game"]["rea_no_oneshot"] = config.rea_no_oneshot;
+    root["game"]["rea_damage_rescale"] = config.rea_damage_rescale;
+    root["game"]["rea_backstab"] = config.rea_backstab;
+    root["game"]["rea_lockon_bless"] = config.rea_lockon_bless;
     root["game"]["more_monsters"] = config.more_monsters;
     root["game"]["monster_cap"] = Shortest(config.monster_cap);
     root["game"]["monster_clip_scale"] = Shortest(config.monster_clip_scale);

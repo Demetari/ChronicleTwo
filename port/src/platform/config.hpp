@@ -72,6 +72,12 @@ struct Config : HostSettings {
     bool rea_double_iframes = true;
     // game.rea_no_oneshot: REA mod: lethal hits leave 1 HP when now_hp > 1 (PS2 0.0.0.20 no_oneshot).
     bool rea_no_oneshot = true;
+    // game.rea_damage_rescale: REA mod: max(ATK-DEF, ceil(ATK*100/(100+DEF))), min 1 (PS2 0.0.0.15).
+    bool rea_damage_rescale = true;
+    // game.rea_backstab: REA mod: x1.2 damage in 120deg rear arc, player hits only (PS2 0.0.0.15).
+    bool rea_backstab = true;
+    // game.rea_lockon_bless: REA mod: +2%/level lock-on damage blessing while locked on (PS2 0.0.0.22; levels in step 18).
+    bool rea_lockon_bless = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

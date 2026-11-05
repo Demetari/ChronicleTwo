@@ -348,6 +348,9 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_guard_block>("game.rea_guard_block", "Full guard block", "R1 or guard pose blocks all damage; guard-break hits keep the block\n(PS2 0.0.0.20 / mods/guard).", {"Off", "On"}),
                              Choice<&Config::rea_double_iframes>("game.rea_double_iframes", "Double i-frames", "Doubles post-hit stun i-frames in CheckDamage (x2->x4, x7->x15, x3->x7).", {"Off", "On"}),
                              Choice<&Config::rea_no_oneshot>("game.rea_no_oneshot", "No one-shot", "Lethal hits leave 1 HP when you had more than 1 (PS2 0.0.0.20).", {"Off", "On"}),
+                             Choice<&Config::rea_damage_rescale>("game.rea_damage_rescale", "Damage rescale", "Base hit = max(ATK-DEF, ceil(ATK*100/(100+DEF))), min 1\n(PS2 0.0.0.15).", {"Off", "On"}),
+                             Choice<&Config::rea_backstab>("game.rea_backstab", "Backstab x1.2", "Hits from a 120deg rear arc deal x1.2 (player only)\n(PS2 0.0.0.15).", {"Off", "On"}),
+                             Choice<&Config::rea_lockon_bless>("game.rea_lockon_bless", "Lock-on bless dmg", "+2%/level while locked on (blessing levels arrive with chests)\n(PS2 0.0.0.22).", {"Off", "On"}),
 
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),

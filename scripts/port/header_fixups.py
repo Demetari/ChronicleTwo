@@ -299,6 +299,20 @@ UNIT_FIXUPS = [
      "                damage_time = hit->param->stun_time * PortReaIFrameMul(7);"),
     ("actionchara.cpp", "                damage_time = hit->param->stun_time * 3;",
      "                damage_time = hit->param->stun_time * PortReaIFrameMul(3);"),
+
+# PORT_PLAN sec4 step 13 / #20 #21 #31: CMonsterMan::CheckDamage rescale / lock-on bless / backstab.
+    (
+        "monster.cpp",
+        "            float damage = prim->damage - monster->defense;",
+        "            float damage = PortReaRescaleDamage(prim->damage, monster->defense, monster->muteki_time);",
+    ),
+    (
+        "monster.cpp",
+        "            monster->life -= (int) damage;",
+        "            damage = PortReaLockOnBlessDamage(damage, player->lock_on, player->target_no, DNG_CHARA_SLOT_MONSTER + i); "
+        "damage = PortReaBackstabDamage(damage, monster->position[0], monster->position[2], monster->rotation[1], "
+        "player->position[0], player->position[2], prim->attacker); monster->life -= (int) damage;",
+    ),
     ("runscript_opcodes.cpp", "nowMonster->clip_dist = 20.0f * GetStackFloat(stack);",
      "nowMonster->clip_dist = 20.0f * GetStackFloat(stack) * PortMonsterClipScale();"),
     # game.dungeon_fog turns dungeon fog off; game.fog_scale pushes it out. game.map_far_scale draws map parts further.

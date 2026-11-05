@@ -29,6 +29,7 @@
 #include "platform/arena.hpp"
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
+#include <cmath>
 #include "platform/model_assets.hpp"
 #include "snd_mngr.hpp"
 #include "sound_port.hpp"
@@ -238,6 +239,85 @@ int PortReaEnemyStat25(int value) {
     }
     const int scaled = (value * 5 + 2) / 4;
     return scaled > 0x7fff ? 0x7fff : scaled;
+}
+
+
+
+// PORT_PLAN #20 / PS2 0.0.0.15: max(ATK-DEF, ceil(ATK*100/(100+DEF))), min 1 unless skip_min1 (muteki).
+float PortReaRescaleDamage(float atk, float defense, int skip_min1) {
+    if (!ReaMod(&Config::rea_damage_rescale)) {
+        return atk - defense;
+    }
+    const int atk_i = static_cast<int>(atk);
+    const int def_i = static_cast<int>(defense);
+    const int flat = atk_i - def_i;
+    const int denom = def_i + 100;
+    // (ATK*100 + denom - 1) / denom  == ceil(ATK*100/(100+DEF)) for positive denom
+    int scaled = 0;
+    if (denom != 0) {
+        scaled = (atk_i * 100 + denom - 1) / denom;
+    }
+    int base = flat > scaled ? flat : scaled;
+    if (skip_min1 <= 0 && base < 1) {
+        base = 1;
+    }
+    return static_cast<float>(base);
+}
+
+// PORT_PLAN #31: lock-on damage blessing +2%/level while locked on to this monster.
+// Blessing chest levels land in step 18; until then ReaBlessingLockOnLevel() is 0.
+int ReaBlessingLockOnLevel();
+
+float PortReaLockOnBlessDamage(float damage, int player_lock_on, int player_target_no, int monster_scene_no) {
+    if (!ReaMod(&Config::rea_lockon_bless)) {
+        return damage;
+    }
+    if (player_lock_on == 0 || player_target_no != monster_scene_no) {
+        return damage;
+    }
+    const int level = ReaBlessingLockOnLevel();
+    if (level <= 0) {
+        return damage;
+    }
+    return damage * (1.0f + 0.02f * static_cast<float>(level));
+}
+
+// Stub until PORT_PLAN step 18 blessing chest system stores levels in save JSON.
+int ReaBlessingLockOnLevel() {
+    return 0;
+}
+
+// PORT_PLAN #21 / PS2 0.0.0.15: x1.2 in a 120deg rear arc, player hits only (attacker 0 or 1).
+float PortReaBackstabDamage(float damage, float monster_x, float monster_z, float monster_ry,
+                            float player_x, float player_z, int attacker) {
+    if (!ReaMod(&Config::rea_backstab)) {
+        return damage;
+    }
+    if (attacker < 0 || attacker > 1) {
+        return damage;
+    }
+    int dmg = static_cast<int>(damage);
+    if (dmg <= 0) {
+        return damage;
+    }
+    const float dx = player_x - monster_x;
+    const float dz = player_z - monster_z;
+    const float fx = std::sin(monster_ry);
+    const float fz = std::cos(monster_ry);
+    const float dot = fx * dx + fz * dz;
+    if (!(dot < 0.0f)) {
+        return damage;
+    }
+    const float len2 = dx * dx + dz * dz;
+    // |cos| > 0.5 in the rear hemisphere => 120deg rear arc (cos^2 60deg = 0.25).
+    if (!(len2 * 0.25f < dot * dot)) {
+        return damage;
+    }
+    dmg += dmg / 5;
+    if (dmg < 0) {
+        dmg = 0x7fffffff;
+    }
+    return static_cast<float>(dmg);
 }
 
 bool  PortDngFogOn() { return ConfigGet().dungeon_fog; }

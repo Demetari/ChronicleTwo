@@ -2,7 +2,7 @@
 
 `PLATFORM=PC` builds the PAL game's code (`SCES_511.90`) as a native x64 program, compiled by clang as C++26, on SDL3 and Vulkan 1.4. ChronicleTwo ships only the PAL release, so the port builds from PAL source and data while native gameplay uses NTSC timing at 60 Hz.
 
-The port runs the retail main loop on the shared renderer and mixer, reading extracted PAL disc files. Supported checkpoints include the boot movies, title, costume selection, opening event, Palm Brinks exploration and the first Underground Channel floor. Town and dungeon movement, inventory item use, chapter resources, menus, photos and save/continue have native implementations and bounded replay fixtures. These checkpoints do not establish a complete campaign or every sub-game; the fish race still aborts at its unimplemented loop.
+The port runs the retail main loop on the shared renderer and mixer, reading extracted PAL disc files. Supported checkpoints include the boot movies, title, costume selection, opening event, Palm Brinks exploration and the first Underground Channel floor. Town and dungeon movement, inventory item use, chapter resources, menus, photos and save/continue have native implementations and bounded replay fixtures. These checkpoints do not establish a complete campaign or every sub-game; the fish race runs retail's loop (its underwater raster is drawn natively by port/src/gyorace.cpp) but no fixture replays a race yet.
 
 The PC controls include keyboard menu navigation, mouse menus and item drag/drop, town, dungeon and Georama mouse camera control, optional wheel zoom, a PC settings page, JSON save files and Georama towns without a part limit. Sharp ASCII font rendering is an opt-in prototype, off by default. Presentation can interpolate between logic frames independently of the display rate. Ordinary boots leave debug controls disabled; `game.debug_mode=true` or `--jump` enables them explicitly.
 
@@ -2024,7 +2024,7 @@ The PS2 link binds some names through the object fixups and the linker script, n
 
 ## The stub list
 
-`PS2_UNIMPLEMENTED()` prints the function and source location and aborts. The generated [stub inventory](port/stubs.md) counts **2 game bodies** and **89 SDK bodies** at the current shared-code pin, including unreachable source. Disassembly of the Windows release executable has **one direct call or tail-call caller**, `sgLoopGyoRace(SubGameInfo*)`. The other game stub, `GetScrPad`, is unreachable and removed by section collection. Native rendering does not use scratchpad storage.
+`PS2_UNIMPLEMENTED()` prints the function and source location and aborts. The generated [stub inventory](port/stubs.md) counts **no game bodies** (the one `port/src` body is the deliberate crash-test mode) and **89 SDK bodies** at the current shared-code pin, including unreachable source. `sgLoopGyoRace` runs retail code, and `GetScrPad` returns a host scratchpad buffer. Native rendering does not use scratchpad storage.
 
 Chapter setup, `CMenuItemUse::UseItem`, pad capture/play/save/load, `sceCdSearchFile`, advisory `sceCdSeek`, `sceMcRename`, `scePadEnd` and `scePadPortClose` are implemented. Disc lookup uses extracted files rather than a disc device; seek accepts an advisory preload hint and does not perform disc I/O. The SDK source inventory still includes interrupt/DMAC handlers, unsupported SIF/IOP operations, device control and unused disc reads. These are distinct from the successful host substitutes.
 
@@ -2047,7 +2047,7 @@ It gives 137 hits:
 - 21 are packet-tag writes.
 - 10 are real hardware accesses, none of them linked. `mg_visual.cpp`'s `SendDMA` body is under `#ifndef PORT`, and its replacement is empty. In `movie.cpp`, none of the retail player survives the link (see "Movies").
 
-`GetScrPad` (`port/src/mg_visual.cpp`) has a `PS2_UNIMPLEMENTED` body, but it is not in the linked binary: nothing reachable calls it. The retail scratchpad paths of the five `CreateRenderInfoPacket` functions (`mgC3DSprite`, `mgCShadowMDT`, `mgCVisualMDT`, `mgCVisualPrim`, `CWater`) call it; nothing in `port/src` does.
+`GetScrPad` (`port/src/mg_visual.cpp`) returns a static two-half host buffer in place of the EE scratchpad. The retail scratchpad paths of the five `CreateRenderInfoPacket` functions (`mgC3DSprite`, `mgCShadowMDT`, `mgCVisualMDT`, `mgCVisualPrim`, `CWater`) call it; nothing in `port/src` does.
 
 `nm` of the executable shows no unresolved hardware symbol. The hardware-named definitions are Kazarov `sce` replacements or game code that is not `PS2_UNIMPLEMENTED`.
 

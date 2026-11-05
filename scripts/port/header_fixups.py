@@ -189,6 +189,13 @@ UNIT_FIXUPS = [
     # constructor cannot sit in on the host; a plain local, memset as retail does, replaces it.
     ("gyorace.cpp", "            union {\n                CSceneEventData data;\n            };",
      "            CSceneEventData data;\n\n"),
+    # The underwater raster's strip is PACKED GIF data, which the native builder ignores; the port builds the same
+    # strip from the unit's raster statics (port/src/gyorace.cpp). Retail's builder stays, unused.
+    ("gyorace.cpp", "static void DivSpriteScreen(mgCDrawPrim &prim) {",
+     "[[maybe_unused]] static void DivSpriteScreen(mgCDrawPrim &prim) {"),
+    ("gyorace.cpp", "    DivSpriteScreen(prim);\n    prim.End2();",
+     "    void PortGyoRaceRasterScreen(mgCDrawPrim &, float &, signed char &);"
+     " PortGyoRaceRasterScreen(prim, ras_off_1762, init_1763);\n    prim.End2();"),
     ("editmap.cpp", "\ninline CMapParts::CMapParts() { Initialize(); }", "\n"),
     # PAL's op_cursorlimmit bottom (y 274) lies above the ninth shown row (288); the Options cursor's bottom limit
     # reaches the selected row's place in the settled list instead.

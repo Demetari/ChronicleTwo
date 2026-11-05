@@ -693,6 +693,8 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_ridepod_storage` | bool | true | | REA mod: force `SAVE_FLAG_ITEM_BOARD_EXPANDED` (0xFE) on new game + load so the item bag uses Ridepod sizes (144/6) without Steve (PORT_PLAN #10; PS2 event site unlocated). |
 | `game.rea_bigfloors` | bool | true | | REA mod: normal random dungeon floors use a 20x16 grid instead of 14x14 (PS2 0.0.0.20 / PORT_PLAN #36; same as stock FIXED_START). Room-density bumps (6-8 rooms) deferred. |
 | `game.rea_fog_view` | bool | true | | REA mod: floors effective `game.fog_scale` and `game.map_far_scale` to at least 2.0 (PORT_PLAN R3 / sec4.24). Higher user values kept. Catwalk collision (R4) deferred. |
+| `game.rea_climb` | bool | true | | REA mod: dungeon climb state in HumanMoveIF (R2+Square start; stick/D-pad vertical; Square/Cross let go; air wall-kick). Wall-normal probe + catwalk landing still need R4. PORT_PLAN R5 / sec4.25. |
+| `game.rea_rope_ladder` | bool | true | | REA mod: L1+Square or PortReaRopeLadderArm() starts climb without R2 (lootable rope-ladder item stand-in). Item cfg datapack deferred. PORT_PLAN R6 / sec4.25. |
 | `game.rea_enemy_stats_25` | bool | true | | REA mod: enemies and bosses get +25% life, attack and defense at spawn (PS2 0.0.0.6 formula). |
 | `game.rea_respawns` | bool | true | | REA mod: dungeon monsters respawn in waves every 30 s (PS2 0.0.0.20 tune: 80/floor, 40 live, 800 range). |
 | `game.rea_no_kill_cap` | bool | true | | REA mod: respawn waves do not stop after 25 floor kills (PS2 0.0.0.15). |

@@ -9,6 +9,7 @@
 #include "rea_mod.hpp"
 #include "rea_bigfloors.hpp"
 #include "rea_fog_view.hpp"
+#include "rea_climb.hpp"
 #include "rea_blessing.hpp"
 #include "rea_guests.hpp"
 #include "rea_loot.hpp"
@@ -149,17 +150,23 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     ASSERT_TRUE(ConfigGet().rea_ridepod_storage);
     ASSERT_TRUE(ConfigGet().rea_bigfloors);
     ASSERT_TRUE(ConfigGet().rea_fog_view);
+    ASSERT_TRUE(ConfigGet().rea_climb);
+    ASSERT_TRUE(ConfigGet().rea_rope_ladder);
     EXPECT_TRUE(ReaMod(&Config::rea_guests));
     EXPECT_TRUE(ReaMod(&Config::rea_loot_x3));
     EXPECT_TRUE(ReaMod(&Config::rea_ridepod_storage));
     EXPECT_TRUE(ReaMod(&Config::rea_bigfloors));
     EXPECT_TRUE(ReaMod(&Config::rea_fog_view));
+    EXPECT_TRUE(ReaMod(&Config::rea_climb));
+    EXPECT_TRUE(ReaMod(&Config::rea_rope_ladder));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_guests));
     EXPECT_FALSE(ReaMod(&Config::rea_loot_x3));
     EXPECT_FALSE(ReaMod(&Config::rea_ridepod_storage));
     EXPECT_FALSE(ReaMod(&Config::rea_bigfloors));
     EXPECT_FALSE(ReaMod(&Config::rea_fog_view));
+    EXPECT_FALSE(ReaMod(&Config::rea_climb));
+    EXPECT_FALSE(ReaMod(&Config::rea_rope_ladder));
 }
 
 TEST(ReaMod, BigfloorsGridHelpers) {
@@ -177,6 +184,14 @@ TEST(ReaMod, BigfloorsGridHelpers) {
     EXPECT_EQ(PortReaBigfloorsRoomGoalBase(), 4);
     EXPECT_EQ(PortReaBigfloorsExtraLinkBase(), 1);
     EXPECT_EQ(PortReaBigfloorsDummyRootBase(), 1);
+}
+
+TEST(ReaMod, ClimbVerticalFromStickAndPad) {
+    EXPECT_FLOAT_EQ(PortReaClimbVertical(-0.5f, 0, 0), 1.0f);
+    EXPECT_FLOAT_EQ(PortReaClimbVertical(0.5f, 0, 0), -1.0f);
+    EXPECT_FLOAT_EQ(PortReaClimbVertical(0.0f, 1, 0), 1.0f);
+    EXPECT_FLOAT_EQ(PortReaClimbVertical(0.0f, 0, 1), -1.0f);
+    EXPECT_FLOAT_EQ(PortReaClimbVertical(0.0f, 0, 0), 0.0f);
 }
 
 TEST(ReaMod, FogViewScaleFloorsToTwo) {

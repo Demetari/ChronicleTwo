@@ -118,6 +118,10 @@ struct Config : HostSettings {
     bool rea_bigfloors = true;
     // game.rea_fog_view: REA mod: floor fog_scale + map_far_scale to >= 2.0 (PORT_PLAN R3 / sec4.24).
     bool rea_fog_view = true;
+    // game.rea_climb: REA mod: dungeon climb state in HumanMoveIF (R2+Square; PORT_PLAN R5 / sec4.25).
+    bool rea_climb = true;
+    // game.rea_rope_ladder: REA mod: rope-ladder arm / L1+Square climb start (PORT_PLAN R6 / sec4.25).
+    bool rea_rope_ladder = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

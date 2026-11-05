@@ -318,7 +318,7 @@ UNIT_FIXUPS = [
     (
         "actionchara.cpp",
         '    if (DebugInfo.chara_move >= 2) {\n        if (GamePad__2.Down(PAD_SQUARE) != 0) {\n            move_velocity[1] = 8.0f;\n        }\n    }\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
-        '    PortReaMaybeJump(move_velocity, move_check.landed); PortReaApplyMoveSpeedBless(move_velocity);\n    PortReaNoteMoveProg(move_check.landed, prog_no);\n    PortReaAutoEquipBar(GetBattleCharaInfo());\n    /* PORT_PLAN sec4 step 14/18 HumanMoveIF */\n    /* jump + move-speed bless + note prog + auto-equip */\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
+        '    PortReaClimbStep(move_velocity, move_check.landed); PortReaMaybeJump(move_velocity, move_check.landed); PortReaApplyMoveSpeedBless(move_velocity);\n    PortReaNoteMoveProg(move_check.landed, prog_no);\n    PortReaAutoEquipBar(GetBattleCharaInfo());\n    /* PORT_PLAN sec4 step 14/18/25 HumanMoveIF */\n    /* climb + jump + move-speed bless + note prog + auto-equip */\n\n    sceVu0CopyVector(velocity, move_velocity);\n    RockOn();\n    return true;\n}\n\nint CActionChara::HumanShrowMoveIF()',
     ),
     (
         "actionchara.cpp",

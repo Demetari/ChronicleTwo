@@ -6,6 +6,7 @@
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 #include "rea_blessing.hpp"
+#include "rea_climb.hpp"
 
 // The player's effects are tagged while the dungeon pause frame is recorded, so the playerless picture drops them.
 PORT_OVERRIDE void CActionChara::DrawEffect() {
@@ -80,6 +81,10 @@ void PortReaMaybeJump(float *move_velocity, int landed) {
         return;
     }
     if (!ReaMod(&Config::rea_jump)) {
+        return;
+    }
+    // Climb owns R2+Square / rope-ladder arm; do not also jump.
+    if (PortReaClimbSuppressJump() != 0) {
         return;
     }
     // 22d: base jump when setting on; Jump blessing level adds air jumps / height in step 18.
@@ -207,4 +212,91 @@ void PortReaAutoEquipBar(CBattleCharaInfo *battle) {
             break;
         }
     }
+}
+
+// PORT_PLAN sec4.25 / R5 R6: dungeon climb state + rope-ladder arm.
+static int s_rea_climb_state = 0; // 0 idle, 1 climbing
+static int s_rea_climb_wallkick_used = 0;
+static int s_rea_rope_ladder_armed = 0;
+
+void PortReaRopeLadderArm(int charges) {
+    if (!ReaMod(&Config::rea_rope_ladder) || charges <= 0) {
+        return;
+    }
+    s_rea_rope_ladder_armed += charges;
+}
+
+static int PortReaClimbCanStart() {
+    if (!ReaMod(&Config::rea_climb)) {
+        return 0;
+    }
+    if (GamePad__2.On(PAD_R2) != 0) {
+        return 1;
+    }
+    if (ReaMod(&Config::rea_rope_ladder)) {
+        if (s_rea_rope_ladder_armed > 0) {
+            return 1;
+        }
+        if (GamePad__2.On(PAD_L1) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int PortReaClimbSuppressJump() {
+    if (!ReaMod(&Config::rea_climb)) {
+        return 0;
+    }
+    if (s_rea_climb_state == 1) {
+        return 1;
+    }
+    return PortReaClimbCanStart();
+}
+
+int PortReaClimbStep(float *move_velocity, int landed) {
+    if (move_velocity == nullptr) {
+        return 0;
+    }
+    if (!ReaMod(&Config::rea_climb)) {
+        s_rea_climb_state = 0;
+        return 0;
+    }
+    if (landed != 0) {
+        s_rea_climb_wallkick_used = 0;
+    }
+
+    if (s_rea_climb_state == 1) {
+        if (GamePad__2.Down(PAD_SQUARE) != 0 || GamePad__2.Down(PAD_CROSS) != 0) {
+            s_rea_climb_state = 0;
+            return 1;
+        }
+        const float vy = PortReaClimbVertical(GamePad__2.GetLYf(), GamePad__2.On(PAD_UP), GamePad__2.On(PAD_DOWN));
+        move_velocity[0] = 0.0f;
+        move_velocity[2] = 0.0f;
+        move_velocity[1] = vy;
+        if (landed != 0 && vy <= 0.0f) {
+            s_rea_climb_state = 0;
+        }
+        return 1;
+    }
+
+    if (landed != 0 && PortReaClimbCanStart() != 0 && GamePad__2.Down(PAD_SQUARE) != 0) {
+        s_rea_climb_state = 1;
+        if (s_rea_rope_ladder_armed > 0) {
+            s_rea_rope_ladder_armed -= 1;
+        }
+        move_velocity[0] = 0.0f;
+        move_velocity[2] = 0.0f;
+        move_velocity[1] = 1.0f;
+        return 1;
+    }
+
+    if (landed == 0 && s_rea_climb_wallkick_used == 0 && PortReaClimbCanStart() != 0 &&
+        GamePad__2.Down(PAD_SQUARE) != 0) {
+        move_velocity[1] = 6.0f;
+        s_rea_climb_wallkick_used = 1;
+        return 1;
+    }
+    return 0;
 }

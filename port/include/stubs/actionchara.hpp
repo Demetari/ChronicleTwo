@@ -10,6 +10,9 @@ int PortReaIFrameMul(int retail_mul);
 
 // PORT_PLAN sec4 step 14 / #26 #27 #28 #29: HumanMoveIF / RunScript helpers.
 void PortReaMaybeJump(float *move_velocity, int landed);
+int PortReaClimbStep(float *move_velocity, int landed);
+int PortReaClimbSuppressJump();
+void PortReaRopeLadderArm(int charges);
 int PortReaShouldLandCancel(int prog_no, float old_vx, float old_vy, float old_vz);
 void PortReaNoteMoveProg(int landed, int prog_no);
 int PortReaAirKeepArc(int landed, int prog_no);

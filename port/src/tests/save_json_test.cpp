@@ -294,3 +294,52 @@ TEST(SaveJson, LiveLayoutsBelongToTheirRecordUntilItIsCleared) {
     record->Initialize();
     EXPECT_EQ(PortFindTownLayout(*record), nullptr);
 }
+
+TEST(SaveJson, BackFloorChainRoundTrips) {
+    auto document = RandomDocument(11);
+    document->rea_backfloor = ReaBackFloorSave{3, 5, 2};
+    const auto text = SaveJsonWrite(*document);
+    auto       read = std::make_unique<SaveDocument>();
+    ASSERT_EQ(SaveJsonRead(text, *read), SaveJsonError::None);
+    ASSERT_TRUE(read->rea_backfloor.has_value());
+    EXPECT_EQ(read->rea_backfloor->depth, 3);
+    EXPECT_EQ(read->rea_backfloor->origin, 5);
+    EXPECT_EQ(read->rea_backfloor->stage, 2);
+    document->rea_backfloor.reset();
+    ASSERT_EQ(SaveJsonRead(SaveJsonWrite(*document), *read), SaveJsonError::None);
+    EXPECT_FALSE(read->rea_backfloor.has_value());
+}
+
+TEST(SaveJson, BackFloorClearsAndLedgerRoundTrip) {
+    auto document = RandomDocument(12);
+    ReaBackFloorSave save{4, 3, 1};
+    save.clears = {0, 7, 0, 0, 2, 0, 0};
+    save.ledger_money = 1234;
+    save.ledger_items = {{81, 3}, {90, 1}};
+    document->rea_backfloor = save;
+    auto read = std::make_unique<SaveDocument>();
+    ASSERT_EQ(SaveJsonRead(SaveJsonWrite(*document), *read), SaveJsonError::None);
+    ASSERT_TRUE(read->rea_backfloor.has_value());
+    EXPECT_EQ(read->rea_backfloor->clears, save.clears);
+    EXPECT_EQ(read->rea_backfloor->ledger_money, 1234);
+    EXPECT_EQ(read->rea_backfloor->ledger_items, save.ledger_items);
+    ReaBackFloorSave clears_only;
+    clears_only.clears = {1, 0, 0, 0, 0, 0, 0};
+    document->rea_backfloor = clears_only;
+    ASSERT_EQ(SaveJsonRead(SaveJsonWrite(*document), *read), SaveJsonError::None);
+    ASSERT_TRUE(read->rea_backfloor.has_value());
+    EXPECT_EQ(read->rea_backfloor->depth, 0);
+    EXPECT_EQ(read->rea_backfloor->clears[0], 1);
+    EXPECT_EQ(read->rea_backfloor->ledger_money, -1);
+}
+
+TEST(SaveJson, BackFloorOpenedFloorsRoundTrip) {
+    auto document = RandomDocument(13);
+    ReaBackFloorSave save;
+    save.opened = {{0, 2}, {3, 5}};
+    document->rea_backfloor = save;
+    auto read = std::make_unique<SaveDocument>();
+    ASSERT_EQ(SaveJsonRead(SaveJsonWrite(*document), *read), SaveJsonError::None);
+    ASSERT_TRUE(read->rea_backfloor.has_value());
+    EXPECT_EQ(read->rea_backfloor->opened, save.opened);
+}

@@ -95,6 +95,8 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_fog_view",
         "game.rea_climb",
         "game.rea_rope_ladder",
+        "game.rea_backfloors",
+        "game.rea_backfloor_pit",
         "game.monster_cap",
         "game.monster_clip_scale",
         "game.dungeon_fog",

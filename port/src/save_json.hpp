@@ -65,6 +65,17 @@ struct AutosaveSpawn {
     float camera_ref[4] = {}; /**< Camera target. */
 };
 
+/** REA mod (PC port) PORT_PLAN R8 / sec4.26: back-floor chain on a dungeon floor-entry save. */
+struct ReaBackFloorSave {
+    int depth = 0;   /**< Back-floor level, 1 and up. */
+    int origin = -1; /**< Floor the chain started on; the exit returns there. */
+    int stage = -1;  /**< Dungeon (stage id) of the chain. */
+    std::array<int, 7> clears{};                   /**< Back floors reached, per dungeon. */
+    int ledger_money = -1;                         /**< Gilda as the chain started; -1 for none. */
+    std::vector<std::pair<int, int>> ledger_items; /**< (item, count) as the chain started. */
+    std::vector<std::pair<int, int>> opened;       /**< (stage, floor) whose back floor is opened. */
+};
+
 /**
  * A whole save: the retail image, the towns' layouts kept beside it, and the PC's own data.
  */
@@ -73,6 +84,7 @@ struct SaveDocument {
     TownLayouts                  towns;   /**< Layout of each town's Georama, by edit data number. */
     std::optional<AutosaveSpawn> spawn;   /**< Player spot of a town autosave. */
     std::optional<ReaBlessingLevels> blessings; /**< PORT_PLAN step 18: blessing levels (pc.blessings). */
+    std::optional<ReaBackFloorSave> rea_backfloor; /**< PORT_PLAN R8: back-floor chain / clears. */
 };
 
 /**

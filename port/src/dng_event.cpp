@@ -28,6 +28,7 @@
 #include "save_slots.hpp"
 #include "scene.hpp"
 #include "snd_mngr.hpp"
+#include "rea_backfloor.hpp"
 #include "rea_respawn.hpp"
 #include "rea_guests.hpp"
 #include "rea_death_escape.hpp"
@@ -37,6 +38,34 @@
 PORT_OVERRIDE void DungeonFloorInit() {
     SaveSlotRecordFloorEntry();
     ReaDeathEscapeClear();
+}
+
+// REA mod (PC port) game.rea_backfloors: retail PutTreasureBox + every 2nd back floor's first
+// ordinary chest made a jester (two-item) chest.
+PORT_OVERRIDE void CTreasureBoxManager::PutTreasureBox(int index, float *pos, float rot_y, int flags, int item0,
+                                                      int num0, int item1, int num1) {
+    if (index == -1) {
+        for (int i = 0; i < TREASURE_BOX_MAX; ++i) {
+            if (this->box[i].state == TREASURE_BOX_STATE_NONE) {
+                index = i;
+                break;
+            }
+        }
+    }
+    if (index < 0 || index >= TREASURE_BOX_MAX) {
+        return;
+    }
+    ReaBackFloorAdjustChest(flags, item0, num0, item1, num1);
+    CTreasureBox *chest = &this->box[index];
+    chest->state = TREASURE_BOX_STATE_UNOPENED;
+    chest->SetPosition(pos);
+    chest->SetRotation(0.0f, rot_y, 0.0f);
+    chest->flags = flags;
+    chest->item[0] = item0;
+    chest->item[1] = item1;
+    chest->num[0] = num0;
+    chest->num[1] = num1;
+    ReaBackFloorChestPlaced(index, flags, item0);
 }
 
 PORT_OVERRIDE void CTreasureBoxManager::SetCollisionModel(u32 *model, mgCMemory *memory) {
@@ -87,8 +116,18 @@ PORT_OVERRIDE void LoadMonsterFile() {
             ActiveMonster->EntryRefer(id, memory);
         }
     }
+    // game.rea_backfloors: the depth 10+ mimic boss and its brood.
+    if (ReaBackFloorMimicBossDue(ReaBackFloorDepth())) {
+        const auto [small_id, king_id] = ReaBackFloorMimicIds(DngSaveDataDungeon->stage_id);
+        for (const int id : {small_id, king_id}) {
+            if (ActiveMonster->SearchBaseIndex(id) < 0) {
+                ActiveMonster->EntryRefer(id, memory);
+            }
+        }
+    }
     ReaGuestsAfterLoad();
     ReaRespawnFloorLoaded();
+    ReaBackFloorFloorLoaded();
 }
 
 PORT_OVERRIDE void LoadMonsterFile(int monster_id, int initialize) {
@@ -254,7 +293,24 @@ PORT_OVERRIDE void CreatMonsterFloorInfo(char *script, int /*length*/) {
         return;
     }
 
-    const MonsterFloor *floor = FloorPlacements(*floors, DngSaveDataDungeon->floor_id[DngSaveDataDungeon->stage_id]);
+    const int           stage = DngSaveDataDungeon->stage_id;
+    const MonsterFloor *floor = FloorPlacements(*floors, DngSaveDataDungeon->floor_id[stage]);
+    // game.rea_backfloors: a back floor's monsters come from the table depth floors further on
+    // (never the dungeon's last floor record, its boss floor).
+    if (const int depth = ReaBackFloorDepth(); depth > 0 && floor != nullptr) {
+        int records = 0;
+        while (DngSaveDataDungeon->GetFloorInfoPtr(stage, records) != nullptr) {
+            ++records;
+        }
+        const int now = DngSaveDataDungeon->floor_id[stage];
+        for (int from = ReaBackFloorMonsterFloor(now, depth, records - 2); from > now; --from) {
+            if (const MonsterFloor *deeper = FloorPlacements(*floors, from);
+                deeper != nullptr && !deeper->monsters.empty()) {
+                floor = deeper;
+                break;
+            }
+        }
+    }
     if (floor == nullptr) {
         return;
     }
@@ -320,9 +376,57 @@ PORT_OVERRIDE void CreatTresuarBoxInfo(TRESURE_BOX_FLOOR_INFO *table, char *scri
             floor.group_num = count;
             std::copy_n(source.group_id.begin(), count, floor.group_id);
         }
+        // game.rea_backfloors: a back floor's chests roll from the table depth floors further on.
+        if (const int depth = ReaBackFloorDepth(); depth > 0 && DngSaveDataDungeon != nullptr) {
+            const int now = static_cast<int>(DngSaveDataDungeon->floor_id[DngSaveDataDungeon->stage_id]);
+            int       last = -1;
+            for (int i = 0; i < static_cast<int>(std::size(table->floor)); ++i) {
+                if (table->floor[i].group_num > 0) {
+                    last = i;
+                }
+            }
+            const int from = ReaBackFloorLootFloor(now, depth, last);
+            if (from != now && Inside(table->floor, now) && Inside(table->floor, from)) {
+                table->floor[now] = table->floor[from];
+            }
+        }
     }
 
     table->group_num += 1;
+}
+
+// game.rea_backfloors: rare-item weighting on back floors.
+PORT_OVERRIDE TRESURE_BOX_ITEM *PickupRandomItem(TRESURE_BOX_FLOOR_INFO *table, int floor_index, int value) {
+    int want_higher = 1;
+    if (value < 0) {
+        want_higher = 0;
+        value = -value;
+    }
+    if (want_higher && iRand(100) < ReaBackFloorRareChance(ReaBackFloorDepth())) {
+        value = table->rank_max;
+    }
+    if (table->rank_max < value) {
+        value = table->rank_max;
+    }
+    if (value < table->rank_min) {
+        value = table->rank_min;
+    }
+    for (;;) {
+        const int          id = table->floor[floor_index].group_id[iRand(table->floor[floor_index].group_num)];
+        TRESURE_BOX_GROUP *group = table->group;
+        int                i = 0;
+        while (group->group_id != id) {
+            ++i;
+            ++group;
+            if (i >= table->group_num) {
+                return &table->group[0].item[0];
+            }
+        }
+        TRESURE_BOX_ITEM *entry = &group->item[iRand(group->item_num)];
+        if (want_higher ? entry->rank >= value : entry->rank <= value) {
+            return entry;
+        }
+    }
 }
 
 PORT_OVERRIDE void AutoSetMonster() { ReaGuestsAutoSetMonster(); }

@@ -122,6 +122,10 @@ struct Config : HostSettings {
     bool rea_climb = true;
     // game.rea_rope_ladder: REA mod: rope-ladder arm / L1+Square climb start (PORT_PLAN R6 / sec4.25).
     bool rea_rope_ladder = true;
+    // game.rea_backfloors: REA mod (PORT_PLAN R8 / sec4.26): DC1-style back floors (+10% mob life/attack per depth).
+    bool rea_backfloors = true;
+    // game.rea_backfloor_pit: REA mod: falling off a floor also enters its back floor (same key).
+    bool rea_backfloor_pit = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

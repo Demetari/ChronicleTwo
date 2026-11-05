@@ -152,6 +152,8 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     ASSERT_TRUE(ConfigGet().rea_fog_view);
     ASSERT_TRUE(ConfigGet().rea_climb);
     ASSERT_TRUE(ConfigGet().rea_rope_ladder);
+    ASSERT_TRUE(ConfigGet().rea_backfloors);
+    ASSERT_TRUE(ConfigGet().rea_backfloor_pit);
     EXPECT_TRUE(ReaMod(&Config::rea_guests));
     EXPECT_TRUE(ReaMod(&Config::rea_loot_x3));
     EXPECT_TRUE(ReaMod(&Config::rea_ridepod_storage));
@@ -159,6 +161,8 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     EXPECT_TRUE(ReaMod(&Config::rea_fog_view));
     EXPECT_TRUE(ReaMod(&Config::rea_climb));
     EXPECT_TRUE(ReaMod(&Config::rea_rope_ladder));
+    EXPECT_TRUE(ReaMod(&Config::rea_backfloors));
+    EXPECT_TRUE(ReaMod(&Config::rea_backfloor_pit));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_guests));
     EXPECT_FALSE(ReaMod(&Config::rea_loot_x3));
@@ -167,6 +171,8 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     EXPECT_FALSE(ReaMod(&Config::rea_fog_view));
     EXPECT_FALSE(ReaMod(&Config::rea_climb));
     EXPECT_FALSE(ReaMod(&Config::rea_rope_ladder));
+    EXPECT_FALSE(ReaMod(&Config::rea_backfloors));
+    EXPECT_FALSE(ReaMod(&Config::rea_backfloor_pit));
 }
 
 TEST(ReaMod, BigfloorsGridHelpers) {

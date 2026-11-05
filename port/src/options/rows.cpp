@@ -372,6 +372,8 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_fog_view>("game.rea_fog_view", "Farther fog / view", "Floors fog and map draw distance to at least 2x\n(PORT_PLAN R3; stack with Fog/Map draw distance).", {"Off", "On"}),
                              Choice<&Config::rea_climb>("game.rea_climb", "Climb", "Dungeon climb: hold R2 + Square; stick/D-pad up-down.\nSquare/Cross lets go. Air R2+Square wall-kick.", {"Off", "On"}),
                              Choice<&Config::rea_rope_ladder>("game.rea_rope_ladder", "Rope ladder", "L1+Square starts climb without R2 (item-use stand-in).\nLootable item cfg datapack still deferred.", {"Off", "On"}),
+                             Choice<&Config::rea_backfloors>("game.rea_backfloors", "Back floors", "A pink ? spot opens a back floor with a Back Floor Key (+10% mob life/attack\nper level). Stamina = timer: 100->0 in 4 min, +10 per kill; at 0, -2% HP/sec (min 1 HP).", {"Off", "On"}),
+                             Choice<&Config::rea_backfloor_pit>("game.rea_backfloor_pit", "Back floor pit", "Falling off a floor also enters its back floor\n(same key needed). (Original): Off.", {"Off (Original)", "On"}),
 
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),

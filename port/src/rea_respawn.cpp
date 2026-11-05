@@ -11,6 +11,7 @@
 #include "dng_event.hpp"
 #include "dng_event_port.hpp"
 #include "dng_main.hpp"
+#include "effscript.hpp"
 #include "log/log.hpp"
 #include "mainloop_port.hpp"
 #include "mg_math.hpp"
@@ -140,6 +141,41 @@ void Wave() {
 }
 
 } // namespace
+
+bool ReaEffectBaseValid(const void *base, int base_no, const unsigned char *stack, int stack_used_qw, int def_count) {
+    if (base == nullptr || stack == nullptr || base_no < 0 || base_no >= def_count) {
+        return false;
+    }
+    const auto *p = static_cast<const unsigned char *>(base);
+    return p >= stack && p < stack + static_cast<size_t>(stack_used_qw) * 16;
+}
+
+int ReaPurgeStaleEffectBases() {
+    if (FxScriptMan == nullptr || DngMainScene == nullptr) {
+        return 0;
+    }
+    mgCMemory *memory = DngMainScene->GetStack(3);
+    if (memory == nullptr) {
+        return 0;
+    }
+    int dropped = 0;
+    for (int i = 0; i < EFF_SPT_BASE_MAX; ++i) {
+        EFF_SPT_BASE *base = FxScriptMan->base[i];
+        if (base == nullptr) {
+            continue;
+        }
+        const bool inside = ReaEffectBaseValid(base, 0, memory->stack_bytes, memory->stack_used, 1);
+        if (inside ? ReaEffectBaseValid(base, base->base_no, memory->stack_bytes, memory->stack_used,
+                                        EFF_SPT_BASE_DEF_NUM)
+                   : base->level != 3) {
+            continue;
+        }
+        CT_LOG_WARN(Dungeon, "rea: dropped stale effect base slot {} (base_no {})", i, base->base_no);
+        FxScriptMan->base[i] = nullptr;
+        ++dropped;
+    }
+    return dropped;
+}
 
 void ReaRespawnFloorLoaded() {
     ReaLostRescueFloorReset();

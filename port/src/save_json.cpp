@@ -1080,6 +1080,34 @@ std::string SaveJsonWrite(const SaveDocument &document) {
             {"attack_speed", b.attack_speed},
         };
     }
+    if (const auto &bf = document.rea_backfloor;
+        bf && (bf->depth > 0 || !bf->opened.empty() ||
+               std::any_of(bf->clears.begin(), bf->clears.end(), [](int c) { return c > 0; }))) {
+        OrderedJson chain = OrderedJson::object();
+        chain["depth"] = bf->depth;
+        chain["origin"] = bf->origin;
+        chain["stage"] = bf->stage;
+        OrderedJson clears = OrderedJson::array();
+        for (int c : bf->clears) {
+            clears.push_back(c);
+        }
+        chain["clears"] = clears;
+        if (!bf->opened.empty()) {
+            OrderedJson opened = OrderedJson::array();
+            for (const auto &[stage, floor] : bf->opened) {
+                opened.push_back(OrderedJson::array({stage, floor}));
+            }
+            chain["opened"] = opened;
+        }
+        if (bf->depth > 0 && bf->ledger_money >= 0) {
+            OrderedJson items = OrderedJson::array();
+            for (const auto &[item, count] : bf->ledger_items) {
+                items.push_back(OrderedJson::array({item, count}));
+            }
+            chain["ledger"] = {{"money", bf->ledger_money}, {"items", items}};
+        }
+        pc["rea_backfloor"] = chain;
+    }
 
     OrderedJson root = {
         {"format",         kFormat                       },
@@ -1124,6 +1152,7 @@ SaveJsonError SaveJsonRead(std::string_view text, SaveDocument &document) {
 
         document.spawn.reset();
         document.blessings.reset();
+        document.rea_backfloor.reset();
         if (const Json *pc = object.Find("pc")) {
             const Reader pc_reader(*pc);
             if (const Json *spawn = pc_reader.Find("spawn")) {
@@ -1135,6 +1164,42 @@ SaveJsonError SaveJsonRead(std::string_view text, SaveDocument &document) {
                     document.blessings = levels;
                 } else {
                     Fail(SaveJsonError::BadValue);
+                }
+            }
+            if (const Json *chain = pc_reader.Find("rea_backfloor")) {
+                try {
+                    const Reader c(*chain);
+                    document.rea_backfloor = ReaBackFloorSave{Number<int>(c.At("depth")), Number<int>(c.At("origin")),
+                                                             Number<int>(c.At("stage"))};
+                    if (const Json *clears = c.Find("clears"); clears != nullptr && clears->is_array()) {
+                        for (std::size_t i = 0; i < clears->size() && i < document.rea_backfloor->clears.size(); ++i) {
+                            document.rea_backfloor->clears[i] =
+                                (*clears)[i].is_number_integer() ? (*clears)[i].get<int>() : 0;
+                        }
+                    }
+                    if (const Json *opened = c.Find("opened"); opened != nullptr && opened->is_array()) {
+                        for (const auto &pair : *opened) {
+                            if (pair.is_array() && pair.size() == 2 && pair[0].is_number_integer() &&
+                                pair[1].is_number_integer()) {
+                                document.rea_backfloor->opened.push_back({pair[0].get<int>(), pair[1].get<int>()});
+                            }
+                        }
+                    }
+                    if (const Json *ledger = c.Find("ledger"); ledger != nullptr && ledger->is_object()) {
+                        const Reader l(*ledger);
+                        document.rea_backfloor->ledger_money = Number<int>(l.At("money"));
+                        if (const Json *items = l.Find("items"); items != nullptr && items->is_array()) {
+                            for (const auto &pair : *items) {
+                                if (pair.is_array() && pair.size() == 2 && pair[0].is_number_integer() &&
+                                    pair[1].is_number_integer()) {
+                                    document.rea_backfloor->ledger_items.push_back(
+                                        {pair[0].get<int>(), pair[1].get<int>()});
+                                }
+                            }
+                        }
+                    }
+                } catch (const Failure &) {
+                    document.rea_backfloor.reset();
                 }
             }
         }

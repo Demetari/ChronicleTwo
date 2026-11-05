@@ -13,6 +13,7 @@
 #include "save_slots.hpp"
 #include "title.hpp"
 #include "userdata.hpp"
+#include "rea_backfloor.hpp"
 #include "rea_blessing.hpp"
 #include "rea_mod.hpp"
 #include "savedata.hpp"
@@ -99,6 +100,10 @@ std::unique_ptr<SaveDocument> BuildDocument(int program_loop_no, unsigned long l
         }
     }
     document->blessings = ReaBlessingState();
+    if (ReaBackFloorHasSaveState(false)) {
+        document->rea_backfloor.emplace();
+        ReaBackFloorExport(*document->rea_backfloor, false);
+    }
     return document;
 }
 } // namespace
@@ -143,6 +148,10 @@ void SaveSlotRecordFloorEntry() {
     floor_entry = BuildDocument(LOOP_DUNGEON, 0);
     // Loading resumes on the floor itself, never on the floor list.
     floor_entry->image.dng_tree_flag = 0;
+    if (ReaBackFloorHasSaveState(true)) {
+        floor_entry->rea_backfloor.emplace();
+        ReaBackFloorExport(*floor_entry->rea_backfloor, true);
+    }
 }
 
 void SaveSlotForgetFloorEntry() { floor_entry.reset(); }
@@ -323,6 +332,14 @@ PORT_OVERRIDE int CMemoryCardManager::LoadFromMc(int row) {
     } else {
         ReaBlessingReset();
     }
+    if (image.program_loop_no == LOOP_DUNGEON && document->rea_backfloor) {
+        ReaBackFloorRestore(document->rea_backfloor->depth, document->rea_backfloor->origin,
+                            document->rea_backfloor->stage);
+        ReaBackFloorRestoreLedger(document->rea_backfloor->ledger_money, document->rea_backfloor->ledger_items);
+    } else {
+        ReaBackFloorRestore(0, -1, -1);
+    }
+    ReaBackFloorImportProgress(document->rea_backfloor ? &*document->rea_backfloor : nullptr);
     load_program_loop_no = image.program_loop_no;
     load_map_no = image.map_no;
     load_dungeon_no = image.dungeon_no;

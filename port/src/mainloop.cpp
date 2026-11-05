@@ -49,6 +49,7 @@
 #include "platform/paths.hpp"
 #include "play_time.hpp"
 #include "quick_loadout.hpp"
+#include "rea_backfloor.hpp"
 #include "rea_mod.hpp"
 #include "rea_respawn.hpp"
 #include "save_slots.hpp"
@@ -426,6 +427,7 @@ PORT_OVERRIDE void MainLoop() {
         PortCancelQuickChangeBanner();
         PortQuickLoadoutReset();
         ItemIcons3DReset();
+        ReaBackFloorBeforeLoopInit(PortLoopNo, InitArg);
         RecordCrashContext(PortLoopNo, InitArg);
         LoopInit[PortLoopNo](InitArg);
         GameGiveOnArrival(PortLoopNo);
@@ -518,9 +520,11 @@ PORT_OVERRIDE void MainLoop() {
             GamePad__2.UpDate();
             PortQuickLoadoutPad();
             ReaRespawnTick();
+            ReaBackFloorTick();
             PadCtrl.Update(&GamePad__2);
             PortStepQuickChangeEffect();
             PortDrawQuickChangeBanner();
+            ReaBackFloorDrawHud();
             PortDrawFrameBorder();
             mgEndFrame(nullptr);
             DebugModeEndMenuKeyTick(tick_frame, mgPortFrameCount());

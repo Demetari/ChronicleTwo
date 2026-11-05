@@ -114,6 +114,8 @@ struct Config : HostSettings {
     bool rea_sewer_nowalls = true;
     // game.rea_sewer_photo_ideas: REA mod: Donny sewer photo invent points + neta2 251-255 (PORT_PLAN photo ideas; default off).
     bool rea_sewer_photo_ideas = false;
+    // game.rea_drop_landing: REA mod: rescue coins/ABS/items that fall through sewer water channels (PS2 22i / 0.0.0.25a; PORT_PLAN drop-landing).
+    bool rea_drop_landing = true;
     // game.rea_ridepod_storage: REA mod: force SAVE_FLAG_ITEM_BOARD_EXPANDED (0xFE) on new game + load so bag is 144/6 without Steve (PORT_PLAN #10).
     bool rea_ridepod_storage = true;
     // game.rea_bigfloors: REA mod: normal random dungeon grid 20x16 instead of 14x14 (PS2 0.0.0.20 / PORT_PLAN #36).

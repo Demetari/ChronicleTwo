@@ -267,4 +267,13 @@ bool ReaRespawnPointOk(float dist, float dy, bool relocator) {
     return true;
 }
 
+float ReaDropGroundY(float enemy_y, float player_y) {
+    return enemy_y < player_y - 150.0f ? player_y : enemy_y;
+}
+
+bool ReaDropNeedsRescue(float y, float ground_y, int fall_time) {
+    return y < ground_y - 40.0f || fall_time <= 2;
+}
+
+
 bool ReaSpawnDaze() { return ReaMod(&Config::rea_spawn_daze); }

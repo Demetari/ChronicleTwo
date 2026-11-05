@@ -39,6 +39,14 @@ TEST(ReaRespawn, TuneMatchesPs2V20) {
     EXPECT_EQ(kReaRespawnKillCap, 25);
 }
 
+TEST(ReaRespawn, DropRescueFallsBackToGround) {
+    EXPECT_FLOAT_EQ(ReaDropGroundY(10.0f, 0.0f), 10.0f);
+    EXPECT_FLOAT_EQ(ReaDropGroundY(-400.0f, 0.0f), 0.0f);
+    EXPECT_FALSE(ReaDropNeedsRescue(-30.0f, 0.0f, 200));
+    EXPECT_TRUE(ReaDropNeedsRescue(-41.0f, 0.0f, 200));
+    EXPECT_TRUE(ReaDropNeedsRescue(500.0f, 0.0f, 1));
+}
+
 TEST(ReaRespawn, RelocatorPointGate) {
     // Baseline (relocator off): 800 min, no fall-gap check.
     EXPECT_FALSE(ReaRespawnPointOk(799.0f, 0.0f, false));

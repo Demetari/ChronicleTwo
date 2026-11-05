@@ -367,6 +367,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_auto_equip>("game.rea_auto_equip", "Auto-equip bar", "Fill empty item-bar slots from inventory (PS2 0.0.0.20).", {"Off", "On"}),
                              Choice<&Config::rea_pickup_range>("game.rea_pickup_range", "Pickup range bless", "IsGet radius x (20+2L)/20, L<=40 (PS2 0.0.0.22;\nblessing levels arrive with chests).", {"Off", "On"}),
                              Choice<&Config::rea_sewer_nowalls>("game.rea_sewer_nowalls", "Sewer no walls", "Removes the invisible walls in the Underground\nWater Channel (restart to apply).", {"Off", "On"}),
+                             Choice<&Config::rea_sewer_photo_ideas>("game.rea_sewer_photo_ideas", "Sewer photo ideas", "Extra photo ideas in Donny's sewer (Pipe/Light/Torch/Waterfall,\nMemo/Spring Water/Iron Door/Chest/Pump). Restart to apply.", {"Off (Original)", "On"}),
                              Choice<&Config::rea_ridepod_storage>("game.rea_ridepod_storage", "Ridepod storage early", "Unlocks the expanded item bag (144 slots) without\nSteve / Ridepod story progress.", {"Off", "On"}),
                              Choice<&Config::rea_bigfloors>("game.rea_bigfloors", "Bigger dungeon floors", "Random floors use a 20x16 grid instead of 14x14\n(PS2 0.0.0.20; same size as fixed-start floors).", {"Off", "On"}),
                              Choice<&Config::rea_fog_view>("game.rea_fog_view", "Farther fog / view", "Floors fog and map draw distance to at least 2x\n(PORT_PLAN R3; stack with Fog/Map draw distance).", {"Off", "On"}),

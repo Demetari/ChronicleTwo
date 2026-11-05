@@ -90,6 +90,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_auto_equip",
         "game.rea_pickup_range",
         "game.rea_sewer_nowalls",
+        "game.rea_sewer_photo_ideas",
         "game.rea_ridepod_storage",
         "game.rea_bigfloors",
         "game.rea_fog_view",

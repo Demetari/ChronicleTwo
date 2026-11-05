@@ -8,6 +8,7 @@
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 #include "rea_bigfloors.hpp"
+#include "rea_fog_view.hpp"
 #include "rea_blessing.hpp"
 #include "rea_guests.hpp"
 #include "rea_loot.hpp"
@@ -147,15 +148,18 @@ TEST(ReaMod, GuestsLootGatesFollowMaster) {
     ASSERT_TRUE(ConfigGet().rea_loot_x3);
     ASSERT_TRUE(ConfigGet().rea_ridepod_storage);
     ASSERT_TRUE(ConfigGet().rea_bigfloors);
+    ASSERT_TRUE(ConfigGet().rea_fog_view);
     EXPECT_TRUE(ReaMod(&Config::rea_guests));
     EXPECT_TRUE(ReaMod(&Config::rea_loot_x3));
     EXPECT_TRUE(ReaMod(&Config::rea_ridepod_storage));
     EXPECT_TRUE(ReaMod(&Config::rea_bigfloors));
+    EXPECT_TRUE(ReaMod(&Config::rea_fog_view));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_guests));
     EXPECT_FALSE(ReaMod(&Config::rea_loot_x3));
     EXPECT_FALSE(ReaMod(&Config::rea_ridepod_storage));
     EXPECT_FALSE(ReaMod(&Config::rea_bigfloors));
+    EXPECT_FALSE(ReaMod(&Config::rea_fog_view));
 }
 
 TEST(ReaMod, BigfloorsGridHelpers) {
@@ -173,6 +177,19 @@ TEST(ReaMod, BigfloorsGridHelpers) {
     EXPECT_EQ(PortReaBigfloorsRoomGoalBase(), 4);
     EXPECT_EQ(PortReaBigfloorsExtraLinkBase(), 1);
     EXPECT_EQ(PortReaBigfloorsDummyRootBase(), 1);
+}
+
+TEST(ReaMod, FogViewScaleFloorsToTwo) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_mod);
+    ASSERT_TRUE(ConfigGet().rea_fog_view);
+    EXPECT_FLOAT_EQ(PortReaFogViewScale(1.0f), 2.0f);
+    EXPECT_FLOAT_EQ(PortReaFogViewScale(1.5f), 2.0f);
+    EXPECT_FLOAT_EQ(PortReaFogViewScale(2.0f), 2.0f);
+    EXPECT_FLOAT_EQ(PortReaFogViewScale(3.0f), 3.0f);
+    g_rea_force_retail = true;
+    EXPECT_FLOAT_EQ(PortReaFogViewScale(1.0f), 1.0f);
+    EXPECT_FLOAT_EQ(PortReaFogViewScale(3.0f), 3.0f);
 }
 
 TEST(ReaMod, GuestSwapRateAndPadHelpers) {

@@ -116,6 +116,8 @@ struct Config : HostSettings {
     bool rea_ridepod_storage = true;
     // game.rea_bigfloors: REA mod: normal random dungeon grid 20x16 instead of 14x14 (PS2 0.0.0.20 / PORT_PLAN #36).
     bool rea_bigfloors = true;
+    // game.rea_fog_view: REA mod: floor fog_scale + map_far_scale to >= 2.0 (PORT_PLAN R3 / sec4.24).
+    bool rea_fog_view = true;
     // game.more_monsters: a dungeon floor holds up to game.monster_cap monsters instead of 24, and all of them in range show and act.
     bool         more_monsters = false;
     // game.monster_cap: how many monsters a floor holds with more_monsters on (24-104).

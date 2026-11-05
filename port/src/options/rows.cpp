@@ -369,6 +369,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_sewer_nowalls>("game.rea_sewer_nowalls", "Sewer no walls", "Removes the invisible walls in the Underground\nWater Channel (restart to apply).", {"Off", "On"}),
                              Choice<&Config::rea_ridepod_storage>("game.rea_ridepod_storage", "Ridepod storage early", "Unlocks the expanded item bag (144 slots) without\nSteve / Ridepod story progress.", {"Off", "On"}),
                              Choice<&Config::rea_bigfloors>("game.rea_bigfloors", "Bigger dungeon floors", "Random floors use a 20x16 grid instead of 14x14\n(PS2 0.0.0.20; same size as fixed-start floors).", {"Off", "On"}),
+                             Choice<&Config::rea_fog_view>("game.rea_fog_view", "Farther fog / view", "Floors fog and map draw distance to at least 2x\n(PORT_PLAN R3; stack with Fog/Map draw distance).", {"Off", "On"}),
 
                              Number<&Config::monster_cap>("game.monster_cap", "Monster cap", "How many monsters a floor holds with More monsters on.\nApplies from the next floor.", {24, 32, 48, 60, 64, 72, 80, 88, 96, 104}),
                             Number<&Config::monster_clip_scale>("game.monster_clip_scale", "Monster draw distance", "Multiplies how far away monsters are drawn.", {.5, .75, 1, 1.5, 2, 3, 4}, 100, "%"),

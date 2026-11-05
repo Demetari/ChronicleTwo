@@ -30,6 +30,7 @@
 #include "platform/config.hpp"
 #include "rea_mod.hpp"
 #include "rea_blessing.hpp"
+#include "rea_fog_view.hpp"
 #include <cmath>
 #include "platform/model_assets.hpp"
 #include "snd_mngr.hpp"
@@ -314,9 +315,11 @@ float PortReaBackstabDamage(float damage, float monster_x, float monster_z, floa
 }
 
 bool  PortDngFogOn() { return ConfigGet().dungeon_fog; }
-float PortDngFogScale() { return ConfigGet().fog_scale; }
-float PortMapFarScale() { return ConfigGet().map_far_scale; }
-float PortMapFarPlaneScale() { return std::max(1.0f, ConfigGet().map_far_scale); }
+float PortDngFogScale() { return PortReaFogViewScale(ConfigGet().fog_scale); }
+float PortMapFarScale() { return PortReaFogViewScale(ConfigGet().map_far_scale); }
+float PortMapFarPlaneScale() {
+    return std::max(1.0f, PortReaFogViewScale(ConfigGet().map_far_scale));
+}
 
 int PortMonsterActiveLimit() { return active_monsters; }
 

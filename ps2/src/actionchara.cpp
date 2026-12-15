@@ -9,6 +9,7 @@
 #include "actionchara.hpp"
 #ifdef PORT
 bool ReaJump();
+int ReaJumpButton();
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
 float ReaJumpClimbVy(const float *pos, float yaw);
@@ -1808,7 +1809,7 @@ int CActionChara::HumanMoveIF() {
 
 #ifdef PORT
     // REA 0.0.0.35a (game.rea_jump): PS2 ISO mod 0.0.0.25 jump, grounded only (cave 0x247300 at HumanMoveIF 0x16D500).
-    if (move_check.landed != 0 && ReaJump() && GamePad__2.Down(PAD_SQUARE) != 0) {
+    if (move_check.landed != 0 && ReaJump() && GamePad__2.Down(ReaJumpButton()) != 0) {
         const bool backflip = GamePad__2.On(PAD_R1) != 0;
         if (backflip) {
             SetMotion("\x82\xE6\x82\xAF\x82\xCC\x82\xDD(\x83o\x83N\x92\x88\x81j", 2, 1);

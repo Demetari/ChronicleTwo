@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "gamepad.hpp"
 #include "rea_mod.hpp"
 
 int ReaMobStatRaw(int value) { return std::min((5 * value + 2) >> 2, 0x7fff); }
@@ -103,6 +104,10 @@ float g_rea_jump_vz = 0.0f;
 } // namespace
 
 bool ReaJump() { return ReaMod(&Config::rea_jump); }
+
+int ReaJumpButton() { return ReaMod(&Config::rea_jump_on_square) ? PAD_SQUARE : PAD_L2; }
+
+int ReaNaviDepth(int retail) { return ReaMod(&Config::rea_wide_view) && retail == 4 ? 10 : retail; }
 
 void ReaJumpLaunch(float *vel, float yaw, bool backflip) {
     vel[1] = 6.0f * ReaRoguelikeJumpScale(); // 0.0.0.37 Jump pick: +5% height per level

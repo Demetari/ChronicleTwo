@@ -9,7 +9,7 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
   join on their first button or stick input (stick past ~50%), taking the lowest free slot. Why: an idle paired
   Bluetooth pad grabbed Player 1 and made the pad in hand look dead. P&L: same rule for local co-op.
 - **Keyboard/mouse defaults** (0.0.0.28). Left mouse confirm/attack, right mouse sub-weapon, middle mouse and F guard,
-  Space jump. Camera zoom reset has no default key. P&L: guard on a mouse button, not a far keyboard key.
+  jump on L2 / Q (0.0.0.37: not on the item button). Camera zoom reset has no default key. P&L: guard on a mouse button, not a far keyboard key.
 
 ## Audio
 - **Audio standard**: game audio at 1.1x game speed with time-stretch, original pitch and tempo. P&L: game speed and
@@ -29,6 +29,9 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
   empty one. Open question for playtest: blessed chests look like any chest; P&L likely wants a visible tell.
 
 ## Dungeons
+- **Monsters stay visible** (0.0.0.37): DC2 shows and runs monsters only within 4 cells' walk of the player, so most
+  of a floor's monsters pop in and out. The mod widens it to 10. P&L: cull by distance and camera, not by walk depth,
+  and keep sleeping monsters visible.
 - **Back floors** (0.0.0.30-0.0.0.35a): a chain of deeper bonus floors reached by dropping off ledges. +10% monster HP
   and attack per depth, deeper loot tables, a jester (2-item) chest every second depth, a mimic boss at depth 10,
   and a Stamina timer (100 to 0 over 4 minutes, +10 a kill, 2% HP a second at 0, never below 1 HP).

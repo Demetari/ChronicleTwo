@@ -189,6 +189,10 @@ REA_DIFFICULTY_SEAMS = {
         ("        if (PadCtrl.Btn(PAD_BTN_PAUSE) || !GamePad__2.Connect()) {\n            PauseStart(&pause);",
          "        if (PadCtrl.Btn(PAD_BTN_PAUSE) || !GamePad__2.Connect() || ReaRoguelikeWantsPause()) {\n            PauseStart(&pause);"),
         # R3 zoom is unbound until Rick approves a remap (stock R3 = character hot-swap stays).
+        ("    AutoMapGen.UpdateNaviMap(player, 4);", "    AutoMapGen.UpdateNaviMap(player, ReaNaviDepth(4));"),
+    ],
+    "dng_event.cpp": [
+        ("    AutoMapGen.UpdateNaviMap(pos, 4);", "    AutoMapGen.UpdateNaviMap(pos, ReaNaviDepth(4));"),
     ],
     "monster.cpp": [
         ("        prim = ColPrimMan.CheckHit(i + MONSTER_ACTIVE_MAX);",

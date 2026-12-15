@@ -25,6 +25,11 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
   The pick screen now scrolls (8 rows shown) and number keys 1-8 pick the row at that place. The Character menu list (Triangle / Y) shows all 13.
 - **Blessed chests** (`game.rea_blessed_chests`, on; needs the roguelike system): about 1 in 4 floor chests is blessed (never mimics, the Map or the Magic Crystal). Opening one still gives its loot and also opens the pick screen ("Blessed chest! Choose an upgrade."). A blessed chest looks the same as any other chest for now.
 
+## QA fixes from Rick's first playtest
+- **Jump is now L2 (Q on keyboard)**, R1 + L2 for the backflip. Square only uses the active item again, as in the original. Before, one Square press could jump and eat a bread at the same time. `game.rea_jump_on_square` puts jump back on Square.
+- **Monsters no longer pop in and out as you walk** (`game.rea_wide_view`, on). The original game only shows and moves monsters within 4 map cells' walk of you, so on a floor of 21-28 monsters only 2-5 were ever shown (0.0.0.36 did this too). That reach is now 10 cells.
+- **Monsters no longer teleport around the map.** The lost monster rescue misread the floor grid and moved monsters up to 160 times a floor; now 0 in the same runs.
+
 ## Fixed
 - **The PC port builds again outside Tornel's machine.** It pointed at an engine (Kazarov) commit that only existed there. The build now uses the public engine plus two small REA patches in `tools/kazarov-patches`, applied automatically:
   - press-to-join (from 0.0.0.28): a controller becomes a player on its first button or stick input, so an idle paired pad (the 8BitDo) can't take Player 1 from the pad in your hand;

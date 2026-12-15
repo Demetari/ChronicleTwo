@@ -60,6 +60,11 @@ int  ReaR3ZoomNext(int level);
 // ReaJumpLaunch sets vel[1]=6, a backflip replaces x/z with 5 backwards from yaw, then x/z *= 1.4 and
 // is remembered; ReaJumpLandKeep() (call once on landing) clears it and is true when |xz|^2 > 1.
 bool ReaJump();
+// 0.0.0.37 (Rick: "jumping is the same button for using a quick item"): the jump button, PAD_L2 unless
+// game.rea_jump_on_square. Square stays the active-item button (c01/c02 scripts, button 51).
+int ReaJumpButton();
+// 0.0.0.37 game.rea_wide_view: the UpdateNaviMap depth, 10 instead of retail's 4.
+int ReaNaviDepth(int retail);
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
 

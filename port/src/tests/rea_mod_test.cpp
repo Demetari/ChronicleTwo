@@ -6,6 +6,8 @@
 #include "rea_bigfloors.hpp"
 #include "rea_loot.hpp"
 #include "rea_lost_rescue.hpp"
+#include "gamepad.hpp"
+#include "rea_difficulty.hpp"
 #include "rea_mod.hpp"
 
 // REA mod features (C:/REA/build/PORT_PLAN_REA.md). Each test opts into the REA settings for its own scope.
@@ -121,4 +123,20 @@ TEST(ReaMod, LostRescueCellMatchesRetailGrid) {
     EXPECT_FALSE(ReaLostRescueCell(-201.0f, 0.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
     EXPECT_FALSE(ReaLostRescueCell(7999.0f, 0.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
     EXPECT_FALSE(ReaLostRescueCell(0.0f, 0.0f, 0.0f, 400.0f, 20, 16, &cx, &cz));
+}
+
+// 0.0.0.37 QA: jump moves off Square (the item button) to L2; wide view widens the monster navigation map.
+TEST(ReaMod, JumpButtonAndWideView) {
+    ReaModTestScope rea;
+    const Config saved = ConfigGet();
+    EXPECT_EQ(ReaJumpButton(), PAD_L2);
+    EXPECT_EQ(ReaNaviDepth(4), 10);
+    EXPECT_EQ(ReaNaviDepth(40), 40);
+    Config c = saved;
+    c.rea_jump_on_square = true;
+    c.rea_wide_view = false;
+    ASSERT_TRUE(ConfigChange(c));
+    EXPECT_EQ(ReaJumpButton(), PAD_SQUARE);
+    EXPECT_EQ(ReaNaviDepth(4), 4);
+    ConfigChange(saved);
 }

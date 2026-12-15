@@ -12,6 +12,7 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
 - **Escape Powder saves you** (`game.rea_death_escape`, on): if a hit would kill you in a dungeon and an Escape Powder is on the active item bar, it is used and you return to town with 1 HP instead of dying. The PS2 mod's "lose half your loot" part is not in yet. From Tornel's rea-mods work.
 - **x3 loot** (`game.rea_loot_x3`, on; PS2 ISO mod): monsters drop 3x money, their first item about 3x as often (1 in 2 instead of 1 in 6), and always their second item. From Tornel's rea-mods work.
 - **Auto-equip item bar** (`game.rea_auto_equip`, on; PS2 ISO mod 0.0.0.20): while you walk, an empty slot on the active item bar takes the first item from your bag that can go there and isn't on the bar already. From Tornel's rea-mods work.
+- **Lost monster rescue** (`game.rea_lost_rescue`, on): once a second, a monster that is outside the floor or has fallen 300+ units below you (two checks in a row) is moved back to a free spot on the floor, at least 300 units from you. Boss floors are skipped. From Tornel's rea-mods work.
 
 ## Fixed
 - **The PC port builds again outside Tornel's machine.** It pointed at an engine (Kazarov) commit that only existed there. The build now uses the public engine plus two small REA patches in `tools/kazarov-patches`, applied automatically:

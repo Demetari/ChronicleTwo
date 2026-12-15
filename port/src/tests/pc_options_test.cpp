@@ -95,6 +95,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_death_escape",
         "game.rea_loot_x3",
         "game.rea_auto_equip",
+        "game.rea_lost_rescue",
         "game.rea_purple_orbs",
         "game.rea_backfloors",
         "game.rea_roguelike",

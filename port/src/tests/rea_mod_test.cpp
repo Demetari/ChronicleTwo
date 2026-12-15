@@ -95,3 +95,11 @@ TEST(ReaMod, AutoEquipGateFollowsMasterAndFeature) {
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_auto_equip));
 }
+
+TEST(ReaMod, LostRescueGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_lost_rescue);
+    EXPECT_TRUE(ReaMod(&Config::rea_lost_rescue));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_lost_rescue));
+}

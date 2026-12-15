@@ -417,6 +417,7 @@ std::span<const Page> Pages() {
                              Choice<&Config::rea_death_escape>("game.rea_death_escape", "Escape Powder saves you", "A fatal hit in a dungeon uses an Escape Powder from\nthe item bar and returns you to town instead (PS2 mod).", {"Off", "On"}),
                              Choice<&Config::rea_loot_x3>("game.rea_loot_x3", "x3 loot", "Monsters drop 3x money, items about 3x as often,\nand always their second item (PS2 mod).", {"Off", "On"}),
                              Choice<&Config::rea_auto_equip>("game.rea_auto_equip", "Auto-equip item bar", "Empty item-bar slots fill from your bag as you walk\n(PS2 mod 0.0.0.20).", {"Off", "On"}),
+                             Choice<&Config::rea_lost_rescue>("game.rea_lost_rescue", "Lost monster rescue", "Monsters stuck outside the floor or fallen below it\nare moved back onto the floor (PS2 mod).", {"Off", "On"}),
                              Choice<&Config::rea_purple_orbs>("game.rea_purple_orbs", "Purple orbs", "Purple ABS orbs (PS2 mod 0.0.0.22).", {"Off", "On"}),
                              Choice<&Config::rea_backfloors>("game.rea_backfloors", "Back floors", "A pink ? spot opens a back floor with a Back Floor Key (+10% mob life/attack\nper level). Stamina = timer: 100->0 in 4 min, +10 per kill; at 0, -2% HP/sec (min 1 HP).", {"Off", "On"}),
                              Choice<&Config::rea_backfloor_pit>("game.rea_backfloor_pit", "Back floor pit", "Falling off a floor also enters its back floor\n(same key needed). (Original): Off.", {"Off (Original)", "On"}),

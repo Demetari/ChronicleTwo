@@ -2,6 +2,7 @@
 #include "common.h"
 
 #include "rea_respawn.hpp"
+#include "rea_lost_rescue.hpp"
 #include "rea_backfloor.hpp"
 
 #include <algorithm>
@@ -228,6 +229,7 @@ void Wave() {
 } // namespace
 
 void ReaRespawnFloorLoaded() {
+    ReaLostRescueFloorReset(); // game.rea_lost_rescue (0.0.0.37)
     g_slots.fill({});
     g_native_ids.clear();
     g_foreign_ids.clear();
@@ -293,6 +295,7 @@ void ReaRespawnTick() {
     if (!g_floor_ready || ActiveMonster == nullptr || !PortDungeonFieldControl()) {
         return;
     }
+    ReaLostRescueTick(); // game.rea_lost_rescue (0.0.0.37): lost or fallen monsters back onto the floor
     ++g_ticks_since_load;
     ++g_ticks_since_wave;
     const bool classes = ReaMod(&Config::rea_mob_classes);

@@ -1,0 +1,44 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Plunder & Lightning • Crew trials</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top left,#144850,transparent 65%),#081924;color:#f8edd4;font:16px system-ui;min-height:100vh}main{max-width:960px;padding:5vh 5vw;margin:auto}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font:clamp(32px,6vw,56px) Georgia;margin:8px 0}h2{font:26px Georgia;margin:12px 0}small,label{font:bold 11px system-ui;letter-spacing:2px;text-transform:uppercase;color:#f3c579}
+p{line-height:1.5;color:#b5d1ce}header{border-bottom:1px solid #528082;padding-bottom:15px}#pet{color:#77e4da}section{margin:24px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}button,select,.box{border:1px solid #456871;border-radius:6px;background:#102e38;color:inherit;padding:12px;font:inherit;cursor:pointer}button:hover,select:hover{border-color:#efc176}.card{text-align:left;padding:18px;background:linear-gradient(140deg,#214955,#102832)}strong{display:block;font:23px Georgia;margin:14px 0 8px}.selected{outline:2px solid #edc37d;background:#244e53}.card span{color:#9ed9d3;font-size:14px}.box{cursor:default;padding:20px}select{width:100%;margin:10px 0 16px;background:#0a202b}input{accent-color:#ffce83}label.check{color:#d1e5e5;letter-spacing:0;text-transform:none;font-size:15px}.row div{flex:1;min-width:180px}#report{border-left:3px solid #69d8c6;padding-left:15px;color:#abeadd;line-height:1.8}#msg{color:#efc176}footer{border-top:1px solid #456871;padding-top:15px}button:focus-visible{outline:3px solid white}@media(max-width:650px){.grid{grid-template-columns:1fr}.card{padding:12px}strong{display:inline-block;margin:0 12px;font-size:19px}}
+</style>
+<main><header><div><small>Plunder & Lightning　 /　 Systems trial</small><h1>Ship’s company</h1></div><div id=pet>ϟ　Lightning · Following</div></header>
+<section><small>01　/　Field crew</small><p>Choose a position, then assign a crewmate. Selecting someone already on deck swaps their positions.</p><div id=cards class=grid></div></section>
+<section class=box><small id=active></small><div class=row><div><h2 id=nameplate></h2></div><span id=bench></span></div>
+<div class=row><div><label for=member>Assign crew</label><select id=member></select></div><div><label for=order>Ally orders</label><select id=order><option>Attack my target</option><option>Free</option><option>Defend</option><option>Hold</option></select></div></div>
+<label class=check><input type=checkbox id=items> Allow supply use when wounded</label><p id=hint></p></section>
+<section><div class=row><small>02　/　Encounter rehearsal</small><label class=check><input type=checkbox id=critical> Crew wounded</label><label class=check><input type=checkbox id=supply checked> Supplies aboard</label></div><p id=report></p></section>
+<footer><div><button id=save>Save crew</button> <button id=restore>Restore</button></div><button id=reset>Reset formation</button></footer><p id=msg role=status></p></main>
+<script>
+const el=id=>document.getElementById(id),names=['Plunder','Wren Saltmarsh','Bramble','Oddny Thrane'],skills=['Grapple','Read currents','Leap gaps','Clear rubble'],roles=['Lead','Port ally','Starboard ally'],key='pl.crew.trial.1'
+let crew,orders,pos
+function reset(){crew=[0,1,2];orders=names.map(()=>[1,1,0]);pos=1;render()}
+function render(){
+ const id=crew[pos]
+ el('cards').innerHTML=crew.map((n,i)=>'<button class="card '+(i===pos?'selected':'')+'" aria-pressed="'+(i===pos)+'" onclick="pos='+i+';render()"><small>'+roles[i]+'</small><strong>'+names[n]+'</strong><span>'+skills[n]+'</span></button>').join('')
+ el('member').innerHTML=names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('')
+ el('member').value=id;el('order').selectedIndex=orders[id][1];el('items').checked=!!orders[id][2]
+ el('active').textContent=roles[pos];el('nameplate').textContent=names[id];el('bench').textContent='Reserve · '+names.find((n,i)=>!crew.includes(i))
+ el('hint').textContent=pos?'Orders stay with each crewmate when you swap.':'You control the lead. These orders apply when they become an ally.'
+ el('msg').textContent=''
+ el('report').innerHTML=crew.slice(1).map(n=>{
+ const [,o,use]=orders[n]
+ return names[n]+' · '+(o!==3&&use&&el('critical').checked&&el('supply').checked?'Requests a tonic':['Targets the marked raider','Engages the nearest crab','Intercepts the eel chasing the lead','Holds position'][o])
+ }).join('<br>')
+}
+el('member').onchange=e=>{let id=+e.target.value,old=crew.indexOf(id);if(old>=0)crew[old]=crew[pos];crew[pos]=id;render()}
+el('order').onchange=e=>{orders[crew[pos]][1]=e.target.selectedIndex;render()}
+el('items').onchange=e=>{orders[crew[pos]][2]=+e.target.checked;render()}
+el('critical').onchange=el('supply').onchange=render
+el('reset').onclick=reset
+el('save').onclick=()=>{try{localStorage.setItem(key,['PLC1',...crew,...orders.flat()].join(' '));el('msg').textContent='Saved in this browser.'}catch{el('msg').textContent='Local saves unavailable.'}}
+el('restore').onclick=()=>{try{
+ let [tag,...v]=(localStorage.getItem(key)||'').split(' ')
+ if(tag!=='PLC1'||v.length!==15||v.some((x,i)=>!(/^[0-3]$/.test(x))||(i>=3&&(i%3===0?x!=='1':i%3===2&&+x>1)))||new Set(v.slice(0,3)).size!==3)throw Error()
+ v=v.map(Number);crew=v.slice(0,3);orders=names.map((n,i)=>v.slice(3+i*3,6+i*3));render();el('msg').textContent='Crew restored.'
+ }catch{el('msg').textContent='No valid crew save found.'}}
+reset()
+</script></html>

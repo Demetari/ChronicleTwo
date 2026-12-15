@@ -136,6 +136,9 @@ CHARA_MODEL_STACK_EXTRA = 12000
 # so the identical inline copies in editeff.cpp/editmap.cpp are blanked rather than kept.
 UNIT_FIXUPS = [
     # Native monster scheduling retains the retail callback scene context.
+    # The name-entry menu tests construct a CNameRegiMenu; retail's constructor is defined inline in the unit,
+    # which emits only the base-object constructor, so the complete-object one the tests call never links.
+    ("nameregi.cpp", "inline CNameRegiMenu::CNameRegiMenu() {", "CNameRegiMenu::CNameRegiMenu() {"),
     ("runscript_opcodes.cpp", "static CScene *nowScene;",
      "static CScene *nowScene; void PortSetMonsterScriptScene(CScene *scene) { nowScene = scene; }"),
     # The native texture-copy prelude includes host stdlib.h, which declares random().

@@ -564,7 +564,7 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
         return ReadEnum(value, kGlyphDeviceNames, s.glyph_device);
     }
     if (name == "input.gamepad_backend") {
-        return ReadEnum(value, kGamepadBackendNames, s.gamepad_backend);
+        return ReadEnum(value, kGamepadBackendNames, config.gamepad_backend);
     }
     if (name == "input.mouse_release") {
         return ReadList(value, s.mouse_release_keys);
@@ -860,7 +860,7 @@ std::string ConfigSerialize(const Config &config) {
     root["input"]["haptics_strength"] = Shortest(config.haptics_strength);
     root["input"]["glyphs"] = s.glyphs_new ? "new" : "original";
     root["input"]["glyph_device"] = kGlyphDeviceNames[static_cast<std::size_t>(s.glyph_device)];
-    root["input"]["gamepad_backend"] = kGamepadBackendNames[static_cast<std::size_t>(s.gamepad_backend)];
+    root["input"]["gamepad_backend"] = kGamepadBackendNames[static_cast<std::size_t>(config.gamepad_backend)];
     root["input"]["mouse_release"] = s.mouse_release_keys;
     root["input"]["bindings"] = std::move(bindings);
     root["input"]["gamepad_bindings"] = std::move(pad_bindings);

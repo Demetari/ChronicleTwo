@@ -219,6 +219,17 @@ TEST_F(PlatformConfig, RenderThreadDefaultsToAsyncAndRoundTrips) {
     ASSERT_TRUE(parsed == config);
 }
 
+TEST_F(PlatformConfig, GamepadBackendDefaultsToAutoAndRoundTrips) {
+    ASSERT_TRUE(Config{}.gamepad_backend == ConfigGamepadBackend::Auto);
+    ASSERT_TRUE(ConfigParse(R"({"input": {"gamepad_backend": "dinput"}})").gamepad_backend == ConfigGamepadBackend::Auto);
+    ASSERT_TRUE(ConfigParse(R"({"input": {"gamepad_backend": "xinput"}})").gamepad_backend == ConfigGamepadBackend::Xinput);
+    Config config;
+    config.gamepad_backend = ConfigGamepadBackend::Hidapi;
+    const Config parsed = ConfigParse(ConfigSerialize(config));
+    ASSERT_TRUE(parsed.gamepad_backend == ConfigGamepadBackend::Hidapi);
+    ASSERT_TRUE(parsed == config);
+}
+
 TEST_F(PlatformConfig, SkipIntroDefaultsToOffAndRoundTrips) {
     ASSERT_FALSE(Config{}.skip_intro);
     ASSERT_FALSE(ConfigParse(R"({"game": {"skip_intro": "yes"}})").skip_intro);

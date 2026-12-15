@@ -29,12 +29,23 @@ enum class ConfigRenderThread {
     Async,
 };
 
+// input.gamepad_backend: which SDL joystick driver opens controllers. Auto leaves SDL's defaults; the others are
+// applied as SDL hints before the gamepad subsystem starts (Windows honours XInput/RawInput; HIDAPI works everywhere).
+enum class ConfigGamepadBackend {
+    Auto,
+    Hidapi,
+    Xinput,
+    Rawinput,
+};
+
 struct Config : HostSettings {
     // REA 0.0.0.35a: the FPS / TICK / DRAWS overlay (video.show_fps) is off by default on every PC build.
     Config() { show_fps = false; }
     bool               interpolation = true;
     ConfigRenderThread render_thread = ConfigRenderThread::Async;
     bool               debug_mode = false;
+    // input.gamepad_backend (REA 0.0.0.23 rea-qol-input, moved in-tree in 0.0.0.37): restart to apply.
+    ConfigGamepadBackend gamepad_backend = ConfigGamepadBackend::Auto;
     bool               autosave = true;
     // game.turbo_key / game.turbo_pad_button: toggle 1.5x game speed (SDL key name / SDL gamepad button name, empty = none).
     std::string turbo_key = "T";

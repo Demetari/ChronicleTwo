@@ -5,6 +5,8 @@
 #
 #   ./run.sh
 #   JOBS=8 ./run.sh
+#   MOD=1 ./run.sh      build with the mod changes (#ifdef CHRONICLETWO_MOD)
+#                       into build/pal-mod and boot that instead
 #
 # The first run builds the image, extracts and splits the disc, and copies the
 # 4.4 GB disc image once; later runs are incremental. PCSX2 runs on the host
@@ -21,7 +23,11 @@ require_iso
 ensure_image
 report_parallelism
 
-BUILD_DIR=${BUILD_DIR:-build/pal}
+if [ "${MOD:-0}" = 1 ]; then
+    BUILD_DIR=${BUILD_DIR:-build/pal-mod}
+else
+    BUILD_DIR=${BUILD_DIR:-build/pal}
+fi
 ISO="$BUILD_DIR/Dark Chronicle (PAL Build).iso"
 
 # bash 3.2, which is what macOS ships, treats an empty array as unset under
@@ -29,7 +35,7 @@ ISO="$BUILD_DIR/Dark Chronicle (PAL Build).iso"
 TTY=()
 if [ -t 1 ]; then TTY=(-t); fi
 
-ENV_ARGS=(-e "BUILD_DIR=$BUILD_DIR")
+ENV_ARGS=(-e "BUILD_DIR=$BUILD_DIR" -e "MOD=${MOD:-0}")
 if [ -n "${JOBS:-}" ]; then ENV_ARGS+=(-e "JOBS=$JOBS"); fi
 
 # `iso` links the executable and masters the disc without the verification

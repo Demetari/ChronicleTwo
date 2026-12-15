@@ -14,6 +14,14 @@ set(MW_CC_DIR ${TOOLS_DIR}/compilers/mw/3.0-011126
 set(CC_FLAGS -O3,p -strings readonly -c -Cpp_exceptions off -RTTI off -i ${INCLUDE_DIR})
 set(CC_DEP_FLAGS -MD)
 
+# A mod build (MOD=1 ./run.sh) compiles the `#ifdef CHRONICLETWO_MOD` changes
+# into the game. It no longer matches retail, so it lives in its own build
+# directory and only `iso`/`run` make sense for it.
+option(CHRONICLETWO_MOD "Compile the mod changes into the game" OFF)
+if(CHRONICLETWO_MOD)
+    list(APPEND CC_FLAGS -DCHRONICLETWO_MOD)
+endif()
+
 # MWLD, run under wibo, links the executable from every object in
 # <build>/main_o_files, placed by the linker script.
 set(MW_LD ${TOOLS_DIR}/compilers/mw/2.4-001213/mwldps2.exe

@@ -36,6 +36,14 @@ fi
 
 BUILD_DIR=${BUILD_DIR:-build/pal}
 
+# MOD=1 configures a mod build: the `#ifdef CHRONICLETWO_MOD` changes are
+# compiled in (see ps2/cmake/Toolchain.cmake). run.sh gives it its own
+# BUILD_DIR, so a matching build and a mod build never share a cache.
+case ${MOD:-0} in
+    1) MOD_ARGS=-DCHRONICLETWO_MOD=ON ;;
+    *) MOD_ARGS=-DCHRONICLETWO_MOD=OFF ;;
+esac
+
 # Whether the existing cache was generated for this source directory. A cache
 # that is absent or unreadable is not stale -- there is simply nothing to
 # reuse, and cmake will write one.
@@ -51,16 +59,16 @@ cache_is_stale() {
 configure() {
     if cache_is_stale; then
         echo "cmake.sh: build cache was generated elsewhere; reconfiguring from scratch." >&2
-        cmake --fresh -G Ninja -S . -B "$BUILD_DIR"
+        cmake --fresh -G Ninja -S . -B "$BUILD_DIR" $MOD_ARGS
         return
     fi
 
     # The retry covers what the path check cannot: a cache left by a different
     # generator or an incompatible cmake, and anything else that only shows up
     # when configure actually runs.
-    cmake -G Ninja -S . -B "$BUILD_DIR" && return
+    cmake -G Ninja -S . -B "$BUILD_DIR" $MOD_ARGS && return
     echo "cmake.sh: configure failed; retrying from scratch." >&2
-    cmake --fresh -G Ninja -S . -B "$BUILD_DIR"
+    cmake --fresh -G Ninja -S . -B "$BUILD_DIR" $MOD_ARGS
 }
 
 # Ninja already knows when the build files are out of date: build.ninja is a
@@ -85,7 +93,7 @@ regenerate() {
     fi
     printf '%s\n' "$regen" >&2
     echo "cmake.sh: regenerating the build files failed; reconfiguring from scratch." >&2
-    cmake --fresh -G Ninja -S . -B "$BUILD_DIR"
+    cmake --fresh -G Ninja -S . -B "$BUILD_DIR" $MOD_ARGS
 }
 
 # Every CPU this process may run on, unless JOBS says otherwise. Exported so
@@ -118,7 +126,7 @@ had_split=1
 build_if_stale setup
 
 if [ "$had_split" = 0 ]; then
-    cmake -G Ninja -S . -B "$BUILD_DIR"
+    cmake -G Ninja -S . -B "$BUILD_DIR" $MOD_ARGS
 fi
 
 [ $# -gt 0 ] || set -- build

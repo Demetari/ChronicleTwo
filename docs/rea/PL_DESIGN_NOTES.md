@@ -21,6 +21,12 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
 - **Attack steering** (0.0.0.35b): 12 degrees a tick during a swing and for 20 ticks after; off while locked on (DC1 feel).
 - **Limit Break / Engineering** level-up picks (0.0.0.35a): broken weapons still deal 1% x level of their damage;
   level% (max 50%) chance a breaking hit auto-repairs instead.
+- **One upgrade system** (0.0.0.37, Rick's call): level-ups and "blessed" chests feed the same pick screen and the same
+  save, instead of a second blessing system. 13 picks: Throw Speed, Attack Range, Attack Power, Stealth, Stack Size,
+  Limit Break, Engineering, Max HP (+10), Defense (+2), Lock-On (+2% a level vs the locked target), Pickup (+10% radius
+  a level), Move Speed (+3% a level, max +60%), Jump (+5% height a level). "Decide later" banks a point.
+  P&L: one progression screen fed by several sources; a reward chest that also hands out loot feels better than an
+  empty one. Open question for playtest: blessed chests look like any chest; P&L likely wants a visible tell.
 
 ## Dungeons
 - **Back floors** (0.0.0.30-0.0.0.35a): a chain of deeper bonus floors reached by dropping off ledges. +10% monster HP

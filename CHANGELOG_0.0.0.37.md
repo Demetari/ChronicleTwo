@@ -15,6 +15,15 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
 - **Lost monster rescue** (`game.rea_lost_rescue`, on): once a second, a monster that is outside the floor or has fallen 300+ units below you (two checks in a row) is moved back to a free spot on the floor, at least 300 units from you. Boss floors are skipped. From Tornel's rea-mods work.
 - **Respawn spacing** (`game.rea_relocator`, on; PS2 ISO mod 0.0.0.20 relocator fix): respawns appear at least 2608 units from you (was 800) and within 2000 units of your height, so they never land on top of you or on a far-off ledge. On small floors this can mean fewer respawns; check during the playtest. From Tornel's rea-mods work.
 - **Sewer photo ideas** (`game.rea_sewer_photo_ideas`, **off** by default, restart to apply): a datapack that adds Donny photo targets in the Underground Water Channel and five new idea names (Memo, Spring Water, Iron Door, Treasure Chest, Pump). Off because photographing chests and random objects still needs a code hook. From Tornel's rea-mods work.
+- **Blessings are now roguelike picks** (Rick chose "Fold into roguelike picks"; one system, one save). The level-up pick screen gains six picks from Tornel's rea-mods blessings:
+  - **Max HP**: +10 max HP for the character you're playing (20 levels, never above 999).
+  - **Defense**: +2 defence for the character you're playing (20 levels).
+  - **Lock-On**: +2% damage per level to the monster you're locked on to (40 levels).
+  - **Pickup**: +10% pickup range per level for coins, items and orbs (40 levels).
+  - **Move Speed**: +3% run speed per level (20 levels; rea-mods allowed 40, which is +120%).
+  - **Jump**: +5% jump height per level (10 levels).
+  The pick screen now scrolls (8 rows shown) and number keys 1-8 pick the row at that place. The Character menu list (Triangle / Y) shows all 13.
+- **Blessed chests** (`game.rea_blessed_chests`, on; needs the roguelike system): about 1 in 4 floor chests is blessed (never mimics, the Map or the Magic Crystal). Opening one still gives its loot and also opens the pick screen ("Blessed chest! Choose an upgrade."). A blessed chest looks the same as any other chest for now.
 
 ## Fixed
 - **The PC port builds again outside Tornel's machine.** It pointed at an engine (Kazarov) commit that only existed there. The build now uses the public engine plus two small REA patches in `tools/kazarov-patches`, applied automatically:
@@ -24,7 +33,8 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
 - Two tests still expected retail defaults (save schema 1, More monsters off) and now follow the REA defaults.
 
 ## Not in this build
-- The remaining rea-mods features (blessing chest, guests, climb and rope ladder, big floors, Ridepod storage and more) were written in parallel with 0.0.0.23-0.0.0.36 and often duplicate them. They are being ported one at a time; see docs/rea/REA_MODS_PORT_STATUS.md.
+- The rea-mods Attack Speed blessing: rea-mods never hooked it up, so there is nothing to port yet.
+- The remaining rea-mods features (guests, climb and rope ladder, big floors, Ridepod storage and more) were written in parallel with 0.0.0.23-0.0.0.36 and often duplicate them. They are being ported one at a time; see docs/rea/REA_MODS_PORT_STATUS.md.
 
 ## Test status
-- Built on Linux (clang 20, Debug). 2,014 unit tests pass. Five older suites fail here (town eye camera, texture keys, present, memory card seek, GPU mesh timeout); none touch this build's changes. Not yet played.
+- Built on Linux (clang 20, Debug). 2,017 unit tests pass. Four older suites fail here (town eye camera, texture keys, present, memory card seek); none touch this build's changes. Not yet played.

@@ -97,6 +97,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_auto_equip",
         "game.rea_lost_rescue",
         "game.rea_relocator",
+        "game.rea_blessed_chests",
         "game.rea_sewer_photo_ideas",
         "game.rea_purple_orbs",
         "game.rea_backfloors",

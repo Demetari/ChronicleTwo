@@ -145,6 +145,8 @@ struct Config : HostSettings {
     bool rea_lost_rescue = true;
     // game.rea_relocator: REA mod (PC port 0.0.0.37, from rea-mods; PS2 ISO mod 0.0.0.20 relocator_fix): respawn points 2608+ from the player and within 2000 of the player's height.
     bool rea_relocator = true;
+    // game.rea_blessed_chests: REA mod (PC port) 0.0.0.37: about 1 in 4 loot chests per floor is blessed; opening one keeps its loot and queues a roguelike pick. Needs game.rea_roguelike.
+    bool rea_blessed_chests = true;
     // game.rea_sewer_photo_ideas: REA mod (PC port 0.0.0.37, from rea-mods; off by default): the sewer_photo_ideas datapack adds photo targets to d01 and s06 and five new idea names.
     bool rea_sewer_photo_ideas = false;
     // game.rea_purple_orbs: REA mod (PC port) 0.0.0.23b, PS2 ISO mod 0.0.0.22: ABS orb (CPullItem) colour 80/80/80 -> C0/40/FF.
@@ -154,7 +156,7 @@ struct Config : HostSettings {
     // game.rea_backfloor_pit: REA mod (PC port) 0.0.0.33: falling off a floor is a second way into its back floor
     // (it needs the same key as the pink "?" spot, or a floor whose back floor is already opened).
     bool rea_backfloor_pit = true;
-    // game.rea_roguelike: REA mod (PC port) 0.0.0.32: the one switch for the roguelike system: the level-up pick menu, the Character menu evolution list (Triangle / Y) and every pick's effect (Throw Speed, Attack Range, Attack Power, Stealth, Stack Size, Limit Break, Engineering). Off: none of it.
+    // game.rea_roguelike: REA mod (PC port) 0.0.0.32: the one switch for the roguelike system: the level-up pick menu, the Character menu evolution list (Triangle / Y) and every pick's effect (Throw Speed, Attack Range, Attack Power, Stealth, Stack Size, Limit Break, Engineering; 0.0.0.37 adds the blessings Max HP, Defense, Lock-On, Pickup, Move Speed, Jump). Off: none of it.
     bool rea_roguelike = true;
     // game.rea_aggro_scale: REA mod (PC port) 0.0.0.32: monsters' sight/aggro distance multiplier (1.0 retail, 2.5 default). Applied to the distance monster scripts read through GET_TARGET_DIST.
     float rea_aggro_scale = 2.5f;

@@ -105,7 +105,7 @@ float g_rea_jump_vz = 0.0f;
 bool ReaJump() { return ReaMod(&Config::rea_jump); }
 
 void ReaJumpLaunch(float *vel, float yaw, bool backflip) {
-    vel[1] = 6.0f;
+    vel[1] = 6.0f * ReaRoguelikeJumpScale(); // 0.0.0.37 Jump pick: +5% height per level
     if (backflip) {
         vel[0] = -5.0f * std::sin(yaw);
         vel[2] = -5.0f * std::cos(yaw);

@@ -4,7 +4,11 @@
 // (CBattleCharaInfo::AddAbs); saved points are spent from the Character menu's evolution list (Triangle / Y).
 // Up/Down (D-pad or arrow keys) move, Cross or Enter picks, number keys pick directly. Each pick is logged and confirmed.
 
-enum class ReaChoice { ThrowSpeed = 0, AttackRange = 1, AttackPower = 2, Stealth = 3, StackSize = 4, LimitBreak = 5, Engineering = 6, Count };
+// 0.0.0.37: the rea-mods blessings joined as picks 7..12 (Rick, Dec 15: "Fold into roguelike picks"; one system, one save).
+enum class ReaChoice {
+    ThrowSpeed = 0, AttackRange = 1, AttackPower = 2, Stealth = 3, StackSize = 4, LimitBreak = 5, Engineering = 6,
+    MaxHp = 7, Defense = 8, LockOn = 9, Pickup = 10, MoveSpeed = 11, Jump = 12, Count
+};
 
 // A level-up happened; the menu opens on the next frame.
 void ReaRoguelikeOnLevelUp(const char *source);
@@ -47,6 +51,24 @@ float ReaRoguelikeStealthScale();
 // threshold R (> 100) now fires at 100 + scale * (R - 100).
 constexpr float kReaAggroKeepDistance = 100.0f;
 float ReaAggroRemap(float distance, float scale);
+// 0.0.0.37 blessing picks. Max HP (+10 max HP, cap 999) and Defense (+2) change the active character's data once,
+// when picked, so they ride in the retail save. The others are scales, 1.0 with no levels or game.rea_roguelike off:
+// Lock-On +2% damage per level to the locked-on monster (player hits only), Pickup +10% pickup radius per level
+// ((20 + 2L) / 20, as rea-mods), Move Speed +3% run speed per level, Jump +5% jump height per level.
+float ReaRoguelikeLockOnScale();
+float ReaLockOnDamage(float damage, int attacker, int monster_scene_no);
+float ReaRoguelikePickupScale();
+float ReaRoguelikeMoveSpeedScale();
+float ReaRoguelikeJumpScale();
+// 0.0.0.37 blessed chests (game.rea_blessed_chests, needs game.rea_roguelike): after the floor's boxes are placed,
+// about 1 in 4 loot boxes (never mimics, the Map or the Magic Crystal box) is blessed. Opening one keeps its loot and
+// also queues a pick screen. ReaBlessChests runs after AutoSetTreasureBox; ReaBlessedChestStatus wraps
+// _SET_TB_STATUS's state write and returns the new state unchanged.
+void ReaBlessChests();
+int  ReaBlessedChestStatus(int box_no, int old_state, int new_state);
+bool ReaBlessChestRoll(int roll_0_3); // pure: true for a blessed box
+void ReaBlessedChestMarkForTest(int box_no);
+int  ReaRoguelikePendingForTest();
 // Pure helper for tests: picks a choice, returns the confirmation text ("" if already at max).
 const char *ReaRoguelikePick(ReaChoice choice);
 void ReaRoguelikeResetForTest();

@@ -13,6 +13,7 @@ void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
 float ReaJumpClimbVy(const float *pos, float yaw);
 void ReaAutoEquipBar();
+float ReaRoguelikeMoveSpeedScale();
 bool ReaAttackTurn();
 bool ReaAttackTurnWindow(bool swinging, bool reset, int ticks);
 float ReaAttackTurnApply(float yaw, float stick_x, float stick_y, float camera_angle, int ticks);
@@ -1669,6 +1670,13 @@ int CActionChara::HumanMoveIF() {
         move_velocity[0] *= 2.0f;
         move_velocity[2] *= 2.0f;
     }
+#ifdef PORT
+    if (this == MainChara__2) {
+        const float rea_speed = ReaRoguelikeMoveSpeedScale(); // REA 0.0.0.37 Move Speed pick: +3% per level
+        move_velocity[0] *= rea_speed;
+        move_velocity[2] *= rea_speed;
+    }
+#endif
 
     target = NULL;
     boss = 0;

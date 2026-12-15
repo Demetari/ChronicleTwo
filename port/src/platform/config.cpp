@@ -373,6 +373,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_sewer_photo_ideas") {
         return ReadBool(value, config.rea_sewer_photo_ideas);
     }
+    if (name == "game.rea_blessed_chests") {
+        return ReadBool(value, config.rea_blessed_chests);
+    }
     if (name == "game.rea_relocator") {
         return ReadBool(value, config.rea_relocator);
     }
@@ -841,6 +844,7 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_auto_equip"] = config.rea_auto_equip;
     root["game"]["rea_lost_rescue"] = config.rea_lost_rescue;
     root["game"]["rea_relocator"] = config.rea_relocator;
+    root["game"]["rea_blessed_chests"] = config.rea_blessed_chests;
     root["game"]["rea_sewer_photo_ideas"] = config.rea_sewer_photo_ideas;
     root["game"]["rea_purple_orbs"] = config.rea_purple_orbs;
     root["game"]["rea_backfloors"] = config.rea_backfloors;

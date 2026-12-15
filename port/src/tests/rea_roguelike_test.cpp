@@ -43,7 +43,8 @@ TEST(ReaRoguelike, AttackRangeStacksToDoubleAtTwenty) {
 TEST(ReaRoguelike, ThirdChoiceAttackPowerStacksToDoubleAtTwenty) {
     ReaModTestScope rea;
     ReaRoguelikeResetForTest();
-    EXPECT_EQ(static_cast<int>(ReaChoice::Count), 7); // 0.0.0.34: + Stack Size; 0.0.0.35a: + Limit Break, Engineering
+    EXPECT_EQ(static_cast<int>(ReaChoice::Count), 13); // 0.0.0.34: + Stack Size; 0.0.0.35a: + Limit Break, Engineering;
+    // 0.0.0.37: + the six blessings
     EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::AttackPower)), "Attack Power Lv 1: +5% damage");
     for (int i = 1; i < 20; i++) {
         ReaRoguelikePick(ReaChoice::AttackPower);
@@ -132,5 +133,75 @@ TEST(ReaRoguelike, LimitBreakAndEngineering) {
     ReaRoguelikeImport(saved);
     EXPECT_EQ(ReaRoguelikeLevel(ReaChoice::LimitBreak), 1);
     EXPECT_EQ(ReaRoguelikeLevel(ReaChoice::Engineering), 1);
+    ReaRoguelikeResetForTest();
+}
+// 0.0.0.37: the rea-mods blessings are picks now (Rick chose "Fold into roguelike picks").
+TEST(ReaRoguelike, BlessingPicksScaleAndCap) {
+    ReaModTestScope rea;
+    ReaRoguelikeResetForTest();
+    EXPECT_NEAR(ReaRoguelikeLockOnScale(), 1.0f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikePickupScale(), 1.0f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikeMoveSpeedScale(), 1.0f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikeJumpScale(), 1.0f, 1e-5f);
+    EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::LockOn)), "Lock-On Lv 1: +2% damage to the locked-on target");
+    EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::Pickup)), "Pickup Lv 1: +10% pickup range");
+    EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::MoveSpeed)), "Move Speed Lv 1: +3% run speed");
+    EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::Jump)), "Jump Lv 1: +5% jump height");
+    EXPECT_NEAR(ReaRoguelikeLockOnScale(), 1.02f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikePickupScale(), 1.1f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikeMoveSpeedScale(), 1.03f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikeJumpScale(), 1.05f, 1e-5f);
+    for (int i = 0; i < 60; i++) {
+        ReaRoguelikePick(ReaChoice::LockOn);
+        ReaRoguelikePick(ReaChoice::Pickup);
+        ReaRoguelikePick(ReaChoice::MoveSpeed);
+        ReaRoguelikePick(ReaChoice::Jump);
+    }
+    EXPECT_EQ(ReaRoguelikeLevel(ReaChoice::LockOn), 40);
+    EXPECT_EQ(ReaRoguelikeLevel(ReaChoice::Pickup), 40);
+    EXPECT_EQ(ReaRoguelikeLevel(ReaChoice::MoveSpeed), 20);
+    EXPECT_EQ(ReaRoguelikeLevel(ReaChoice::Jump), 10);
+    EXPECT_NEAR(ReaRoguelikeLockOnScale(), 1.8f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikePickupScale(), 5.0f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikeMoveSpeedScale(), 1.6f, 1e-5f);
+    EXPECT_NEAR(ReaRoguelikeJumpScale(), 1.5f, 1e-5f);
+    // Lock-On never touches monster-on-monster hits.
+    EXPECT_NEAR(ReaLockOnDamage(10.0f, 5, 24), 10.0f, 1e-5f);
+    {
+        g_rea_force_retail = true;
+        EXPECT_NEAR(ReaRoguelikeMoveSpeedScale(), 1.0f, 1e-5f);
+        EXPECT_NEAR(ReaRoguelikePickupScale(), 1.0f, 1e-5f);
+        g_rea_force_retail = false;
+    }
+    ReaRoguelikeResetForTest();
+}
+
+TEST(ReaRoguelike, BlessedChestQueuesOnePickOnOpen) {
+    ReaModTestScope rea;
+    ReaRoguelikeResetForTest();
+    EXPECT_TRUE(ReaBlessChestRoll(0));
+    EXPECT_FALSE(ReaBlessChestRoll(1));
+    EXPECT_FALSE(ReaBlessChestRoll(3));
+    // An unblessed box changes nothing.
+    EXPECT_EQ(ReaBlessedChestStatus(2, 1, 2), 2);
+    EXPECT_EQ(ReaRoguelikePendingForTest(), 0);
+    ReaBlessedChestMarkForTest(2);
+    // A write that leaves it unopened does not count; opening queues one pick, once.
+    EXPECT_EQ(ReaBlessedChestStatus(2, 1, 1), 1);
+    EXPECT_EQ(ReaRoguelikePendingForTest(), 0);
+    EXPECT_EQ(ReaBlessedChestStatus(2, 1, 3), 3);
+    EXPECT_EQ(ReaRoguelikePendingForTest(), 1);
+    EXPECT_EQ(ReaBlessedChestStatus(2, 1, 3), 3);
+    EXPECT_EQ(ReaRoguelikePendingForTest(), 1);
+    ReaRoguelikeResetForTest();
+
+    const Config saved = ConfigGet();
+    Config off = saved;
+    off.rea_blessed_chests = false;
+    ASSERT_TRUE(ConfigChange(off));
+    ReaBlessedChestMarkForTest(4);
+    EXPECT_EQ(ReaBlessedChestStatus(4, 1, 3), 3);
+    EXPECT_EQ(ReaRoguelikePendingForTest(), 0);
+    ConfigChange(saved);
     ReaRoguelikeResetForTest();
 }

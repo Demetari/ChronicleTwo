@@ -24,12 +24,12 @@ marked as already covered, or ported onto the main line on its own. Main line wi
 | `game.rea_backfloors` (+ pit) | covered | main is further along (0.0.0.30-0.0.0.35a) |
 | `game.rea_drop_landing` | covered | 0.0.0.25a drop rescue |
 | `game.rea_double_iframes` | covered | `game.rea_long_stun` (same x4 / x15 / x7) |
-| `game.rea_lockon_bless` | to port | needs the blessing levels |
+| `game.rea_lockon_bless` | ported, 0.0.0.37 | the Lock-On roguelike pick (+2% a level while locked on) |
 | `game.rea_land_momentum`, `game.rea_air_attack` | to port | jump feel; main has `game.rea_jump` |
 | `game.rea_auto_equip` | ported, 0.0.0.37 | by hand; hooked at the end of HumanMoveIF under `#ifdef PORT` |
-| `game.rea_pickup_range` | to port | needs blessing levels |
+| `game.rea_pickup_range` | ported, 0.0.0.37 | the Pickup roguelike pick (CPullItem::IsGet override in dng_pickup.cpp) |
 | `game.rea_shop_bar` | ported, 0.0.0.37 | pairs with 0.0.0.36 shop sort |
-| `game.rea_blessing` | to port | blessing chest + level hooks; saved in `pc.blessings` |
+| `game.rea_blessing` (35a38800) | ported, 0.0.0.37, reshaped | Rick chose to fold blessings into the roguelike picks: Max HP, Defense, Lock-On, Pickup, Move Speed and Jump are picks 7-12 (saved in `pc.rea_roguelike`, no `pc.blessings`). Chests: `game.rea_blessed_chests` blesses ~1 in 4 loot boxes; opening one keeps its loot and queues a pick (rea-mods emptied the box and applied a random blessing). Not ported: Attack Speed (never hooked in rea-mods) and the blessing chest on weapon level-up (a weapon level-up already opens the pick screen). |
 | `game.rea_death_escape`, `game.rea_loot_x3` | ported, 0.0.0.37 | by hand from 7950a027 |
 | `game.rea_guests`, `game.rea_full_start` | to port | replaces retail AutoSetMonster; must be rebuilt on the main line's respawn and mob-class code |
 | `game.rea_lost_rescue` | ported, 0.0.0.37 | runs from the main line's ReaRespawnTick |

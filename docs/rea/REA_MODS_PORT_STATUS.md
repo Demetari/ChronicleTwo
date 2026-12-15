@@ -23,12 +23,12 @@ marked as already covered, or ported onto the main line on its own. Main line wi
 | datapacks: logo colours, Max outfit, sewer no walls | covered | main has newer pack data (22f half walls) |
 | `game.rea_backfloors` (+ pit) | covered | main is further along (0.0.0.30-0.0.0.35a) |
 | `game.rea_drop_landing` | covered | 0.0.0.25a drop rescue |
-| `game.rea_double_iframes` | to port | longer post-hit invulnerability |
+| `game.rea_double_iframes` | covered | `game.rea_long_stun` (same x4 / x15 / x7) |
 | `game.rea_lockon_bless` | to port | needs the blessing levels |
 | `game.rea_land_momentum`, `game.rea_air_attack` | to port | jump feel; main has `game.rea_jump` |
 | `game.rea_auto_equip` | to port | fill empty item-bar slots |
 | `game.rea_pickup_range` | to port | needs blessing levels |
-| `game.rea_shop_bar` | to port | pairs with 0.0.0.36 shop sort |
+| `game.rea_shop_bar` | ported, 0.0.0.37 | pairs with 0.0.0.36 shop sort |
 | `game.rea_blessing` | to port | blessing chest + level hooks; saved in `pc.blessings` |
 | `game.rea_guests`, `game.rea_full_start`, `game.rea_lost_rescue`, `game.rea_death_escape`, `game.rea_loot_x3` | to port | check `game.rea_abs_3x` and UNSTUCK overlap first |
 | `game.rea_ridepod_storage` | to port | |

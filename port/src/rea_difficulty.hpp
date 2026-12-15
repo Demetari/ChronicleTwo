@@ -63,10 +63,13 @@ bool ReaJump();
 // 0.0.0.37 (Rick: "jumping is the same button for using a quick item"): the jump button, PAD_L2 unless
 // game.rea_jump_on_square. Square stays the active-item button (c01/c02 scripts, button 51).
 int ReaJumpButton();
-// 0.0.0.37 game.rea_wide_view: the UpdateNaviMap depth, 10 instead of retail's 4.
+// 0.0.0.37 game.rea_wide_view: the UpdateNaviMap depth, 40 instead of retail's 4.
 int ReaNaviDepth(int retail);
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
+// 0.0.0.37 QA: HumanMoveIF rebuilds x/z from the stick every frame, so a backflip (stick not pulled back) went
+// straight up. Each frame in the air after a backflip, x/z are put back to the launch speed; landing ends it.
+void ReaJumpAirCarry(float *vel, bool landed);
 
 // 0.0.0.22 (game.rea_purple_orbs): CPullItem::Draw (ABS orbs) vertex colour 80/80/80 -> C0/40/FF.
 struct ReaRgb {

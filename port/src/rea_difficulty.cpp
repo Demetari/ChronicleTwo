@@ -99,6 +99,7 @@ bool ReaR3Zoom() {
 
 namespace {
 bool  g_rea_jump_boost = false;
+bool  g_rea_backflip = false; // 0.0.0.37 QA: a backflip keeps its launch speed until it lands
 float g_rea_jump_vx = 0.0f;
 float g_rea_jump_vz = 0.0f;
 } // namespace
@@ -107,7 +108,7 @@ bool ReaJump() { return ReaMod(&Config::rea_jump); }
 
 int ReaJumpButton() { return ReaMod(&Config::rea_jump_on_square) ? PAD_SQUARE : PAD_L2; }
 
-int ReaNaviDepth(int retail) { return ReaMod(&Config::rea_wide_view) && retail == 4 ? 10 : retail; }
+int ReaNaviDepth(int retail) { return ReaMod(&Config::rea_wide_view) && retail == 4 ? 40 : retail; }
 
 void ReaJumpLaunch(float *vel, float yaw, bool backflip) {
     vel[1] = 6.0f * ReaRoguelikeJumpScale(); // 0.0.0.37 Jump pick: +5% height per level
@@ -120,6 +121,25 @@ void ReaJumpLaunch(float *vel, float yaw, bool backflip) {
     g_rea_jump_vx = vel[0];
     g_rea_jump_vz = vel[2];
     g_rea_jump_boost = true;
+    g_rea_backflip = backflip;
+}
+
+void ReaJumpAirCarry(float *vel, bool landed) {
+    static bool airborne = false; // the landed flag lags a frame: end only on landing after time in the air
+    if (!g_rea_backflip) {
+        airborne = false;
+        return;
+    }
+    if (landed) {
+        if (airborne) {
+            g_rea_backflip = false;
+            airborne = false;
+        }
+        return;
+    }
+    airborne = true;
+    vel[0] = g_rea_jump_vx;
+    vel[2] = g_rea_jump_vz;
 }
 
 bool ReaJumpLandKeep() {

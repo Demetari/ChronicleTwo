@@ -30,7 +30,7 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
 
 ## Dungeons
 - **Monsters stay visible** (0.0.0.37): DC2 shows and runs monsters only within 4 cells' walk of the player, so most
-  of a floor's monsters pop in and out. The mod widens it to 10. P&L: cull by distance and camera, not by walk depth,
+  of a floor's monsters pop in and out. The mod widens it to 40 (QA: 10 still popped). P&L: cull by distance and camera, not by walk depth,
   and keep sleeping monsters visible.
 - **Back floors** (0.0.0.30-0.0.0.35a): a chain of deeper bonus floors reached by dropping off ledges. +10% monster HP
   and attack per depth, deeper loot tables, a jester (2-item) chest every second depth, a mimic boss at depth 10,

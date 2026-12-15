@@ -130,7 +130,7 @@ TEST(ReaMod, JumpButtonAndWideView) {
     ReaModTestScope rea;
     const Config saved = ConfigGet();
     EXPECT_EQ(ReaJumpButton(), PAD_L2);
-    EXPECT_EQ(ReaNaviDepth(4), 10);
+    EXPECT_EQ(ReaNaviDepth(4), 40);
     EXPECT_EQ(ReaNaviDepth(40), 40);
     Config c = saved;
     c.rea_jump_on_square = true;

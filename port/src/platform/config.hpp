@@ -147,7 +147,7 @@ struct Config : HostSettings {
     bool rea_relocator = true;
     // game.rea_blessed_chests: REA mod (PC port) 0.0.0.37: about 1 in 4 loot chests per floor is blessed; opening one keeps its loot and queues a roguelike pick. Needs game.rea_roguelike.
     bool rea_blessed_chests = true;
-    // game.rea_wide_view: REA mod (PC port) 0.0.0.37: the floor's navigation map reaches 10 cells from the player instead of retail's 4 (UpdateNaviMap depth). Retail hides and freezes every monster outside it, so on a floor of 21-28 monsters only 2-5 showed.
+    // game.rea_wide_view: REA mod (PC port) 0.0.0.37: the floor's navigation map reaches 40 cells from the player instead of retail's 4 (UpdateNaviMap depth). Retail hides and freezes every monster outside it, so on a floor of 21-28 monsters only 2-5 showed.
     bool rea_wide_view = true;
     // game.rea_jump_on_square: REA mod (PC port) 0.0.0.37: game.rea_jump's button. Off (default): L2, so Square only uses the active item as in retail. On: Square, as in 0.0.0.35a-0.0.0.36 (one press could jump and eat a bread).
     bool rea_jump_on_square = false;

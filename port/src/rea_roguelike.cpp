@@ -157,7 +157,7 @@ void OpenNext() {
         blessed_pending--;
         Open("blessed chest");
     } else {
-        OpenNext();
+        Open("level-up");
     }
 }
 
@@ -522,8 +522,8 @@ void ReaRoguelikeDraw() {
     const gfx::LogicalMapping mapping = gfx::GetUiMapping(gfx::kMainTarget);
     const int pixel = std::max(1, OverlayPixelSize(gfx::GetLogicalMapping(gfx::kMainTarget)));
     if (menu_open) {
-        DrawLine("Level Up!", mapping, pixel, 40.0f, 130.0f);
-        DrawLine(open_reason == "blessed chest" ? "Blessed chest! Choose an upgrade." : "Choose an upgrade.", mapping, pixel,
+        DrawLine("LEVEL UP", mapping, pixel, 40.0f, 130.0f);
+        DrawLine(open_reason == "blessed chest" ? "Blessed chest: choose an upgrade." : "Choose an upgrade.", mapping, pixel,
                  40.0f, 150.0f);
         KeepCursorVisible();
         if (scroll > 0) {
@@ -585,7 +585,7 @@ float ReaEngineeringWear(CBattleCharaInfo *battle, int slot, float amount, float
     gage->now = gage->max;
     toast_plain = true;
     toast_until = mgPortFrameCount() + kToastFrames;
-    std::snprintf(toast, sizeof toast, "Engineering: weapon auto-repaired!");
+    std::snprintf(toast, sizeof toast, "Engineering: weapon auto-repaired");
     CT_LOG_INFO(Dungeon, "rea engineering: weapon slot {} auto-repaired (roll {} vs {}%)", slot, roll, level);
     return gage->max != 0.0f ? gage->GetRate() : 0.0f;
 }

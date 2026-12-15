@@ -12,6 +12,7 @@ bool ReaJump();
 int ReaJumpButton();
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
+void ReaJumpAirCarry(float *vel, bool landed);
 float ReaJumpClimbVy(const float *pos, float yaw);
 void ReaAutoEquipBar();
 float ReaRoguelikeMoveSpeedScale();
@@ -1676,6 +1677,7 @@ int CActionChara::HumanMoveIF() {
         const float rea_speed = ReaRoguelikeMoveSpeedScale(); // REA 0.0.0.37 Move Speed pick: +3% per level
         move_velocity[0] *= rea_speed;
         move_velocity[2] *= rea_speed;
+        ReaJumpAirCarry(move_velocity, move_check.landed != 0); // REA 0.0.0.37: backflips keep their launch speed
     }
 #endif
 

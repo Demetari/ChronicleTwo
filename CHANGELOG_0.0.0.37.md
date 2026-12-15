@@ -26,8 +26,10 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
 - **Blessed chests** (`game.rea_blessed_chests`, on; needs the roguelike system): about 1 in 4 floor chests is blessed (never mimics, the Map or the Magic Crystal). Opening one still gives its loot and also opens the pick screen ("Blessed chest! Choose an upgrade."). A blessed chest looks the same as any other chest for now.
 
 ## QA fixes from Rick's first playtest
-- **Jump is now L2 (Q on keyboard)**, R1 + L2 for the backflip. Square only uses the active item again, as in the original. Before, one Square press could jump and eat a bread at the same time. `game.rea_jump_on_square` puts jump back on Square.
-- **Monsters no longer pop in and out as you walk** (`game.rea_wide_view`, on). The original game only shows and moves monsters within 4 map cells' walk of you, so on a floor of 21-28 monsters only 2-5 were ever shown (0.0.0.36 did this too). That reach is now 10 cells.
+- **Jump is now L2 (Q on keyboard)**, R1 + L2 for the backflip. Square only uses the active item again, as in the original. Before, one Square press could jump and eat a bread at the same time. `game.rea_jump_on_square` puts jump back on Square. The backflip (R1 + L2, pressed together) now travels backwards; before, it went straight up.
+- **Monsters no longer pop in and out as you walk** (`game.rea_wide_view`, on). The original game only shows and moves monsters within 4 map cells' walk of you, so on a floor of 21-28 monsters only 2-5 were ever shown (0.0.0.36 did this too). That reach is now 40 cells: 20-25 monsters shown instead of 2-5, frame time about 8 ms instead of 4 ms (60 FPS needs under 16.7). Max dies about 20% sooner standing still, since more monsters are awake.
+- **Auto-equipped items show their icon** on the item bar (they showed only a count).
+- **Every level-up said "Blessed chest"**: fixed. The pick screen title no longer shows "?" for "!".
 - **Monsters no longer teleport around the map.** The lost monster rescue misread the floor grid and moved monsters up to 160 times a floor; now 0 in the same runs.
 
 ## Fixed

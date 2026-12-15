@@ -1,8 +1,8 @@
 #include "common.h"
-#include "texviewlp.hpp"
-#include "mainloop.hpp"
 
-// Code (.text)
+#include "mainloop.hpp"
+#include "texviewlp.hpp"
+
 void InitTextuerViewerMain(INIT_LOOP_ARG arg) {}
 
 void FinishTextuerVieweMain() {}

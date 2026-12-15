@@ -2,6 +2,10 @@
 
 #include "common.h"
 
+#include "editdata.hpp"
+#include "editmap.hpp"
+#include "editparts.hpp"
+
 /**
  * @file
  * Declares the town analysis of the Georama maps: the checks that turn the
@@ -10,18 +14,17 @@
  * sets up from save flags when it is entered.
  */
 
-class CEditMap;
-class CEditParts;
-
 /**
+ *
  * Georama maps that have a town analysis, numbered as their saved layouts
  * and analysis scripts are.
+ *
  */
 enum EditAnalyzeMap {
-    EDIT_ANALYZE_MAP_SHARLOT     = 0, /**< Town analysed by AnalyzeSharlot. */
-    EDIT_ANALYZE_MAP_STERA       = 1, /**< Town analysed by AnalyzeStera. */
-    EDIT_ANALYZE_MAP_BENIETIO    = 2, /**< Town analysed by AnalyzeBenietio. */
-    EDIT_ANALYZE_MAP_HEIM        = 3, /**< Town analysed by AnalyzeHeim. */
+    EDIT_ANALYZE_MAP_SHARLOT = 0,     /**< Town analysed by AnalyzeSharlot. */
+    EDIT_ANALYZE_MAP_STERA = 1,       /**< Town analysed by AnalyzeStera. */
+    EDIT_ANALYZE_MAP_BENIETIO = 2,    /**< Town analysed by AnalyzeBenietio. */
+    EDIT_ANALYZE_MAP_HEIM = 3,        /**< Town analysed by AnalyzeHeim. */
     EDIT_ANALYZE_MAP_MOON_FLOWER = 4, /**< Town analysed by AnalyzeMoonFlower. */
 };
 
@@ -33,7 +36,7 @@ enum EditAnalyzeMap {
  * @address 0x31BDD0
  * @size 0xD0
  */
-void AnalyzeEditMap(int map_no, CEditMap *edit_map);
+void AnalyzeEditMap(int map_no, CEditMap *map);
 
 /**
  *
@@ -43,7 +46,7 @@ void AnalyzeEditMap(int map_no, CEditMap *edit_map);
  * @address 0x31BEA0
  * @size 0xC0
  */
-int CountPartsType(int parts_type, CEditMap *edit_map, int *list, int num);
+int CountPartsType(int parts_type, CEditMap *map, int *parts_nos, int count);
 
 /**
  *
@@ -53,7 +56,7 @@ int CountPartsType(int parts_type, CEditMap *edit_map, int *list, int num);
  * @address 0x31BF60
  * @size 0xC0
  */
-int CountPartsInfoID(int info_id, CEditMap *edit_map, int *list, int num);
+int CountPartsInfoID(int info_id, CEditMap *map, int *parts_nos, int count);
 
 /**
  *
@@ -63,7 +66,7 @@ int CountPartsInfoID(int info_id, CEditMap *edit_map, int *list, int num);
  * @address 0x31C130
  * @size 0xB0
  */
-int GetHouseParts(CEditMap *edit_map, int *list, int max);
+int GetHouseParts(CEditMap *map, int *out, int max);
 
 /**
  *
@@ -73,7 +76,7 @@ int GetHouseParts(CEditMap *edit_map, int *list, int max);
  * @address 0x31C230
  * @size 0x70
  */
-CEditParts *GetPartsPos(CEditMap *edit_map, int no, float *pos);
+CEditParts *GetPartsPos(CEditMap *map, int parts_no, float *position);
 
 /**
  *
@@ -83,7 +86,7 @@ CEditParts *GetPartsPos(CEditMap *edit_map, int no, float *pos);
  * @address 0x31DDE0
  * @size 0x470
  */
-int CheckLiveChara(int map_no, CEditMap *edit_map, int no, int chara);
+int CheckLiveChara(int map_no, CEditMap *map, int no, int chara);
 
 /**
  *

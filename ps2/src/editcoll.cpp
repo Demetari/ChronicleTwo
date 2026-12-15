@@ -1,155 +1,254 @@
 #include "common.h"
+#include "mw_runtime.h"
+
 #include "editcoll.hpp"
-
-#include <libvu0.h>
-
+#include "mapload.hpp"
+#include "mg_frame.hpp"
 #include "mg_math.hpp"
 #include "mg_memory.hpp"
 
-// Code (.text)
+/**
+ *
+ * Holds one quadword of editable collision polygon data.
+ *
+ */
+struct CollisionRow {
+    float value[4]; /**< Four words copied together. */
+};
+
+#include <libvu0.h>
+#ifndef PORT
 int ClipBoxXZ(float *max_a, float *min_a, float *max_b, float *min_b) {
-    register int status;
-
-    // Only the sign flags of the two subtractions matter: any negative component means apart.
+    int flags;
     asm {
-        lqc2 $vf10, 0x0($4)
-        lqc2 $vf11, 0x0($5)
-        lqc2 $vf1, 0x0($6)
-        lqc2 $vf2, 0x0($7)
+        lqc2 vf10, 0(max_a)
+        lqc2 vf11, 0(min_a)
+        lqc2 vf1, 0(max_b)
+        lqc2 vf2, 0(min_b)
         vnop
         vnop
         vnop
-        ctc2.ni $0, $vi16
-        vsub.xz $vf25, $vf10, $vf2
-        vsub.xz $vf25, $vf1, $vf11
+        ctc2.ni zero, vi16
+        vsub.xz vf25, vf10, vf2
+        vsub.xz vf25, vf1, vf11
         vnop
         vnop
         vnop
         vnop
         vnop
-        cfc2.ni status, $vi16
+        cfc2.ni flags, vi16
     }
-
-    return (status & MG_VU0_STATUS_SIGN_STICKY) == 0;
+    return (flags & 0x80) == 0;
 }
-
-#ifdef NONMATCHING
-float OverlapPoly3AreaXZ(float (*clipped)[4], float (*clipper)[4], mgVu0FBOX *box) {
-    float vertices[2][7][4];
-    int count = 3;
-    for (int i = 0; i < 3; ++i) {
-        for (int component = 0; component < 4; ++component) {
-            vertices[0][i][component] = clipped[i][component];
-        }
-        vertices[0][i][1] = 0.0f;
-    }
-    int source = 0;
-    for (int edge = 0; edge < 3; ++edge) {
-        int target = source ^ 1;
-        int output_count = 0;
-        float edge_x = clipper[edge + 1 < 3 ? edge + 1 : 0][0] - clipper[edge][0];
-        float edge_z = clipper[edge + 1 < 3 ? edge + 1 : 0][2] - clipper[edge][2];
-        for (int i = 0; i < count; ++i) {
-            float *first = vertices[source][i];
-            float *second = vertices[source][i + 1 < count ? i + 1 : 0];
-            float first_side = edge_x * (first[2] - clipper[edge][2]) - edge_z * (first[0] - clipper[edge][0]);
-            float second_side = edge_x * (second[2] - clipper[edge][2]) - edge_z * (second[0] - clipper[edge][0]);
-            if (first_side >= 0.0f) {
-                for (int component = 0; component < 4; ++component)
-                    vertices[target][output_count][component] = first[component];
-                output_count++;
-            }
-            if ((first_side >= 0.0f) != (second_side >= 0.0f)) {
-                float factor = first_side / (first_side - second_side);
-                for (int component = 0; component < 4; ++component)
-                    vertices[target][output_count][component] = first[component] + factor * (second[component] - first[component]);
-                output_count++;
-            }
-        }
-        count = output_count;
-        source = target;
-        if (count == 0) break;
-    }
-    if (count < 3) return 0.0f;
-    float area = 0.0f;
-    for (int i = 0; i < count; ++i) {
-        float *first = vertices[source][i];
-        float *second = vertices[source][i + 1 < count ? i + 1 : 0];
-        area += second[0] * first[2] - first[0] * second[2];
-    }
-    if (box != NULL) {
-        float e0x = clipper[1][0] - clipper[0][0];
-        float e0y = clipper[1][1] - clipper[0][1];
-        float e0z = clipper[1][2] - clipper[0][2];
-        float e1x = clipper[2][0] - clipper[1][0];
-        float e1y = clipper[2][1] - clipper[1][1];
-        float e1z = clipper[2][2] - clipper[1][2];
-        float nx = e0y * e1z - e0z * e1y;
-        float ny = e0z * e1x - e0x * e1z;
-        float nz = e0x * e1y - e0y * e1x;
-        float distance = -(nx * clipper[0][0] + ny * clipper[0][1] + nz * clipper[0][2]);
-        for (int i = 0; i < count; ++i) {
-            float *vertex = vertices[source][i];
-            vertex[1] = -(nx * vertex[0] + nz * vertex[2] + distance) / ny;
-            if (i == 0) {
-                for (int component = 0; component < 4; ++component)
-                    box->max[component] = box->min[component] = vertex[component];
-            } else {
-                mgVectorMaxMin(box->max, box->min, box->max, box->min, vertex);
-            }
-        }
-    }
-    return area * 0.5f;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", OverlapPoly3AreaXZ__FPA4_fPA4_fP9mgVu0FBOX);
 #endif
+float OverlapPoly3AreaXZ(sceVu0FVECTOR *clipped, sceVu0FVECTOR *clipper, mgVu0FBOX *box) {
+    int   count = 3;
+    int   source = 0;
+    int   edge;
+    int   output_count;
+    int   index;
+    int   first_inside;
+    int   second_inside;
+    float area;
+    float vertices[2][7][4];
+    float boundary[4][4];
+    float vertex[4];
+    float edge_delta[4];
+    float segment_delta[4];
+    float first_offset[4];
+    float second_offset[4];
+    float intersection[4];
+    float normal_first[4];
+    float normal_second[4];
+    float normal[4];
+    *(u_long128 *) vertices[0][0] = *(u_long128 *) clipped[0];
+    vertices[0][0][1] = 0.0f;
+    *(u_long128 *) vertices[0][1] = *(u_long128 *) clipped[1];
+    vertices[0][1][1] = 0.0f;
+    *(u_long128 *) vertices[0][2] = *(u_long128 *) clipped[2];
+    vertices[0][2][1] = 0.0f;
+    *(u_long128 *) vertices[0][3] = *(u_long128 *) clipped[0];
+    vertices[0][3][1] = 0.0f;
+    *(u_long128 *) boundary[0] = *(u_long128 *) clipper[0];
+    boundary[0][1] = 0.0f;
+    *(u_long128 *) boundary[1] = *(u_long128 *) clipper[1];
+    boundary[1][1] = 0.0f;
+    *(u_long128 *) boundary[2] = *(u_long128 *) clipper[2];
+    boundary[2][1] = 0.0f;
+    *(u_long128 *) boundary[3] = *(u_long128 *) clipper[0];
+    boundary[3][1] = 0.0f;
 
-#ifdef NONMATCHING
-void CEditCollision::Copy(CEditCollision &dest, int area_kind, mgCMemory *memory) {
-    int count = 0;
-    for (int i = 0; i < poly_count; ++i) {
-        if (poly[i].area_kind == area_kind) ++count;
+    for (edge = 0; edge < 3; edge++) {
+        sceVu0SubVector(edge_delta, boundary[edge + 1], boundary[edge]);
+        output_count = 0;
+
+        for (index = 0; index < count; index++) {
+            sceVu0SubVector(segment_delta, vertices[source][index + 1], vertices[source][index]);
+            first_inside = false;
+            second_inside = false;
+            sceVu0SubVector(first_offset, vertices[source][index], boundary[edge]);
+            sceVu0SubVector(second_offset, vertices[source][index + 1], boundary[edge]);
+
+            if (!(-edge_delta[0] * first_offset[2] + edge_delta[2] * first_offset[0] < 0.0f)) {
+                *(u_long128 *) vertices[!source][output_count] = *(u_long128 *) vertices[source][index];
+                output_count++;
+                first_inside = true;
+            }
+
+            if (!(-edge_delta[0] * second_offset[2] + edge_delta[2] * second_offset[0] < 0.0f)) {
+                second_inside = true;
+            }
+
+            if ((first_inside && second_inside) || (!first_inside && !second_inside)) {
+                continue;
+            }
+
+            sceVu0SubVector(first_offset, vertices[source][index], boundary[edge]);
+            float denominator = segment_delta[0] * edge_delta[2] - segment_delta[2] * edge_delta[0];
+
+            if (0.0f != denominator) {
+                float ratio = edge_delta[0] * first_offset[2] - edge_delta[2] * first_offset[0];
+                ratio /= denominator;
+                sceVu0ScaleVector(intersection, segment_delta, ratio);
+                mgAddVector(intersection, vertices[source][index]);
+                *(u_long128 *) vertices[!source][output_count] = *(u_long128 *) intersection;
+                output_count++;
+            }
+        }
+
+        source = !source;
+        count = output_count;
+        *(u_long128 *) vertices[source][count] = *(u_long128 *) vertices[source][0];
     }
+
+    if (count < 3) {
+        return 0.0f;
+    }
+
+    area = 0.0f;
+
+    for (int k = 0; k < count; k++) {
+        area += -vertices[source][k][0] * vertices[source][k + 1][2] + vertices[source][k + 1][0] * vertices[source][k][2];
+    }
+
+    area *= 0.5f;
+
+    if (box != NULL) {
+        sceVu0SubVector(normal_first, clipper[1], clipper[0]);
+        sceVu0SubVector(normal_second, clipper[2], clipper[1]);
+        sceVu0OuterProduct(normal, normal_first, normal_second);
+        normal[3] = -sceVu0InnerProduct(normal, clipper[0]);
+
+        for (int n = 0; n < count; n++) {
+            *(u_long128 *) vertex = *(u_long128 *) vertices[source][n];
+            vertices[source][n][1] = -(vertex[0] * normal[0] + vertex[2] * normal[2] + normal[3]) / normal[1];
+
+            if (n == 0) {
+                *(u_long128 *) box->min = *(u_long128 *) box->max = *(u_long128 *) vertices[source][n];
+            } else {
+                mgVectorMaxMin(box->max, box->min, box->max, box->min, vertices[source][n]);
+            }
+        }
+    }
+
+    return area;
+}
+
+void CEditCollision::Copy(CEditCollision &dest, int plane_no, mgCMemory *memory) {
+
+    int     count;
+    int     i;
+    u32     size;
+    int     copied;
+    u32     blocks;
+    int     src_off;
+    int     dst_off;
+    CCPoly *src;
+    CCPoly *dst;
+    count = 0;
+
+    for (i = 0; i < poly_count; i++) {
+        if (plane_no == poly[i].area_kind) {
+            count++;
+        }
+    }
+
     if (count <= 0 || memory == NULL) {
         dest.poly_count = 0;
         dest.poly = NULL;
         return;
     }
-    unsigned int bytes = count * sizeof(CCPoly);
+
+    size = count * sizeof(CCPoly);
     dest.poly_count = count;
-    dest.poly = new (memory->Alloc(((bytes + 15) / 16) + 2)) CCPoly[count];
+
+    if (size & 0xF) {
+        blocks = (size >> 4) + 1;
+    } else {
+        blocks = size >> 4;
+    }
+
+    dest.poly = new (memory->Alloc(blocks + 2)) CCPoly[count];
+    copied = 0;
+
     if (dest.poly != NULL) {
-        int next = 0;
-        for (int i = 0; i < poly_count; ++i) {
-            if (poly[i].area_kind == area_kind) dest.poly[next++] = poly[i];
+        src_off = 0;
+        dst_off = 0;
+
+        while (copied < poly_count) {
+            src = (CCPoly *) ((u8 *) poly + src_off);
+
+            if (plane_no == src->area_kind) {
+                dst = (CCPoly *) ((u8 *) dest.poly + dst_off);
+                dst_off += sizeof(CCPoly);
+                ((CollisionRow *) dst)[0] = ((CollisionRow *) src)[0];
+                ((CollisionRow *) dst)[1] = ((CollisionRow *) src)[1];
+                ((CollisionRow *) dst)[2] = ((CollisionRow *) src)[2];
+                ((CollisionRow *) dst)[3] = ((CollisionRow *) src)[3];
+                ((CollisionRow *) dst)[4] = ((CollisionRow *) src)[4];
+            }
+
+            src_off += sizeof(CCPoly);
+            copied++;
         }
     }
+
     CreateBBox();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", Copy__14CEditCollisionFR14CEditCollisioniP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
 float CEditCollision::AreaXZ() {
-    float total_area = 0.0f;
-    for (int index = 0; index < poly_count; ++index) {
-        const CCPoly &triangle = poly[index];
-        const float *first = triangle.vertex[0];
-        const float *second = triangle.vertex[1];
-        const float *third = triangle.vertex[2];
-        float signed_area = (second[0] * first[2] - first[0] * second[2] +
-                             third[0] * second[2] - second[0] * third[2] +
-                             first[0] * third[2] - third[0] * first[2]) * 0.5f;
-        if (signed_area < 0.0f) signed_area = -signed_area;
-        total_area += signed_area;
+    float   total;
+    CCPoly *poly;
+    int     i;
+    int     count;
+    count = poly_count;
+    poly = this->poly;
+    total = 0.0f;
+
+    for (i = 0; i < count; i++) {
+        float area;
+        float bx;
+        float bz;
+        float cz;
+        float ax;
+        float az;
+        float cx;
+        ax = poly->vertex[0][0];
+        bz = poly->vertex[1][2];
+        bx = poly->vertex[1][0];
+        az = poly->vertex[0][2];
+        cz = poly->vertex[2][2];
+        cx = poly->vertex[2][0];
+        float sum = -ax * bz + bx * az;
+        sum += -bx * cz + cx * bz;
+        sum += -cx * az + ax * cz;
+        area = 0.5f * sum;
+        total += (area < 0.0f) ? -area : area;
+        poly++;
     }
-    return total_area;
+
+    return total;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", AreaXZ__14CEditCollisionFv);
-#endif
 
 int CEditCollision::OverlapPoly3XZ(float (*triangle)[4], float *area, mgVu0FBOX *box) {
     sceVu0FVECTOR tri_max;
@@ -164,8 +263,9 @@ int CEditCollision::OverlapPoly3XZ(float (*triangle)[4], float *area, mgVu0FBOX 
     int           i;
 
     p = poly;
+
     if (p == NULL) {
-        return 0;
+        return false;
     }
 
     mgVectorMaxMin(tri_max, tri_min, triangle[0], triangle[1], triangle[2]);
@@ -180,13 +280,15 @@ int CEditCollision::OverlapPoly3XZ(float (*triangle)[4], float *area, mgVu0FBOX 
     }
 
     if (!ClipBoxXZ(tri_max, tri_min, bbox.max, bbox.min)) {
-        return 0;
+        return false;
     }
 
     total = 0.0f;
     overlap_count = 0;
+
     for (i = 0; i < poly_count; i++, p++) {
         mgVectorMaxMin(poly_max, poly_min, p->vertex[0], p->vertex[1], p->vertex[2]);
+
         if (ClipBoxXZ(tri_max, tri_min, poly_max, poly_min)) {
             overlap = OverlapPoly3AreaXZ(triangle, p->vertex, &overlap_box);
             overlap = overlap < 0.0f ? -overlap : overlap;
@@ -200,6 +302,7 @@ int CEditCollision::OverlapPoly3XZ(float (*triangle)[4], float *area, mgVu0FBOX 
                         mgBoxMaxMin(box, &overlap_box);
                     }
                 }
+
                 overlap_count++;
             }
         }
@@ -210,60 +313,98 @@ int CEditCollision::OverlapPoly3XZ(float (*triangle)[4], float *area, mgVu0FBOX 
     }
 
     if (total > 0.0f) {
-        return 1;
+        return true;
     }
 
-    return 0;
+    return false;
 }
 
-#ifdef NONMATCHING
 float CEditCollision::OverlapXZ(CEditCollision &other, float (*matrix)[4], mgVu0FBOX *box) {
-    float total = 0.0f;
-    int overlaps = 0;
-    for (int i = 0; i < other.poly_count; ++i) {
-        float transformed[3][4];
-        mgApplyMatrixN(transformed, matrix, other.poly[i].vertex, 3);
-        float area;
-        mgVu0FBOX overlap_box;
-        if (OverlapPoly3XZ(transformed, &area, &overlap_box)) {
-            total += area;
-            if (box != NULL) {
-                if (overlaps == 0) *box = overlap_box;
-                else mgBoxMaxMin(box, &overlap_box);
+    float     triangle[3][4];
+    float     depth;
+    mgVu0FBOX tri_box;
+    int       started;
+    CCPoly   *poly;
+    int       i;
+    int       count;
+    float     total;
+    i = 0;
+    count = other.poly_count;
+    total = 0.0f;
+    poly = other.poly;
+    started = false;
+
+    if (0 < count) {
+        do {
+            mgApplyMatrixN(triangle, matrix, poly->vertex, 3);
+
+            if (OverlapPoly3XZ(triangle, &depth, &tri_box)) {
+                total += depth;
+
+                if (box != NULL) {
+                    if (!started) {
+                        started = true;
+                        *box = tri_box;
+                    } else {
+                        mgBoxMaxMin(box, &tri_box);
+                    }
+                }
             }
-            overlaps++;
-        }
+
+            i++;
+            poly++;
+        } while (i < count);
     }
+
     return total;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", OverlapXZ__14CEditCollisionFR14CEditCollisionPA4_fP9mgVu0FBOX);
-#endif
 
-#ifdef NONMATCHING
 int CEditCollision::OverlapPoly3XZ(float (*triangle)[4], float (*matrix)[4], float *area) {
-    if (poly == NULL) return 0;
-    float tri_max[4], tri_min[4], transformed_max[4], transformed_min[4];
+    float   tri_max[4];
+    float   tri_min[4];
+    float   transformed_max[4];
+    float   transformed_min[4];
+    float   transformed[3][4];
+    CCPoly *source = poly;
+    int     index;
+    float   total;
+
+    if (source == NULL) {
+        return false;
+    }
+
     mgVectorMaxMin(tri_max, tri_min, triangle[0], triangle[1], triangle[2]);
-    if (area != NULL) *area = 0.0f;
+
+    if (area != NULL) {
+        *area = 0.0f;
+    }
+
     mgApplyMatrix(transformed_max, transformed_min, matrix, bbox.max, bbox.min);
-    if (!ClipBoxXZ(tri_max, tri_min, transformed_max, transformed_min)) return 0;
-    float total = 0.0f;
-    for (int i = 0; i < poly_count; ++i) {
-        float transformed[3][4];
-        mgApplyMatrixN(transformed, matrix, poly[i].vertex, 3);
-        if (transformed[0][1] <= 0.1f && transformed[1][1] <= 0.1f && transformed[2][1] <= 0.1f) {
-            float overlap = OverlapPoly3AreaXZ(triangle, transformed, NULL);
-            if (overlap < 0.0f) overlap = -overlap;
-            total += overlap;
+
+    if (!ClipBoxXZ(tri_max, tri_min, transformed_max, transformed_min)) {
+        return false;
+    }
+
+    total = 0.0f;
+
+    for (index = 0; index < poly_count; index++, source++) {
+        mgApplyMatrixN(transformed, matrix, source->vertex, 3);
+
+        if (!mgAbs(transformed[0][1] > 0.1f) && !mgAbs(transformed[1][1] > 0.1f) && !mgAbs(transformed[2][1] > 0.1f)) {
+            total += mgAbs(OverlapPoly3AreaXZ(triangle, transformed, NULL));
         }
     }
-    if (area != NULL) *area = total;
-    return total > 0.0f;
+
+    if (area != NULL) {
+        *area = total;
+    }
+
+    if (!(total <= 0.0f)) {
+        return true;
+    }
+
+    return false;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", OverlapPoly3XZ__14CEditCollisionFPA4_fPA4_fPf);
-#endif
 
 void CEditCollision::ApplyMatrix(float (*matrix)[4]) {
     CCPoly *p;
@@ -271,6 +412,7 @@ void CEditCollision::ApplyMatrix(float (*matrix)[4]) {
     int     j;
 
     p = poly;
+
     if (p == NULL) {
         return;
     }
@@ -281,9 +423,9 @@ void CEditCollision::ApplyMatrix(float (*matrix)[4]) {
         // Heights are rounded to the nearest whole unit.
         for (j = 0; j < 3; j++) {
             if (p->vertex[j][1] > 0.0f) {
-                p->vertex[j][1] = (int)(p->vertex[j][1] + 0.5f);
+                p->vertex[j][1] = (int) (p->vertex[j][1] + 0.5f);
             } else {
-                p->vertex[j][1] = (int)(p->vertex[j][1] - 0.5f);
+                p->vertex[j][1] = (int) (p->vertex[j][1] - 0.5f);
             }
         }
 
@@ -294,64 +436,130 @@ void CEditCollision::ApplyMatrix(float (*matrix)[4]) {
     CreateBBox();
 }
 
-#ifdef NONMATCHING
 void CEditCollision::DeleteVerticalPoly() {
-    if (poly == NULL) return;
-    for (int index = 0; index < poly_count; ++index) {
-        sceVu0FVECTOR normal;
-        sceVu0Normalize(normal, poly[index].normal);
-        float vertical_component = normal[1];
-        if (vertical_component < 0.0f) vertical_component = -vertical_component;
-        if (vertical_component < 0.01f) {
-            if (poly_count == 0) break;
-            --poly_count;
-            poly[index] = poly[poly_count];
-            --index;
-        }
-    }
-    CreateBBox();
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", DeleteVerticalPoly__14CEditCollisionFv);
-#endif
+    float   normal[4];
+    CCPoly *poly;
+    int     i;
+    CCPoly *slot;
+    CCPoly *last;
+    int     remaining;
+    poly = this->poly;
 
-#ifdef NONMATCHING
-int CEditCollision::PickupVerticalPoly() {
-    if (poly == NULL) return 0;
-    for (int i = 0; i < poly_count; ++i) {
-        sceVu0FVECTOR normal;
-        sceVu0Normalize(normal, poly[i].normal);
-        float y = normal[1] < 0.0f ? -normal[1] : normal[1];
-        if (y > 0.01f) {
-            if (poly_count == 0) break;
-            --poly_count;
-            poly[i] = poly[poly_count];
-            --i;
-        }
-    }
-    CreateBBox();
-    short wall_count = 0;
-    for (int i = 0; i < poly_count; ++i) {
-        CCPoly *same_plane = NULL;
-        for (int j = 0; j < i; ++j) {
-            sceVu0FVECTOR first_normal, second_normal;
-            sceVu0Normalize(first_normal, poly[i].normal);
-            sceVu0Normalize(second_normal, poly[j].normal);
-            if (mgDistVector(first_normal, second_normal) <= 0.01f) {
-                float delta = sceVu0InnerProduct(first_normal, poly[i].vertex[0]) -
-                              sceVu0InnerProduct(second_normal, poly[j].vertex[0]);
-                if (delta < 0.0f) delta = -delta;
-                if (delta <= 0.01f) {
-                    same_plane = &poly[j];
+    if (poly != NULL) {
+        for (i = 0; i < poly_count; i++) {
+            slot = &poly[i];
+            sceVu0Normalize(normal, slot->normal);
+            float up = normal[1];
+            up = (up < 0.0f) ? -up : up;
+
+            if (up < 0.01f) {
+                remaining = poly_count;
+
+                if (remaining == 0) {
                     break;
                 }
+
+                i--;
+                poly_count = remaining - 1;
+                last = &this->poly[poly_count];
+                ((CollisionRow *) slot)[0] = ((CollisionRow *) last)[0];
+                ((CollisionRow *) slot)[1] = ((CollisionRow *) last)[1];
+                ((CollisionRow *) slot)[2] = ((CollisionRow *) last)[2];
+                ((CollisionRow *) slot)[3] = ((CollisionRow *) last)[3];
+                ((CollisionRow *) slot)[4] = ((CollisionRow *) last)[4];
             }
         }
-        if (same_plane != NULL) poly[i].ignore_mask = same_plane->ignore_mask;
-        else poly[i].ignore_mask = wall_count++;
+
+        CreateBBox();
     }
-    return wall_count;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/editcoll", PickupVerticalPoly__14CEditCollisionFv);
-#endif
+
+int CEditCollision::PickupVerticalPoly() {
+    float   normal[4];
+    float   normal_a[4];
+    float   normal_b[4];
+    CCPoly *poly;
+    int     i;
+    CCPoly *slot;
+    CCPoly *last;
+    int     remaining;
+    int     planes;
+    int     k;
+    CCPoly *same;
+    int     j;
+    int     off;
+    CCPoly *cur;
+    poly = this->poly;
+
+    if (poly == NULL) {
+        return 0;
+    }
+
+    for (i = 0; i < poly_count; i++) {
+        slot = &poly[i];
+        sceVu0Normalize(normal, slot->normal);
+        float up = normal[1];
+        up = (up < 0.0f) ? -up : up;
+
+        if (up > 0.01f) {
+            remaining = poly_count;
+
+            if (remaining == 0) {
+                break;
+            }
+
+            i--;
+            poly_count = remaining - 1;
+            last = &this->poly[poly_count];
+            ((CollisionRow *) slot)[0] = ((CollisionRow *) last)[0];
+            ((CollisionRow *) slot)[1] = ((CollisionRow *) last)[1];
+            ((CollisionRow *) slot)[2] = ((CollisionRow *) last)[2];
+            ((CollisionRow *) slot)[3] = ((CollisionRow *) last)[3];
+            ((CollisionRow *) slot)[4] = ((CollisionRow *) last)[4];
+        }
+    }
+
+    CreateBBox();
+    cur = this->poly;
+    planes = 0;
+
+    for (k = 0; k < poly_count; k++, cur++) {
+        same = NULL;
+        j = 0;
+
+        if (0 < k) {
+            off = 0;
+
+            do {
+                sceVu0Normalize(normal_a, cur->normal);
+
+                sceVu0Normalize(normal_b, ((CCPoly *) ((u8 *) this->poly + off))->normal);
+
+                if (mgDistVector(normal_a, normal_b) <= 0.01f) {
+                    float dot_a = sceVu0InnerProduct(normal_a, cur->vertex[0]);
+                    float diff =
+                        dot_a - sceVu0InnerProduct(normal_b,
+                                                   ((CCPoly *) ((u8 *) this->poly + off))->vertex[0]);
+                    diff = (diff < 0.0f) ? -diff : diff;
+
+                    if (diff <= 0.01f) {
+                        same = &this->poly[j];
+                        break;
+                    }
+                }
+
+                j++;
+                off += sizeof(CCPoly);
+            } while (j < k);
+        }
+
+        if (same != NULL) {
+            cur->ignore_mask = same->ignore_mask;
+        } else {
+            cur->ignore_mask = planes;
+            planes++;
+        }
+    }
+
+    return planes;
+}

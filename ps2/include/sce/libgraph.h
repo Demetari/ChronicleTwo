@@ -1,7 +1,9 @@
 #pragma once
 
-/* Vendor SDK declarations. The reconstruction is given no system include path at all — only the
-   game's own headers — which is why this is reached with quotes rather than as <libgraph.h>. */
+/**
+ * @file
+ * Declares Graphics Synthesizer registers and rendering helpers.
+ */
 
 #include "common.h"
 
@@ -9,6 +11,7 @@
 #define SCE_GS_NTSC 2
 #define SCE_GS_PAL 3
 #define SCE_GS_FIELD 1
+#define SCE_GS_FRAME 0
 
 #define SCE_GS_PSMCT32 0
 #define SCE_GS_PSMCT24 1
@@ -17,6 +20,7 @@
 #define SCE_GS_PSMT8 19
 #define SCE_GS_PSMT4 20
 #define SCE_GS_PSMT8H 27
+#define SCE_GS_PSMZ32 48
 #define SCE_GS_PSMZ24 49
 
 #define SCE_GS_ZGEQUAL 2
@@ -246,7 +250,7 @@ typedef struct {
     u_long pad40 : 24;
 } sceGsTexa;
 
-typedef struct {
+typedef struct sceGsTex0 {
     union {
         u_long value;
 
@@ -280,6 +284,10 @@ typedef struct {
             u_long cld : 3;
         } bits;
     };
+
+#ifndef MGLIB_IMPLICIT_TEX0_ASSIGNMENT
+    sceGsTex0 &operator=(const sceGsTex0 &source);
+#endif
 } sceGsTex0;
 
 /* The register built as one 64-bit word rather than field by field, which is how the SDK spells a
@@ -337,12 +345,12 @@ typedef struct {
 #define SCE_GS_SET_XYZF2(x, y, z, f) \
     ((u_long) (x) | ((u_long) (y) << 16) | ((u_long) (z) << 32) | ((u_long) (f) << 56))
 
-#define SCE_GS_SET_TEST(ate, atst, aref, afail, date, datm, zte, ztst)                       \
-    ((u_long) (ate) | ((u_long) (atst) << 1) | ((u_long) (aref) << 4) |                       \
-     ((u_long) (afail) << 12) | ((u_long) (date) << 14) | ((u_long) (datm) << 15) |           \
+#define SCE_GS_SET_TEST(ate, atst, aref, afail, date, datm, zte, ztst)              \
+    ((u_long) (ate) | ((u_long) (atst) << 1) | ((u_long) (aref) << 4) |             \
+     ((u_long) (afail) << 12) | ((u_long) (date) << 14) | ((u_long) (datm) << 15) | \
      ((u_long) (zte) << 16) | ((u_long) (ztst) << 17))
 
-#define SCE_GS_SET_ALPHA(a, b, c, d, fix)                                                \
+#define SCE_GS_SET_ALPHA(a, b, c, d, fix)                                             \
     ((u_long) (a) | ((u_long) (b) << 2) | ((u_long) (c) << 4) | ((u_long) (d) << 6) | \
      ((u_long) (fix) << 32))
 
@@ -410,7 +418,7 @@ typedef struct {
             u_char green; /**< Green colour channel. */
             u_char blue;  /**< Blue colour channel. */
             u_char alpha; /**< Alpha channel. */
-            u_int q;      /**< Packed Q value. */
+            u_int  q;     /**< Packed Q value. */
         } bytes;
     };
 } sceGsRgbaq;
@@ -517,59 +525,58 @@ typedef struct {
 } sceGsDimx;
 
 typedef struct {
-    u_long pmode;
-    u_long smode2;
-    u_long dispfb;
+    u_long       pmode;
+    u_long       smode2;
+    u_long       dispfb;
     sceGsDisplay display;
-    u_long bgcolor;
+    u_long       bgcolor;
 } sceGsDispEnv;
 
 /* The eight register pairs sceGsSetDefDrawEnv fills, without the GIF tag that carries them: the
    tag covers the clear beside them as well, so it belongs to the pair of them rather than to
    either, which is also why sceGsSetHalfOffset is handed this and not the tag. */
 typedef struct {
-    sceGsFrame frame1;
-    u_long frame1addr;
-    sceGsZbuf zbuf1;
-    u_long zbuf1addr;
-    sceGsXyOffset xyoffset1;
-    u_long xyoffset1addr;
-    sceGsScissor scissor1;
-    u_long scissor1addr;
+    sceGsFrame      frame1;
+    u_long          frame1addr;
+    sceGsZbuf       zbuf1;
+    u_long          zbuf1addr;
+    sceGsXyOffset   xyoffset1;
+    u_long          xyoffset1addr;
+    sceGsScissor    scissor1;
+    u_long          scissor1addr;
     sceGsPrModeCont prmodecont;
-    u_long prmodecontaddr;
-    sceGsColClamp colclamp;
-    u_long colclampaddr;
-    sceGsDthe dthe;
-    u_long dtheaddr;
-    sceGsTest test1;
-    u_long test1addr;
+    u_long          prmodecontaddr;
+    sceGsColClamp   colclamp;
+    u_long          colclampaddr;
+    sceGsDthe       dthe;
+    u_long          dtheaddr;
+    sceGsTest       test1;
+    u_long          test1addr;
 } sceGsDrawEnv1;
 
 typedef struct {
-    sceGsTest test0;
-    u_long test0addr;
-    sceGsPrim prim;
-    u_long primaddr;
+    sceGsTest  test0;
+    u_long     test0addr;
+    sceGsPrim  prim;
+    u_long     primaddr;
     sceGsRgbaq rgbaq;
-    u_long rgbaqaddr;
-    sceGsXyz xyz2_0;
-    u_long xyz2_0addr;
-    sceGsXyz xyz2_1;
-    u_long xyz2_1addr;
-    sceGsTest test1;
-    u_long test1addr;
+    u_long     rgbaqaddr;
+    sceGsXyz   xyz2_0;
+    u_long     xyz2_0addr;
+    sceGsXyz   xyz2_1;
+    u_long     xyz2_1addr;
+    sceGsTest  test1;
+    u_long     test1addr;
 } sceGsClear;
 
 typedef struct {
-    sceGsDispEnv disp0;
-    sceGsDispEnv disp1;
-    sceGifTag giftag0;
+    sceGsDispEnv  disp[2];
+    sceGifTag     giftag0;
     sceGsDrawEnv1 draw0;
-    sceGsClear clear0;
-    sceGifTag giftag1;
+    sceGsClear    clear0;
+    sceGifTag     giftag1;
     sceGsDrawEnv1 draw1;
-    sceGsClear clear1;
+    sceGsClear    clear1;
 } sceGsDBuff;
 
 /* The read-back packet the SDK builds and the game only ever passes by address. Its extent is the
@@ -594,8 +601,8 @@ void sceGsResetGraph(short mode, short inter, short omode, short ffmd);
  */
 void sceGsResetPath();
 
-int sceGsSyncV(int mode);
-int sceGsSyncPath(int mode, u_short timeout);
+int  sceGsSyncV(int mode);
+int  sceGsSyncPath(int mode, u_short timeout);
 void sceGsSyncVCallback(int (*callback)(int));
 void sceGsSetDefDBuff(sceGsDBuff *db, int psm, int w, int h, int ztest, int zpsm, int clear);
 void sceGsSwapDBuff(sceGsDBuff *db, int id);

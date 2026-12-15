@@ -2,6 +2,13 @@
 
 #include "common.h"
 
+#include "character.hpp"
+#include "collision.hpp"
+#include "mapload.hpp"
+#include "mg_drawenv.hpp"
+#include "mg_frame.hpp"
+#include "mg_memory.hpp"
+#include "mg_texture.hpp"
 #include "object.hpp"
 
 /**
@@ -10,14 +17,6 @@
  * PCP pack files, the lists of IMG texture files loaded beside them, and
  * the map piece that places one entry of model data in a map part.
  */
-
-class CCharacter2;
-class mgCEnterIMGInfo;
-class mgCFrame;
-class mgCMemory;
-class PieceMaterial;
-struct CCPoly;
-struct mgVu0FBOX;
 
 /**
  *
@@ -31,7 +30,17 @@ enum MdsType {
     MDS_TYPE_CAMERA_COLLISION = 3, /**< Collision geometry that keeps the camera out. */
     MDS_TYPE_CHARA            = 4, /**< Character with its own motion. */
 };
+
 // clang-format on
+
+/**
+ *
+ * Limits of the PCP pack file loader.
+ *
+ */
+enum MdsListLimit {
+    MDS_PCP_ENTRY_MAX = 0x200, /**< Most model and character entries one pack file may list. */
+};
 
 /**
  *
@@ -41,11 +50,11 @@ enum MdsType {
 class CMdsInfo {
 public:
     char        *name;     /**< Name the entry is found by. */
-    s32          type;     /**< Kind of data the entry holds, an MdsType. */
+    int          type;     /**< Kind of data the entry holds, an MdsType. */
     mgCFrame    *frame;    /**< Frame built from the entry's data, or NULL. */
     CCharacter2 *chara;    /**< Character built from the entry's data when it is an MDS_TYPE_CHARA, or NULL. */
     float        far_dist; /**< Distance beyond which a piece using the entry is not drawn, or a negative value for none. */
-    s32          far_fade; /**< Non-zero fades a piece using the entry in and out at the far distance instead of cutting it. */
+    int          far_fade; /**< Non-zero fades a piece using the entry in and out at the far distance instead of cutting it. */
 
     /**
      *
@@ -55,7 +64,7 @@ public:
      * @address 0x16AC90
      * @size 0x3C
      */
-    CMdsInfo() { Initialize(); }
+    CMdsInfo();
 
     /**
      *
@@ -67,7 +76,7 @@ public:
      */
     virtual void Initialize();
 
-    s32 unk_1c;
+    int unk_1c;
 };
 
 STATIC_ASSERT(sizeof(CMdsInfo) == 0x20);
@@ -80,9 +89,9 @@ STATIC_ASSERT(sizeof(CMdsInfo) == 0x20);
 class CMdsList {
 public:
     char     *name; /**< Name of the pack file the entries were loaded from, or NULL while the slot is free. */
-    s32       num;  /**< Number of entries. */
+    int       num;  /**< Number of entries. */
     CMdsInfo *list; /**< Entries, num long. */
-    s32       unk_c;
+    int       unk_c;
 
     /**
      *
@@ -122,7 +131,7 @@ public:
      * @address 0x16AAC0
      * @size 0x1C8
      */
-    void LoadPCPFile(char *name, unsigned int *pack, mgCMemory *stack, int all_scissor);
+    void LoadPCPFile(char *name, unsigned int *pack, mgCMemory *memory, int type);
 };
 
 STATIC_ASSERT(sizeof(CMdsList) == 0x10);
@@ -145,7 +154,7 @@ public:
      * @address 0x16A690
      * @size 0x110
      */
-    int LoadIMGFile(char *name, mgCEnterIMGInfo *info, mgCMemory *stack);
+    int LoadIMGFile(char *name, mgCEnterIMGInfo *info, mgCMemory *memory);
 };
 
 STATIC_ASSERT(sizeof(CIMGList) == 0x8);
@@ -157,18 +166,18 @@ STATIC_ASSERT(sizeof(CIMGList) == 0x8);
  */
 class CMdsListSet {
 public:
+    int      mds_list_num; /**< Number of slots in mds_list. */
+    u_char   unk_4[0xC];
+    CMdsList mds_list[8];  /**< Loaded pack files. */
+    int      img_list_num; /**< Number of slots in img_list. */
+    CIMGList img_list[16]; /**< Loaded IMG files. */
+
     /**
      *
-     * Creates empty model pack and texture image lists.
+     * Creates a set with every pack file and IMG file slot free.
      *
      */
     CMdsListSet() { Initialize(); }
-
-    s32      mds_list_num; /**< Number of slots in mds_list. */
-    u8       unk_4[0xC];
-    CMdsList mds_list[8];  /**< Loaded pack files. */
-    s32      img_list_num; /**< Number of slots in img_list. */
-    CIMGList img_list[16]; /**< Loaded IMG files. */
 
     /**
      *
@@ -208,7 +217,7 @@ public:
      * @address 0x16A0F0
      * @size 0x108
      */
-    int LoadPCPFile(char *name, unsigned int *pack, mgCMemory *stack, int all_scissor);
+    int LoadPCPFile(char *name, unsigned int *pack, mgCMemory *memory, int type);
 
     /**
      *
@@ -228,7 +237,7 @@ public:
      * @address 0x16A240
      * @size 0xD0
      */
-    int LoadIMGFile(char *name, mgCEnterIMGInfo *info, mgCMemory *stack);
+    int LoadIMGFile(char *name, mgCEnterIMGInfo *info, mgCMemory *memory);
 
     /**
      *
@@ -279,15 +288,15 @@ public:
 class CMapPiece : public CObjectFrame {
 public:
     char          *name;         /**< Name of the entry of model data the piece uses. */
-    s32            type;         /**< Kind of data the piece uses, an MdsType. */
-    s32            draw_enable;  /**< Non-zero lets the piece be drawn. */
-    s32            material_num; /**< Number of materials in material. */
+    int            type;         /**< Kind of data the piece uses, an MdsType. */
+    int            draw_enable;  /**< Non-zero lets the piece be drawn. */
+    int            material_num; /**< Number of materials in material. */
     PieceMaterial *material;     /**< Materials whose colour the piece sets while it is drawn, material_num long. */
     float          time_start;   /**< Start of the time of day the piece shows in. */
     float          time_end;     /**< End of the time of day the piece shows in. */
     CCharacter2   *chara;        /**< Character the piece moves when its data is an MDS_TYPE_CHARA, or NULL. */
-    s16            col_type;     /**< Collision type the map script gives the piece; only pieces of type 0 give collision triangles. */
-    s16            col_param;    /**< Second value the map script gives with the collision type. */
+    short          col_type;     /**< Collision type the map script gives the piece; only pieces of type 0 give collision triangles. */
+    short          col_param;    /**< Second value the map script gives with the collision type. */
 
     /**
      *
@@ -319,7 +328,7 @@ public:
      */
     void SetMaterial(PieceMaterial *material, int num) {
         this->material = material;
-        material_num   = num;
+        material_num = num;
     }
 
     /**
@@ -370,7 +379,7 @@ public:
      * @address 0x169980
      * @size 0xAC
      */
-    int GetPoly(int type, CCPoly *poly, mgVu0FBOX &box, int max);
+    int GetPoly(int type, CCPoly *poly, mgVu0FBOX &box, int num);
 
     /**
      *
@@ -430,7 +439,7 @@ public:
      * @address 0x169C60
      * @size 0x268
      */
-    void Copy(CMapPiece &dest, mgCMemory *stack);
+    void Copy(CMapPiece &dest, mgCMemory *memory);
 };
 
 STATIC_ASSERT(sizeof(CMapPiece) == 0xB0);

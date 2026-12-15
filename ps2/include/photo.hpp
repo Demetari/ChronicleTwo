@@ -2,6 +2,10 @@
 
 #include "common.h"
 
+#include "mg_memory.hpp"
+#include "padcontrol.hpp"
+#include "userdata.hpp"
+
 /**
  * @file
  * Declares the camera mode in which Max takes photos: aiming and zooming,
@@ -9,13 +13,10 @@
  * on-screen prompts, photo title and photography level messages.
  */
 
-class CPadControl;
-class CInventUserData;
-class mgCMemory;
-struct USER_PICTURE_INFO;
-
 /**
+ *
  * Steps of the camera mode, as TakePhotoMode holds them.
+ *
  */
 // clang-format off
 enum TakePhotoState {
@@ -26,10 +27,13 @@ enum TakePhotoState {
     TAKE_PHOTO_AFTERSHOT = 4, /**< The shutter animation plays before aiming resumes. */
     TAKE_PHOTO_OPEN_MENU = 6, /**< Raises the open-menu request and returns to aiming. */
 };
+
 // clang-format on
 
 /**
+ *
  * Messages of the camera mode, indexing the per-language message table.
+ *
  */
 // clang-format off
 enum PhotoMessage {
@@ -39,9 +43,11 @@ enum PhotoMessage {
     PHOTO_MES_ZOOM     = 3, /**< Prompt to zoom or go back. */
     PHOTO_MES_NUM      = 4, /**< Number of messages per language. */
 };
+
 // clang-format on
 
 /**
+ *
  * Gives a camera-mode message in the current language, or an empty
  * string when the message or language is out of range.
  *
@@ -52,6 +58,7 @@ enum PhotoMessage {
 char *GetMesTxt(int message);
 
 /**
+ *
  * Gives the projection offset the camera zoom adds while camera mode is
  * active, or zero outside it.
  *
@@ -62,6 +69,7 @@ char *GetMesTxt(int message);
 float PhotoAddProjection();
 
 /**
+ *
  * Resets the camera mode to inactive, clearing the zoom, the shown title
  * and every display counter.
  *
@@ -72,6 +80,7 @@ float PhotoAddProjection();
 void InitTakePhoto();
 
 /**
+ *
  * Registers the work texture that captured photos are drawn into, keeps
  * the camera overlay's texture, and sets up the camera-mode font.
  *
@@ -79,9 +88,10 @@ void InitTakePhoto();
  * @address 0x313960
  * @size 0xA0
  */
-void LoadTakePhoto(int camera_texb, mgCMemory *memory, u_long128 *buffer);
+void LoadTakePhoto(int tex_block, mgCMemory *memory, u_long128 *buffer);
 
 /**
+ *
  * Enters camera mode, starting in the aiming step.
  *
  * @mangled StartTakePhoto__Fv
@@ -91,6 +101,7 @@ void LoadTakePhoto(int camera_texb, mgCMemory *memory, u_long128 *buffer);
 void StartTakePhoto();
 
 /**
+ *
  * Leaves camera mode, resetting it to inactive.
  *
  * @mangled EndTakePhoto__Fv
@@ -100,6 +111,7 @@ void StartTakePhoto();
 void EndTakePhoto();
 
 /**
+ *
  * Tells whether camera mode is active.
  *
  * @mangled NowTakePhoto__Fv
@@ -109,6 +121,7 @@ void EndTakePhoto();
 int NowTakePhoto();
 
 /**
+ *
  * Tells whether the camera is in the aiming step, where the photo menu
  * may be opened.
  *
@@ -119,6 +132,7 @@ int NowTakePhoto();
 int IsEnablePhotoMenu();
 
 /**
+ *
  * Hides the most recently taken photo.
  *
  * @mangled HidePhoto__Fv
@@ -128,6 +142,7 @@ int IsEnablePhotoMenu();
 void HidePhoto();
 
 /**
+ *
  * Tells whether the camera is in one of the shutter's capture steps,
  * when the scene drawn is the one the photo records.
  *
@@ -138,6 +153,7 @@ void HidePhoto();
 int GhostPhotoTiming();
 
 /**
+ *
  * Updates camera mode for one frame: zooms with the right stick, fires
  * the shutter when a picture slot is free, and runs the shutter
  * animation down.
@@ -149,6 +165,7 @@ int GhostPhotoTiming();
 void LoopTakePhoto(CPadControl *pad, CInventUserData *user_data);
 
 /**
+ *
  * Draws the camera overlay and the last photo taken, and performs the
  * capture steps of the shutter, storing the image into a picture and the
  * subject's distance into the given float; tells whether a picture was
@@ -161,6 +178,7 @@ void LoopTakePhoto(CPadControl *pad, CInventUserData *user_data);
 int DrawTakePhoto(USER_PICTURE_INFO *picture, float *distance);
 
 /**
+ *
  * Records a newly taken picture: shows its title when it names a
  * subject, counts the shot, and shows the level-up message when the
  * photography level rises.
@@ -169,9 +187,10 @@ int DrawTakePhoto(USER_PICTURE_INFO *picture, float *distance);
  * @address 0x3149E0
  * @size 0x90
  */
-void SetTookPhotoData(USER_PICTURE_INFO *picture);
+void SetTookPhotoData(USER_PICTURE_INFO *photo);
 
 /**
+ *
  * Draws the camera-mode text: the button prompts or the photo title, the
  * level-up message, and the count of pictures carried against the limit.
  *
@@ -179,4 +198,4 @@ void SetTookPhotoData(USER_PICTURE_INFO *picture);
  * @address 0x314A70
  * @size 0x340
  */
-void DrawTakePhotoSystem(int texb, CInventUserData *user_data);
+void DrawTakePhotoSystem(int texture, CInventUserData *user_data);

@@ -4,13 +4,13 @@
 
 #include <libvu0.h>
 
+#include "mg_memory.hpp"
+
 /**
  * @file
  * Declares the event editor, a developer tool for placing the event camera and characters,
  * recording camera and character paths and writing the results to a host file as script lines.
  */
-
-class mgCMemory;
 
 /**
  *
@@ -57,20 +57,22 @@ enum EVENT_EDIT_PAS_ITEM {
  *
  */
 struct EventEditInfo {
-    int active;               /**< Non-zero while the event editor is open. */
-    int mode;                 /**< Page shown, an EVENT_EDIT_MODE. */
-    int disp;                 /**< Non-zero to draw the editor's panel and the event marker. */
-    mgCMemory *memory;        /**< Work buffer whose stack is released when the editor closes. */
-    int texb;                 /**< Texture bank the debug font is loaded into. */
-    int chara_no;             /**< Number of the event character being edited. */
-    int collision;            /**< Non-zero to keep the edited character on the ground below it while moving. */
-    int unk_1C;
+    int           active;    /**< Non-zero while the event editor is open. */
+    int           mode;      /**< Page shown, an EVENT_EDIT_MODE. */
+    int           disp;      /**< Non-zero to draw the editor's panel and the event marker. */
+    mgCMemory    *memory;    /**< Work buffer whose stack is released when the editor closes. */
+    int           texb;      /**< Texture bank the debug font is loaded into. */
+    int           chara_no;  /**< Number of the event character being edited. */
+    int           collision; /**< Non-zero to keep the edited character on the ground below it while moving. */
+    int           unk_1C;
     sceVu0FVECTOR camera_pos; /**< Camera position when the editor opened, restored on close. */
     sceVu0FVECTOR camera_ref; /**< Camera reference point when the editor opened, restored on close. */
 };
+
 STATIC_ASSERT(sizeof(EventEditInfo) == 0x40);
 
 /**
+ *
  * Prepares the event editor to start closed and shown, remembering the
  * texture bank for its font and the work buffer it releases on closing.
  *
@@ -78,9 +80,10 @@ STATIC_ASSERT(sizeof(EventEditInfo) == 0x40);
  * @address 0x282FA0
  * @size 0x40
  */
-void InitEventEdit(int texb, mgCMemory *memory);
+void InitEventEdit(int font_id, mgCMemory *memory);
 
 /**
+ *
  * Opens the event editor when debugging is on and the left stick is
  * pressed, giving 1 when it opened and 0 otherwise.
  *
@@ -91,6 +94,7 @@ void InitEventEdit(int texb, mgCMemory *memory);
 int ChkEventEditStart();
 
 /**
+ *
  * Runs one frame of the event editor, acting on the pad for the current page,
  * and gives 1 while the editor is open and 0 once it is closed.
  *
@@ -101,6 +105,7 @@ int ChkEventEditStart();
 int EventEdit(mgCMemory *memory);
 
 /**
+ *
  * Draws the event marker and, while the event editor is open, its panel
  * for the current page and boxes marking the edited points.
  *

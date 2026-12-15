@@ -4,40 +4,28 @@
 
 #include <libvu0.h>
 
+#include "collision.hpp"
 #include "effectlist.hpp"
 #include "funcpoint.hpp"
 #include "mapinfo.hpp"
+#include "mapload.hpp"
+#include "mapparts.hpp"
+#include "mdslist.hpp"
+#include "mg_camera.hpp"
 #include "mg_drawenv.hpp"
 #include "mg_frame.hpp"
+#include "mg_memory.hpp"
 #include "mg_tanime.hpp"
+#include "mg_texture.hpp"
 #include "occlusion.hpp"
+#include "water.hpp"
 
 /**
  * @file
- * Declares a loaded map: its placed parts, parts groups, draw-off areas,
- * occlusion planes, function points, treasure boxes and water surfaces, the
- * base drawable object that parts and water are built on, and the flag block
- * that records which treasure boxes of a map have been opened.
+ * Declares a loaded map: its placed parts, parts groups, draw-off areas, occlusion planes, function
+ * points, treasure boxes and water surfaces, and the flag block that records which treasure boxes
+ * of a map have been opened.
  */
-
-class mgCCamera;
-class mgCFrame;
-class mgCMemory;
-class mgCTexture;
-class CCameraInfo;
-class CCPoly;
-class CFireRaster;
-class CFuncPoint;
-class CFuncPointCheck;
-class CMapLightingInfo;
-class CMapParts;
-class CMapTreasureBox;
-class CMdsInfo;
-class CMdsListSet;
-class CObjAnime;
-class CObjAnimeEnv;
-class CWaterFrame;
-struct InScreenFuncInfo;
 
 /**
  *
@@ -49,6 +37,7 @@ enum {
     MAP_PARTS_GROUP_MAX = 32, /**< Parts groups a map holds. */
     MAP_DRAW_RECT_MAX = 16,   /**< Draw-off areas a map holds. */
     MAP_OCCLUSION_MAX = 8,    /**< Occlusion planes a map holds. */
+    MAP_WATER_PARTS_MAX = 16, /**< Placed parts one water surface can be drawn at. */
 };
 
 /**
@@ -89,10 +78,11 @@ public:
      * @address 0x15D8B0
      * @size 0x70
      */
-    int GetFlag(int no);
+    int GetFlag(int index);
 };
 
 STATIC_ASSERT(sizeof(CMapFlagData) == 0x10);
+PORT_RECORD_ASSERT(sizeof(CMapFlagData) == 0x10);
 
 /**
  *
@@ -121,10 +111,12 @@ STATIC_ASSERT(sizeof(CList<CMapParts *>) == 0x10);
  */
 class CPartsGroup {
 public:
-    char *name;                   /**< Name the group is looked up by, or NULL when the slot is free. */
-    s32 off;                      /**< Hides the group's parts while nonzero. */
-    s32 camera_off;               /**< Hides the group's parts for the frame a fixed camera asks it to. */
-    CList<PartsGroupData> *list;  /**< First entry of the group's parts. */
+    char                  *name;       /**< Name the group is looked up by, or NULL when the slot is free. */
+    s32                    off;        /**< Hides the group's parts while nonzero. */
+    s32                    camera_off; /**< Hides the group's parts for the frame a fixed camera asks it to. */
+    CList<PartsGroupData> *list;       /**< First entry of the group's parts. */
+
+    CPartsGroup() { Initialize(); }
 
     /**
      *
@@ -144,7 +136,7 @@ public:
      * @address 0x15D950
      * @size 0x50
      */
-    void Add(CList<PartsGroupData> *entry);
+    void Add(CList<PartsGroupData> *node);
 };
 
 STATIC_ASSERT(sizeof(CPartsGroup) == 0x10);
@@ -155,13 +147,30 @@ STATIC_ASSERT(sizeof(CPartsGroup) == 0x10);
  *
  */
 struct MapDrawOffRect {
-    mgVu0FBOX area;               /**< Box that the viewpoint is tested against. */
-    s32 used;                     /**< Nonzero once the slot holds an area. */
-    s32 outside;                  /**< Hides the parts while the viewpoint is outside the area instead of inside. */
-    CList<CMapParts *> *parts;    /**< Placed parts that the area hides. */
+    mgVu0FBOX           area;    /**< Box that the viewpoint is tested against. */
+    s32                 used;    /**< Nonzero once the slot holds an area. */
+    s32                 outside; /**< Hides the parts while the viewpoint is outside the area instead of inside. */
+    CList<CMapParts *> *parts;   /**< Placed parts that the area hides. */
+
+    MapDrawOffRect() {
+        outside = 0;
+        used = 0;
+        parts = NULL;
+    }
 };
 
 STATIC_ASSERT(sizeof(MapDrawOffRect) == 0x30);
+
+/**
+ *
+ * Kinds of event search, as CMap::GetEvent and CScene::GetMapEvent take them.
+ *
+ */
+enum MapEventCheck {
+    MAP_EVENT_CHECK_TOUCH = 0,  /**< Events that start on contact. */
+    MAP_EVENT_CHECK_ACTION = 1, /**< Events started with the confirm button. */
+    MAP_EVENT_CHECK_ITEM = 2,   /**< Events started with the item (square) button. */
+};
 
 /**
  *
@@ -169,214 +178,14 @@ STATIC_ASSERT(sizeof(MapDrawOffRect) == 0x30);
  *
  */
 struct MapEventInfo {
-    s32 check_type;               /**< Kind of check the event was searched for. */
-    s32 event_no;                 /**< Event number of the point, or of the last event point passed through. */
-    s32 unk_8;
-    s32 unk_c;
-    sceVu0FMATRIX matrix;         /**< World matrix of the event point. */
-    s32 parts_no;                 /**< Placed parts the point belongs to, or -1 for a point of the map itself. */
-    s32 point_no;                 /**< Number assigned to the point, such as its treasure box index. */
+    s32           check_type; /**< Kind of check the event was searched for. @see MapEventCheck */
+    s32           event_no;   /**< Event number of the point, or of the last event point passed through. */
+    sceVu0FMATRIX matrix;     /**< World matrix of the event point. */
+    s32           parts_no;   /**< Placed parts the point belongs to, or -1 for a point of the map itself. */
+    s32           point_no;   /**< Number assigned to the point, such as its treasure box index. */
 };
 
 STATIC_ASSERT(sizeof(MapEventInfo) == 0x60);
-
-/**
- *
- * Base of the map's drawable objects: an engine object that can be shown, hidden and faded between a near and a far distance.
- *
- */
-class CObject : public mgCObject {
-public:
-    float far_dist;               /**< Distance from the camera beyond which the object is not drawn, or not above zero for none. */
-    s32 fade;                     /**< Fades the object in and out at the near and far distances instead of cutting it off. */
-    float fade_alpha;             /**< Current alpha of a fading object, or below zero before its first step. */
-    float fade_speed;             /**< Alpha the fade gains or loses each step. */
-    float near_dist;              /**< Distance from the camera within which the object is not drawn, or not above zero for none. */
-    s32 show;                     /**< Draws the object while nonzero. */
-    s32 draw_off;                 /**< Keeps the object from drawing while nonzero, whatever show holds. */
-
-    /**
-     *
-     * Makes an object at the world origin, shown, with no draw distances.
-     *
-     * @mangled __ct__7CObjectFv
-     * @address 0x1631B0
-     * @size 0x50
-     */
-    CObject() { Initialize(); }
-
-    /**
-     *
-     * Draws the object. The base object draws nothing.
-     *
-     * @mangled Draw__7CObjectFv
-     * @address 0x161F60
-     * @size 0x10
-     */
-    virtual int Draw();
-
-    /**
-     *
-     * Draws the object straight into the packet. The base object draws nothing.
-     *
-     * @mangled DrawDirect__7CObjectFv
-     * @address 0x161F70
-     * @size 0x10
-     */
-    virtual int DrawDirect();
-
-    /**
-     *
-     * Puts the object at the world origin, shows it, and clears its draw distances and fade.
-     *
-     * @mangled Initialize__7CObjectFv
-     * @address 0x16B1F0
-     * @size 0xA0
-     */
-    virtual void Initialize();
-
-    /**
-     *
-     * Returns whether the object is shown and not kept from drawing.
-     *
-     * @mangled PreDraw__7CObjectFv
-     * @address 0x16B1C0
-     * @size 0x30
-     */
-    virtual int PreDraw();
-
-    /**
-     *
-     * Returns the distance from the camera to the object.
-     *
-     * @mangled GetCameraDist__7CObjectFv
-     * @address 0x16B020
-     * @size 0x10
-     */
-    virtual float GetCameraDist();
-
-    /**
-     *
-     * Returns whether the object is drawn at a distance from the camera, stepping its fade and giving its alpha.
-     *
-     * @mangled FarClip__7CObjectFfPf
-     * @address 0x16AED0
-     * @size 0x150
-     */
-    virtual int FarClip(float dist, float *out_alpha);
-
-    /**
-     *
-     * Steps the object's fade for its current distance from the camera.
-     *
-     * @mangled DrawStep__7CObjectFv
-     * @address 0x16B120
-     * @size 0x50
-     */
-    virtual void DrawStep();
-
-    /**
-     *
-     * Returns the alpha the object is drawn with.
-     *
-     * @mangled GetAlpha__7CObjectFv
-     * @address 0x16B170
-     * @size 0x50
-     */
-    virtual float GetAlpha();
-
-    /**
-     *
-     * Shows or hides the object.
-     *
-     * @mangled Show__7CObjectFi
-     * @address 0x161F80
-     * @size 0x10
-     */
-    virtual void Show(int on) { show = on; }
-
-    /**
-     *
-     * Returns whether the object is shown.
-     *
-     * @mangled GetShow__7CObjectFv
-     * @address 0x160520
-     * @size 0x10
-     */
-    virtual int GetShow() { return show; }
-
-    /**
-     *
-     * Sets the distance beyond which the object is not drawn.
-     *
-     * @mangled SetFarDist__7CObjectFf
-     * @address 0x161F90
-     * @size 0x10
-     */
-    virtual void SetFarDist(float dist) { far_dist = dist; }
-
-    /**
-     *
-     * Returns the distance beyond which the object is not drawn.
-     *
-     * @mangled GetFarDist__7CObjectFv
-     * @address 0x161FA0
-     * @size 0x10
-     */
-    virtual float GetFarDist() { return far_dist; }
-
-    /**
-     *
-     * Sets the distance within which the object is not drawn.
-     *
-     * @mangled SetNearDist__7CObjectFf
-     * @address 0x161FB0
-     * @size 0x10
-     */
-    virtual void SetNearDist(float dist) { near_dist = dist; }
-
-    /**
-     *
-     * Returns the distance within which the object is not drawn.
-     *
-     * @mangled GetNearDist__7CObjectFv
-     * @address 0x161FC0
-     * @size 0x10
-     */
-    virtual float GetNearDist() { return near_dist; }
-
-    /**
-     *
-     * Returns whether the object is to be drawn this frame.
-     *
-     * @mangled CheckDraw__7CObjectFv
-     * @address 0x16B030
-     * @size 0xF0
-     */
-    virtual int CheckDraw();
-
-    /**
-     *
-     * Copies the object's placement, draw distances and fade into another object.
-     *
-     * @mangled Copy__7CObjectFR7CObjectP9mgCMemory
-     * @address 0x161FD0
-     * @size 0xB0
-     */
-    virtual void Copy(CObject &dest, mgCMemory *stack) { dest = *this; }
-
-    /**
-     *
-     * Builds the object's world matrix from its scale, rotation and position.
-     *
-     * @mangled GetMatrix__7CObjectFPA4_f
-     * @address 0x16AE00
-     * @size 0xD0
-     */
-    void GetMatrix(float (*out_matrix)[4]);
-};
-
-STATIC_ASSERT(sizeof(CObject) == 0x70);
 
 /**
  *
@@ -385,12 +194,12 @@ STATIC_ASSERT(sizeof(CObject) == 0x70);
  */
 class CMapWater : public CObject {
 public:
-    CWaterFrame *frame;           /**< Water surface drawn, or NULL when the slot is free. */
-    sceVu0IVECTOR follow;         /**< Nonzero for each axis on which the surface follows the camera. */
-    char *parts_name;             /**< Name of the placed parts the surface is drawn at, or NULL for the world origin. */
-    s32 parts_max;                /**< Capacity of parts. */
-    s32 parts_num;                /**< Number of placed parts in parts. */
-    CMapParts **parts;            /**< Placed parts the surface is drawn at, NULL for the world origin. */
+    CWaterFrame  *frame;      /**< Water surface drawn, or NULL when the slot is free. */
+    sceVu0IVECTOR follow;     /**< Nonzero for each axis on which the surface follows the camera. */
+    char         *parts_name; /**< Name of the placed parts the surface is drawn at, or NULL for the world origin. */
+    s32           parts_max;  /**< Capacity of parts. */
+    s32           parts_num;  /**< Number of placed parts in parts. */
+    CMapParts   **parts;      /**< Placed parts the surface is drawn at, NULL for the world origin. */
 
     /**
      *
@@ -430,45 +239,46 @@ STATIC_ASSERT(sizeof(CMapWater) == 0xA0);
  * Loaded map: its lighting and file information, the parts placed in it, and everything it draws and checks besides.
  *
  */
-class CMap : public CMapInfo {
+class CMap {
 public:
-    CMdsListSet *mds_list_set;                          /**< Model lists the map's parts are taken from. */
+    CMapInfo          map_info;                         /**< File information and environmental settings for the loaded map. */
+    CMdsListSet      *mds_list_set;                     /**< Model lists the map's parts are taken from. */
     CList<CMapParts> *parts_list;                       /**< First of the parts the map can place. */
-    s32 parts_group_max;                                /**< Number of slots in parts_group. */
-    CPartsGroup parts_group[MAP_PARTS_GROUP_MAX];       /**< Named groups of placed parts. */
-    s32 unk_30c;
-    CEffectList effect_list;                            /**< Effects the map's function points draw. */
-    s32 place_parts_max;                                /**< Capacity of place_parts. */
-    CMapParts *place_parts;                             /**< Parts placed in the map. */
-    s32 place_parts_num;                                /**< Number of entries of place_parts in use, up to the last placed. */
-    s32 bbox_valid;                                     /**< Nonzero once bbox holds the bounds of a placed parts. */
-    mgVu0FBOX bbox;                                     /**< Bounds of every placed parts. */
-    s32 draw_parts_num;                                 /**< Number of placed parts in draw_parts. */
-    CMapParts **draw_parts;                             /**< Placed parts on screen this frame. */
-    s32 draw_rect_max;                                  /**< Number of slots in draw_rect. */
-    MapDrawOffRect draw_rect[MAP_DRAW_RECT_MAX];        /**< Areas that hide placed parts. */
-    s32 occlusion_num;                                  /**< Number of planes in occlusion. */
-    COcclusion occlusion[MAP_OCCLUSION_MAX];            /**< Planes that hide the placed parts behind them. */
-    s32 camera_info_num;                                /**< Number of fixed cameras in camera_info. */
-    CCameraInfo *camera_info;                           /**< Fixed cameras of the map. */
-    float now_time;                                     /**< Time of day the map is lit for, in hours. */
-    s32 obj_anime_num;                                  /**< Number of animations in obj_anime. */
-    CObjAnime *obj_anime;                               /**< Animations driven by the map's function points. */
-    s32 tr_box_texture;                                 /**< Texture block of the treasure box model, or -1. */
-    s32 tr_box_num;                                     /**< Number of treasure boxes in tr_box. */
-    CMapTreasureBox *tr_box;                            /**< Treasure boxes placed at the map's treasure box points. */
-    CMapTreasureBox *tr_box_model;                      /**< Treasure box that every one in tr_box is copied from. */
-    s32 unk_ca4;
-    s32 piece_load_skip;                                /**< Skips loading the map's pieces while nonzero. */
-    s32 parts_event;                                    /**< Nonzero when placed parts hold event points, so events are searched in them too. */
-    CFuncPointMngr func_point;                          /**< Function points of the map itself. */
-    float anime_time;                                   /**< Frames counted by EffectStep, for the function points' animation. */
-    s32 anime_frame;                                    /**< anime_time as a whole number of frames. */
-    s32 water_surface_num;                              /**< Number of water surfaces in water_surface. */
-    CWaterFrame **water_surface;                        /**< Water surfaces the map's water draws. */
-    s32 water_num;                                      /**< Number of slots in water. */
-    CMapWater *water;                                   /**< Places the water surfaces are drawn at. */
-    CFireRaster *fire_raster;                           /**< Heat-haze raster that fire points draw into, or NULL. */
+    s32               parts_group_max;                  /**< Number of slots in parts_group. */
+    CPartsGroup       parts_group[MAP_PARTS_GROUP_MAX]; /**< Named groups of placed parts. */
+    s32               unk_30c;
+    CEffectList       effect_list;                  /**< Effects the map's function points draw. */
+    s32               place_parts_max;              /**< Capacity of place_parts. */
+    CMapParts        *place_parts;                  /**< Parts placed in the map. */
+    s32               place_parts_num;              /**< Number of entries of place_parts in use, up to the last placed. */
+    s32               bbox_valid;                   /**< Nonzero once bbox holds the bounds of a placed parts. */
+    mgVu0FBOX         bbox;                         /**< Bounds of every placed parts. */
+    s32               draw_parts_num;               /**< Number of placed parts in draw_parts. */
+    CMapParts       **draw_parts;                   /**< Placed parts on screen this frame. */
+    s32               draw_rect_max;                /**< Number of slots in draw_rect. */
+    MapDrawOffRect    draw_rect[MAP_DRAW_RECT_MAX]; /**< Areas that hide placed parts. */
+    s32               occlusion_num;                /**< Number of planes in occlusion. */
+    COcclusion        occlusion[MAP_OCCLUSION_MAX]; /**< Planes that hide the placed parts behind them. */
+    s32               camera_info_num;              /**< Number of fixed cameras in camera_info. */
+    CCameraInfo      *camera_info;                  /**< Fixed cameras of the map. */
+    float             now_time;                     /**< Time of day the map is lit for, in hours. */
+    s32               obj_anime_num;                /**< Number of animations in obj_anime. */
+    CObjAnime        *obj_anime;                    /**< Animations driven by the map's function points. */
+    s32               tr_box_texture;               /**< Texture block of the treasure box model, or -1. */
+    s32               tr_box_num;                   /**< Number of treasure boxes in tr_box. */
+    CMapTreasureBox  *tr_box;                       /**< Treasure boxes placed at the map's treasure box points. */
+    CMapTreasureBox  *tr_box_model;                 /**< Treasure box that every one in tr_box is copied from. */
+    s32               unk_ca4;
+    s32               piece_load_skip;   /**< Skips loading the map's pieces while nonzero. */
+    s32               parts_event;       /**< Nonzero when placed parts hold event points, so events are searched in them too. */
+    CFuncPointMngr    func_point;        /**< Function points of the map itself. */
+    float             anime_time;        /**< Frames counted by EffectStep, for the function points' animation. */
+    s32               anime_frame;       /**< anime_time as a whole number of frames. */
+    s32               water_surface_num; /**< Number of water surfaces in water_surface. */
+    CWaterFrame     **water_surface;     /**< Water surfaces the map's water draws. */
+    s32               water_num;         /**< Number of slots in water. */
+    CMapWater        *water;             /**< Places the water surfaces are drawn at. */
+    CFireRaster      *fire_raster;       /**< Heat-haze raster that fire points draw into, or NULL. */
 
     /**
      *
@@ -608,7 +418,7 @@ public:
      * @address 0x161110
      * @size 0xA0
      */
-    virtual void DrawScreenFunc(mgCFrame *marker);
+    virtual void DrawScreenFunc(mgCFrame *frame);
 
     /**
      *
@@ -618,7 +428,7 @@ public:
      * @address 0x161370
      * @size 0x170
      */
-    virtual int GetSeSrcVolPan(int *se_no, float *vol, float *pan, int max);
+    virtual int GetSeSrcVolPan(int *ids, float *vol, float *pan, int max);
 
     /**
      *
@@ -686,9 +496,9 @@ public:
      *
      * @mangled AddPartsGroup__4CMapFPcP9CMapPartsP9mgCMemory
      * @address 0x15DA50
-     * @size 0x100
+     * @size 0xFC
      */
-    int AddPartsGroup(char *name, CMapParts *parts, mgCMemory *stack);
+    int AddPartsGroup(char *name, CMapParts *parts, mgCMemory *memory);
 
     /**
      *
@@ -728,7 +538,7 @@ public:
      * @address 0x15DE40
      * @size 0x100
      */
-    void SetPlacePartsBuff(mgCMemory *stack, int max);
+    void SetPlacePartsBuff(mgCMemory *memory, int count);
 
     /**
      *
@@ -808,7 +618,7 @@ public:
      * @address 0x15E120
      * @size 0x50
      */
-    void AddParts(CList<CMapParts> *parts);
+    void AddParts(CList<CMapParts> *node);
 
     /**
      *
@@ -826,9 +636,9 @@ public:
      *
      * @mangled CreateDrawRect__4CMapFP9mgCMemoryP9mgVu0FBOXP9mgVu0FBOXi
      * @address 0x15E210
-     * @size 0x1C0
+     * @size 0x1B8
      */
-    void CreateDrawRect(mgCMemory *stack, mgVu0FBOX *area, mgVu0FBOX *parts_box, int outside);
+    void CreateDrawRect(mgCMemory *memory, mgVu0FBOX *rect, mgVu0FBOX *clip, int outside);
 
     /**
      *
@@ -988,7 +798,7 @@ public:
      * @address 0x1606D0
      * @size 0x110
      */
-    int GetTrBoxColPoly(CCPoly *polys, float *pos, int max);
+    int GetTrBoxColPoly(CCPoly *polys, float *param, int max);
 
     /**
      *
@@ -1058,7 +868,7 @@ public:
      * @address 0x161A30
      * @size 0x50
      */
-    CMapTreasureBox *GetTrBox(int no);
+    CMapTreasureBox *GetTrBox(int index);
 
     /**
      *
@@ -1078,7 +888,7 @@ public:
      * @address 0x161AF0
      * @size 0xA0
      */
-    void UpdateTrBoxFlag(CMapFlagData *flags);
+    void UpdateTrBoxFlag(CMapFlagData *flag_data);
 
     /**
      *
@@ -1178,7 +988,7 @@ public:
      * @address 0x162770
      * @size 0x120
      */
-    float GetLightNoTime(int light_no);
+    float GetLightNoTime(int index);
 
     /**
      *
@@ -1238,7 +1048,7 @@ public:
      * @address 0x165890
      * @size 0x90
      */
-    void LoadMapFile(char *script, int size, mgCMemory *stack, int add_mode);
+    void LoadMapFile(char *script, int length, mgCMemory *memory, int add_mode);
 
     /**
      *
@@ -1258,7 +1068,7 @@ public:
      * @address 0x1661E0
      * @size 0x70
      */
-    void LoadCfgFile(char *script, int size, mgCMemory *stack);
+    void LoadCfgFile(char *script, int length, mgCMemory *memory);
 };
 
 STATIC_ASSERT(sizeof(CMap) == 0xD10);

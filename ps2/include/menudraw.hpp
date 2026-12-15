@@ -4,8 +4,15 @@
 
 #include <libvu0.h>
 
+#include "actionchara.hpp"
+#include "character.hpp"
+#include "gamedata.hpp"
+#include "mg_drawprim.hpp"
 #include "mg_memory.hpp"
 #include "mg_tanime.hpp"
+#include "mg_texture.hpp"
+#include "nd_meswin.hpp"
+#include "userdata.hpp"
 
 /**
  * @file
@@ -15,15 +22,167 @@
  * board), and the small particle effects shown on menu screens.
  */
 
-class CActionChara;
-class CCharacter2;
-class CGameDataUsed;
-class CItemUseTarget;
-class CUserDataManager;
-class ClsMes;
-class mgCDrawPrim;
-class mgCTexture;
-class CMenuPosDataForm;
+/**
+ *
+ * Alignment of a number drawn by DrawMenuNumber.
+ *
+ */
+enum MENU_NUMBER_ALIGN {
+    MENU_NUMBER_ALIGN_RIGHT = 0,  /**< The last digit ends at the given position. */
+    MENU_NUMBER_ALIGN_CENTER = 1, /**< The digits are centred on the given position. */
+    MENU_NUMBER_ALIGN_LEFT = 2,   /**< The first digit starts at the given position. */
+};
+
+/**
+ *
+ * State bits of an item icon part.
+ *
+ */
+enum MENU_ITEM_ICON_FLAG {
+    MENU_ITEM_ICON_HIGHLIGHT = 1, /**< The item is useful now and its icon blinks. */
+    MENU_ITEM_ICON_BUILD_UP = 2,  /**< The weapon can be built up and a build-up mark is drawn. */
+};
+
+/**
+ *
+ * Needs of the party that make an item worth highlighting, as
+ * NowUseNeedItemCheck reports them.
+ *
+ */
+// clang-format off
+enum MENU_ITEM_NEED {
+    MENU_ITEM_NEED_RESTORE_HP         = 0x1,     /**< The character's health is low. */
+    MENU_ITEM_NEED_REPAIR_MELEE       = 0x2,     /**< The melee weapon is worn. */
+    MENU_ITEM_NEED_REPAIR_GUN         = 0x4,     /**< Max's gun is worn. */
+    MENU_ITEM_NEED_REPAIR_MAGIC       = 0x8,     /**< Monica's armlet is worn. */
+    MENU_ITEM_NEED_UNUSED_10          = 0x10,    /**< Always set; never tested. */
+    MENU_ITEM_NEED_MONICA_IN_PARTY    = 0x20,    /**< Monica is in the party. */
+    MENU_ITEM_NEED_UNUSED_40          = 0x40,    /**< Always set; never tested. */
+    MENU_ITEM_NEED_REFUEL_RIDEPOD     = 0x80,    /**< The ridepod's fuel is low. */
+    MENU_ITEM_NEED_CURE_POISON        = 0x100,   /**< The character is poisoned. */
+    MENU_ITEM_NEED_CURE_SLOW          = 0x200,   /**< The character has CHARA_STATUS_SLOW. */
+    MENU_ITEM_NEED_CURE_CURSE         = 0x400,   /**< The character is cursed. */
+    MENU_ITEM_NEED_CURE_STOP          = 0x800,   /**< The character is stopped. */
+    MENU_ITEM_NEED_POWER              = 0x1000,  /**< The character has CHARA_STATUS_POWER; never tested. */
+    MENU_ITEM_NEED_CURE_STONE         = 0x2000,  /**< The character is petrified. */
+    MENU_ITEM_NEED_CURE_DRY           = 0x4000,  /**< The character is thirsty. */
+    MENU_ITEM_NEED_REPAIR_RIDEPOD     = 0x8000,  /**< The ridepod's arm is worn. */
+    MENU_ITEM_NEED_RIDEPOD_SHIELD_KIT = 0x10000, /**< The ridepod holds fewer shield kits than it can. */
+    MENU_ITEM_NEED_RECOVERY           = 0x6F01,  /**< Every health and status need, cleared where items cannot be used. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Drawing state SetSpriteEnv prepares.
+ *
+ */
+// clang-format off
+enum MENU_SPRITE_ENV {
+    MENU_SPRITE_ENV_TEXTURE        = 0, /**< Textured, alpha blended, unfiltered. */
+    MENU_SPRITE_ENV_COLOR          = 1, /**< Untextured, shaded, alpha blended, depth tested. */
+    MENU_SPRITE_ENV_COLOR_AA       = 2, /**< As MENU_SPRITE_ENV_COLOR, antialiased and not depth tested. */
+    MENU_SPRITE_ENV_COLOR_NO_DEPTH = 3, /**< As MENU_SPRITE_ENV_COLOR, not depth tested. */
+    MENU_SPRITE_ENV_ADD            = 4, /**< Textured, additively blended, bilinear filtered. */
+    MENU_SPRITE_ENV_OPAQUE         = 5, /**< Textured, unblended, bilinear filtered. */
+    MENU_SPRITE_ENV_SHADED         = 6, /**< Textured, shaded, alpha blended, bilinear filtered. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Movement of the main menu frame that MenuMainFrameModeSet starts.
+ *
+ */
+// clang-format off
+enum MENU_MAIN_FRAME_MODE {
+    MENU_MAIN_FRAME_OPEN         = 0, /**< Brings the frame in while fading it in. */
+    MENU_MAIN_FRAME_CLOSE        = 1, /**< Takes the frame away while fading it out. */
+    MENU_MAIN_FRAME_SLIDE_LEFT   = 2, /**< Slides the lens to the left. */
+    MENU_MAIN_FRAME_SLIDE_BACK   = 3, /**< Slides the lens back from the left. */
+    MENU_MAIN_FRAME_LEAVE_RIGHT  = 4, /**< Swings the frame off to the right. */
+    MENU_MAIN_FRAME_RETURN_RIGHT = 5, /**< Swings the frame back from the right. */
+    MENU_MAIN_FRAME_LEAVE_DOWN   = 6, /**< Swings the frame off downwards. */
+    MENU_MAIN_FRAME_RETURN_DOWN  = 7, /**< Swings the frame back from below. */
+    MENU_MAIN_FRAME_LEAVE_UP     = 8, /**< Swings the frame off upwards. */
+    MENU_MAIN_FRAME_RETURN_UP    = 9, /**< Swings the frame back from above. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Items SetModeMenuDrawItemBoard lists on the item board.
+ *
+ */
+// clang-format off
+enum MENU_ITEM_BOARD_MODE {
+    MENU_ITEM_BOARD_BAG         = 0, /**< Every item in the bag. */
+    MENU_ITEM_BOARD_WEAPON      = 1, /**< Equipped weapons, then weapons in the bag. */
+    MENU_ITEM_BOARD_RIDEPOD_ARM = 2, /**< The ridepod's arm, then ridepod arms in the bag. */
+    MENU_ITEM_BOARD_ENERGY_PACK = 3, /**< The ridepod's energy pack, then energy packs in the bag. */
+    MENU_ITEM_BOARD_FISH        = 4, /**< Fish in the aquarium, then fish in the bag. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Way the item board follows a change of its scroll position.
+ *
+ */
+enum MENU_ITEM_BRD_CALC {
+    MENU_ITEM_BRD_CALC_EASE = 0, /**< Eases towards the new position. */
+    MENU_ITEM_BRD_CALC_JUMP = 1, /**< Jumps to the new position. */
+};
+
+/**
+ *
+ * State of the action a form runs.
+ *
+ */
+// clang-format off
+enum MENUFORM_ACTION_STATE {
+    MENUFORM_ACTION_STATE_NONE = -1, /**< No action has run. */
+    MENUFORM_ACTION_STATE_RUN  = 1,  /**< The action is moving the form. */
+    MENUFORM_ACTION_STATE_END  = 4,  /**< The action's movement has ended. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Colour channels of a form, as bits of CMenuPosDataForm::rgba_bit.
+ *
+ */
+// clang-format off
+enum MENUFORM_RGBA_BIT {
+    MENUFORM_RGBA_BIT_RED   = 0x1, /**< Red. */
+    MENUFORM_RGBA_BIT_GREEN = 0x2, /**< Green. */
+    MENUFORM_RGBA_BIT_BLUE  = 0x4, /**< Blue. */
+    MENUFORM_RGBA_BIT_RGB   = 0x7, /**< Red, green and blue. */
+    MENUFORM_RGBA_BIT_ALPHA = 0x8, /**< Alpha. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Way a "sq_beta" part is filled, as its first extra value selects it.
+ *
+ */
+// clang-format off
+enum MENUFORMPARTS_FILL {
+    MENUFORMPARTS_FILL_FLAT       = 0, /**< One colour. */
+    MENUFORMPARTS_FILL_VERTICAL   = 1, /**< A top colour fading into a bottom colour. */
+    MENUFORMPARTS_FILL_HORIZONTAL = 2, /**< A left colour fading into a right colour. */
+    MENUFORMPARTS_FILL_CORNERS    = 3, /**< One colour per corner. */
+};
+
+// clang-format on
+
 /**
  *
  * Kind of drawing a form performs, as the dtype keyword of a menu layout
@@ -59,6 +218,7 @@ enum MENUFORM_DTYPE {
     MENUFORM_DTYPE_INFOCUR   = 0x2C, /**< "infocur": draws the item info cursor and character status. */
     MENUFORM_DTYPE_CLIP      = 0x2D, /**< "clip": sets the scissor area to the form's clip size. */
 };
+
 // clang-format on
 
 /**
@@ -75,6 +235,7 @@ enum MENUFORM_MTYPE {
     MENUFORM_MTYPE_I  = 2,  /**< "i": closes a fraction of the remaining distance each frame. */
     MENUFORM_MTYPE_IR = 3,  /**< "ir": as "i", without the extra pixel of approach. */
 };
+
 // clang-format on
 
 /**
@@ -95,6 +256,10 @@ enum MENUFORMPARTS_DTYPE {
     MENUFORMPARTS_DTYPE_FORM        = 0x19, /**< Reference to another form, whose position it adds. */
     MENUFORMPARTS_DTYPE_BG          = 0x2D, /**< "bg" frame image. */
     MENUFORMPARTS_DTYPE_BETA        = 0x2E, /**< "beta" frame image. */
+    MENUFORMPARTS_DTYPE_FADE_TOP    = 0x2F, /**< Frame image whose top edge fades out. */
+    MENUFORMPARTS_DTYPE_FADE_BOTTOM = 0x30, /**< Frame image whose bottom edge fades out. */
+    MENUFORMPARTS_DTYPE_FADE_RIGHT  = 0x31, /**< Frame image whose right edge fades out. */
+    MENUFORMPARTS_DTYPE_FADE_LEFT   = 0x32, /**< Frame image whose left edge fades out. */
     MENUFORMPARTS_DTYPE_TRS         = 0x37, /**< "trs": item icon. */
     MENUFORMPARTS_DTYPE_CHECKMARK   = 0x39, /**< Item check mark. */
     MENUFORMPARTS_DTYPE_NETA        = 0x3B, /**< "neta": picture. */
@@ -106,6 +271,7 @@ enum MENUFORMPARTS_DTYPE {
     MENUFORMPARTS_DTYPE_FONT        = 0x4E, /**< "font". */
     MENUFORMPARTS_DTYPE_CLUT_RELOAD = 0x4F, /**< "clut_reload": reloads a character change palette. */
 };
+
 // clang-format on
 
 /**
@@ -115,20 +281,35 @@ enum MENUFORMPARTS_DTYPE {
  */
 // clang-format off
 enum MENU_PARTS_EFFECT_TYPE {
-    MENU_PARTS_EFFECT_UNK_1       = 1,   /**< Counts up to a limit, then sets the part colour. */
-    MENU_PARTS_EFFECT_BLINK       = 2,   /**< "blink". */
-    MENU_PARTS_EFFECT_ROT         = 3,   /**< "rot". */
-    MENU_PARTS_EFFECT_HURIKO      = 4,   /**< "huriko": pendulum swing. */
-    MENU_PARTS_EFFECT_STRETCH     = 6,   /**< "stretch". */
-    MENU_PARTS_EFFECT_STRETCH_REP = 7,   /**< "stretch_rep". */
-    MENU_PARTS_EFFECT_STRETCH_SIN = 8,   /**< "stretch_sin". */
-    MENU_PARTS_EFFECT_UNK_9       = 9,   /**< Sparkle that restarts with random parameters. */
-    MENU_PARTS_EFFECT_UNK_10      = 10,  /**< Counts like "rot". */
-    MENU_PARTS_EFFECT_UNK_11      = 11,  /**< Counts like "rot". */
-    MENU_PARTS_EFFECT_UNK_12      = 12,  /**< Counts up without end. */
-    MENU_PARTS_EFFECT_UNK_100     = 100, /**< Item icon effect; never stepped. */
+    MENU_PARTS_EFFECT_FILLBOX       = 1,   /**< Fill colours set by _MENU_FILLBOXINFO; as an effect, counts up to a limit, then sets the part colour. */
+    MENU_PARTS_EFFECT_BLINK         = 2,   /**< "blink". */
+    MENU_PARTS_EFFECT_ROT           = 3,   /**< "rot". */
+    MENU_PARTS_EFFECT_HURIKO        = 4,   /**< "huriko": pendulum swing. */
+    MENU_PARTS_EFFECT_STRETCH       = 6,   /**< "stretch". */
+    MENU_PARTS_EFFECT_STRETCH_REP   = 7,   /**< "stretch_rep". */
+    MENU_PARTS_EFFECT_STRETCH_SIN   = 8,   /**< "stretch_sin". */
+    MENU_PARTS_EFFECT_SPARKLE       = 9,   /**< Item icon sparkle that restarts with random parameters. */
+    MENU_PARTS_EFFECT_UNK_10        = 10,  /**< Counts like "rot". */
+    MENU_PARTS_EFFECT_UNK_11        = 11,  /**< Counts like "rot". */
+    MENU_PARTS_EFFECT_UNK_12        = 12,  /**< Counts up without end. */
+    MENU_PARTS_EFFECT_ICON_COUNTER  = 100, /**< Raster and hue counters of an item icon; never stepped. */
 };
+
 // clang-format on
+
+/**
+ *
+ * Texture rectangle with short coordinates and dimensions.
+ *
+ */
+struct MENU_SHORT_RECT {
+    short left;   /**< Left texture coordinate. */
+    short top;    /**< Top texture coordinate. */
+    short right;  /**< Texture rectangle width. */
+    short bottom; /**< Texture rectangle height. */
+};
+
+STATIC_ASSERT(sizeof(MENU_SHORT_RECT) == 0x8);
 
 /**
  *
@@ -137,14 +318,15 @@ enum MENU_PARTS_EFFECT_TYPE {
  *
  */
 struct MENU_BASETEXINFO {
-    mgRect<int> rect; /**< Texel rectangle as x, y, width and height. */
-    char *name;       /**< Name the rectangle is looked up by. */
-    char *tex_name;   /**< Name of the texture the rectangle lies in. */
-    u8 tex_block;     /**< Texture block the texture is loaded into. */
-    u8 unk_19;
-    s16 tbl_no;       /**< Index of this entry in the manager's table. */
-    u8 unk_1c[0x4];
+    mgRect<int> rect;      /**< Texel rectangle as x, y, width and height. */
+    char       *name;      /**< Name the rectangle is looked up by. */
+    char       *tex_name;  /**< Name of the texture the rectangle lies in. */
+    u8          tex_block; /**< Texture block the texture is loaded into. */
+    u8          unk_19;
+    s16         tbl_no; /**< Index of this entry in the manager's table. */
+    u8          unk_1c[0x4];
 };
+
 STATIC_ASSERT(sizeof(MENU_BASETEXINFO) == 0x20);
 
 /**
@@ -154,11 +336,12 @@ STATIC_ASSERT(sizeof(MENU_BASETEXINFO) == 0x20);
  *
  */
 struct MENU_PARTS_EFFECT_STRUCT1 {
-    u8 active;       /**< Non-zero while the effect runs. */
-    u8 repeat;       /**< Non-zero to keep the effect running when a cycle ends. */
-    s16 type;        /**< Kind of effect, a MENU_PARTS_EFFECT_TYPE. */
-    float param[8];  /**< Counter, limit and per-kind parameters. */
+    u8    active;   /**< Non-zero while the effect runs. */
+    u8    repeat;   /**< Non-zero to keep the effect running when a cycle ends. */
+    u16   type;     /**< Kind of effect, a MENU_PARTS_EFFECT_TYPE. */
+    float param[8]; /**< Counter, limit and per-kind parameters. */
 };
+
 STATIC_ASSERT(sizeof(MENU_PARTS_EFFECT_STRUCT1) == 0x24);
 
 /**
@@ -168,32 +351,33 @@ STATIC_ASSERT(sizeof(MENU_PARTS_EFFECT_STRUCT1) == 0x24);
  *
  */
 struct MENUFORMPARTS_TYPE {
-    char *name;                         /**< Name the part is looked up by. */
-    u8 active;                          /**< Non-zero once the slot holds a part. */
-    u8 draw_flag;                       /**< Non-zero to draw the part. */
-    u8 dtype;                           /**< Kind of drawing, a MENUFORMPARTS_DTYPE. */
-    u8 rgba[4];                         /**< Colour and alpha. */
-    u8 viber[2];                        /**< Amplitude of the horizontal and vertical sway. */
-    u8 unk_d;
-    s16 vibe_cnt[2];                    /**< Half period of the horizontal and vertical sway, in frames; 0 for none. */
-    u8 unk_12[0x2];
-    mgCTexture *tex;                    /**< Texture the part is drawn with. */
-    u8 tex_info_no;                     /**< Index of the part's MENU_BASETEXINFO in the manager. */
-    u8 bilinear;                        /**< Bit 0 set to sample the texture bilinearly. */
-    s8 alpha_blend;                     /**< Blend equation the part is drawn with. */
-    u8 unk_1b;
-    float x;                            /**< Position relative to the form. */
-    float y;                            /**< Position relative to the form. */
-    float w;                            /**< Width. */
-    float h;                            /**< Height. */
-    float unk_2c;
-    int etc_info[4];                    /**< Extra values whose meaning depends on dtype, such as a number to draw. */
-    MENU_PARTS_EFFECT_STRUCT1 *effect;  /**< Animations attached to the part. */
-    u8 effect_num;                      /**< Number of entries in effect. */
-    u8 item_flag;                       /**< State bits of an item icon part. */
-    u8 shadow;                          /**< Non-zero to draw a drop shadow under the part. */
-    s8 shadow_offset;                   /**< Offset of the drop shadow, in pixels. */
+    char                      *name;      /**< Name the part is looked up by. */
+    u8                         active;    /**< Non-zero once the slot holds a part. */
+    u8                         draw_flag; /**< Non-zero to draw the part. */
+    u8                         dtype;     /**< Kind of drawing, a MENUFORMPARTS_DTYPE. */
+    u8                         rgba[4];   /**< Colour and alpha. */
+    u8                         viber[2];  /**< Amplitude of the horizontal and vertical sway. */
+    u8                         unk_d;
+    s16                        vibe_cnt[2]; /**< Half period of the horizontal and vertical sway, in frames; 0 for none. */
+    u8                         unk_12[0x2];
+    mgCTexture                *tex;         /**< Texture the part is drawn with. */
+    u8                         tex_info_no; /**< Index of the part's MENU_BASETEXINFO in the manager. */
+    u8                         bilinear;    /**< Bit 0 set to sample the texture bilinearly. */
+    s8                         alpha_blend; /**< Blend equation the part is drawn with. */
+    u8                         unk_1b;
+    float                      x;             /**< Position relative to the form. */
+    float                      y;             /**< Position relative to the form. */
+    float                      w;             /**< Width. */
+    float                      h;             /**< Height. */
+    float                      picture_scale; /**< Scale applied when drawing the part as a picture. */
+    int                        etc_info[4];   /**< Extra values whose meaning depends on dtype, such as a number to draw. */
+    MENU_PARTS_EFFECT_STRUCT1 *effect;        /**< Animations attached to the part. */
+    u8                         effect_num;    /**< Number of entries in effect. */
+    u8                         item_flag;     /**< State bits of an item icon part. */
+    u8                         shadow;        /**< Non-zero to draw a drop shadow under the part. */
+    s8                         shadow_offset; /**< Offset of the drop shadow, in pixels. */
 };
+
 STATIC_ASSERT(sizeof(MENUFORMPARTS_TYPE) == 0x48);
 
 /**
@@ -202,12 +386,13 @@ STATIC_ASSERT(sizeof(MENUFORMPARTS_TYPE) == 0x48);
  *
  */
 struct MENU_FORM_ACTION_MOVE {
-    s16 mtype;   /**< Way of moving, a MENUFORM_MTYPE. */
-    float x;     /**< Target position. */
-    float y;     /**< Target position. */
+    s16   mtype;  /**< Way of moving, a MENUFORM_MTYPE. */
+    float x;      /**< Target position. */
+    float y;      /**< Target position. */
     float rate_x; /**< Horizontal speed or divisor, depending on mtype. */
     float rate_y; /**< Vertical speed or divisor, depending on mtype. */
 };
+
 STATIC_ASSERT(sizeof(MENU_FORM_ACTION_MOVE) == 0x14);
 
 /**
@@ -216,9 +401,10 @@ STATIC_ASSERT(sizeof(MENU_FORM_ACTION_MOVE) == 0x14);
  *
  */
 struct MENU_FORM_ACTION {
-    char name[0x10];              /**< Name the action is set by. */
-    MENU_FORM_ACTION_MOVE *move;  /**< Movement the action performs. */
+    char                   name[0x10]; /**< Name the action is set by. */
+    MENU_FORM_ACTION_MOVE *move;       /**< Movement the action performs. */
 };
+
 STATIC_ASSERT(sizeof(MENU_FORM_ACTION) == 0x14);
 
 /**
@@ -227,9 +413,10 @@ STATIC_ASSERT(sizeof(MENU_FORM_ACTION) == 0x14);
  *
  */
 struct MENU_ETCINFO {
-    char *name;    /**< Name the entry is looked up by. */
-    int value[2];  /**< Values. */
+    char *name;     /**< Name the entry is looked up by. */
+    int   value[2]; /**< Values. */
 };
+
 STATIC_ASSERT(sizeof(MENU_ETCINFO) == 0xC);
 
 /**
@@ -238,9 +425,10 @@ STATIC_ASSERT(sizeof(MENU_ETCINFO) == 0xC);
  *
  */
 struct MENU_ETCINFO2 {
-    char *name;      /**< Name the entry is looked up by. */
-    float value[4];  /**< Values. */
+    char *name;     /**< Name the entry is looked up by. */
+    float value[4]; /**< Values. */
 };
+
 STATIC_ASSERT(sizeof(MENU_ETCINFO2) == 0x14);
 
 /**
@@ -249,11 +437,12 @@ STATIC_ASSERT(sizeof(MENU_ETCINFO2) == 0x14);
  *
  */
 struct MENUFORM_MAKEBRD_LINE {
-    u8 kind;      /**< Board style of the line; 0 hides the button icon. */
-    u8 button;    /**< Button icon shown on the line. */
-    s16 num;      /**< Number shown on the line. */
-    s16 sub_num;  /**< Second number, shown when positive. */
+    u8  kind;    /**< Board style of the line; 0 hides the button icon. */
+    u8  button;  /**< Button icon shown on the line. */
+    s16 num;     /**< Number shown on the line. */
+    s16 sub_num; /**< Second number, shown when positive. */
 };
+
 STATIC_ASSERT(sizeof(MENUFORM_MAKEBRD_LINE) == 0x6);
 
 /**
@@ -262,39 +451,128 @@ STATIC_ASSERT(sizeof(MENUFORM_MAKEBRD_LINE) == 0x6);
  *
  */
 struct MENUFORM_MAKEBRD_INFO {
-    MENUFORM_MAKEBRD_LINE line[4]; /**< Lines of the board. */
-    int material_num;              /**< Number of materials listed. */
-    int unk_1c;
-    int unk_20;
-    int unk_24;
-    int unk_28;
+    MENUFORM_MAKEBRD_LINE line[4];               /**< Lines of the board. */
+    int                   material_num;          /**< Number of materials listed. */
+    int                   make_num;              /**< Number of objects selected for creation. */
+    int                   make_cursor;           /**< Selected row on the building board. */
+    int                   decrease_flash_frames; /**< Frames left in the decrease button flash. */
+    int                   increase_flash_frames; /**< Frames left in the increase button flash. */
 };
+
 STATIC_ASSERT(sizeof(MENUFORM_MAKEBRD_INFO) == 0x2C);
 
 /**
  *
- * State of one particle of a menu effect; the meaning of each value
- * depends on the effect kind.
+ * Kind of particle effect a CMenuEffect runs.
+ *
+ */
+// clang-format off
+enum MENU_EFFECT_TYPE {
+    MENU_EFFECT_TYPE_NONE           = -1, /**< No effect. */
+    MENU_EFFECT_TYPE_GATHER         = 0,  /**< Sparks spiralling in to a point, shown when an item is made. */
+    MENU_EFFECT_TYPE_FALL           = 1,  /**< Drops thrown up that fall under gravity. */
+    MENU_EFFECT_TYPE_BURST          = 2,  /**< Sparks bursting out and slowing as they fade. */
+    MENU_EFFECT_TYPE_FADE           = 3,  /**< Fades out the whole effect. */
+    MENU_EFFECT_TYPE_FLASH          = 4,  /**< Flash that grows and shrinks over a made item. */
+    MENU_EFFECT_TYPE_FUSION_SWIRL   = 10, /**< Swaying sparks spiralling in, shown while a spectrum is fused. */
+    MENU_EFFECT_TYPE_STILL          = 11, /**< Particles that do not move. */
+    MENU_EFFECT_TYPE_SWIRL          = 12, /**< Sparks spiralling in, drawn with one texture rectangle. */
+    MENU_EFFECT_TYPE_SQUARE         = 15, /**< Squares that shrink towards a point. */
+    MENU_EFFECT_TYPE_SCATTER        = 16, /**< Sparks flying apart as they fade. */
+    MENU_EFFECT_TYPE_SPECTOL_BREAK  = 18, /**< Pieces of a spectrum icon bouncing apart. */
+    MENU_EFFECT_TYPE_SPECTOL_FLASH  = 19, /**< Flash shown before a spectrum icon breaks. */
+    MENU_EFFECT_TYPE_SPECTOL_GATHER = 20, /**< Sparks gathering into a ring after a spectrum icon breaks. */
+    MENU_EFFECT_TYPE_FUSION_ITEM    = 21, /**< Shaking item icon shown while a spectrum is fused. */
+};
+
+// clang-format on
+
+/**
+ *
+ * State of one particle of a menu effect; members that share an offset
+ * belong to different effect kinds.
  *
  */
 struct MENU_EFFECT_INFO {
-    float unk_0;
-    float unk_4;
-    float unk_8;
-    float x;      /**< Screen position. */
-    float y;      /**< Screen position. */
-    float unk_14;
-    float unk_18;
-    float unk_1c;
-    float unk_20;
-    float unk_24;
-    float unk_28;
-    float unk_2c;
-    float unk_30;
-    float unk_34;
-    float unk_38;
-    float unk_3c;
+    float frame; /**< Frames the particle has run. */
+    union {
+        float life;     /**< Lifetime bounding the random start frame of a spiralling spark. */
+        float interval; /**< Frames between size steps of a shrinking square. */
+        float piece;    /**< Piece of the spectrum icon a spectrum effect particle stands for. */
+        float item_no;  /**< Item whose icon a fusion item effect shows. */
+    };
+    union {
+        float corner;  /**< Texture corner a fusion swirl spark shows. */
+        float damping; /**< Factor applied to a piece's horizontal speed every six frames. */
+    };
+    float x; /**< Screen position. */
+    float y; /**< Screen position. */
+    union {
+        float variant;       /**< Random value from 0 to 3 given to a spiralling spark; never read. */
+        float vx;            /**< Horizontal speed. */
+        float w;             /**< Width of a flash. */
+        float half_size;     /**< Half the size of a shrinking square. */
+        float vertex1_angle; /**< Angle of the second corner of a spectrum piece. */
+        float grow;          /**< Amount added to each side of a spectrum flash. */
+        float orbit;         /**< Radius of the orbit of a gathered spark. */
+        float shake;         /**< Amplitude of the shake of a fusion item. */
+    };
+    union {
+        float period;        /**< Frames a spiralling spark takes for half a turn. */
+        float vy;            /**< Vertical speed. */
+        float h;             /**< Height of a flash. */
+        float size_step;     /**< Amount added to half_size at each interval. */
+        float vertex2_angle; /**< Angle of the third corner of a spectrum piece. */
+        float offset_x;      /**< Horizontal offset of a spectrum flash; never read. */
+        float ring_size;     /**< Half the size of the ring the gathered sparks form. */
+        float shake_decay;   /**< Factor applied to the shake every other frame. */
+    };
+    union {
+        float radius;      /**< Distance of a spiralling spark from the centre. */
+        float gravity;     /**< Downward acceleration of a falling drop. */
+        float burst_alpha; /**< Alpha of a bursting spark. */
+        float half_w;      /**< Half the width of a flash. */
+        float bounce;      /**< Speed a spectrum piece bounces up with. */
+        float offset_y;    /**< Vertical offset of a spectrum flash; never read. */
+        float shrinking;   /**< 1 once the ring of gathered sparks has started to shrink. */
+        float red;         /**< Red of a fusion item. */
+    };
+    union {
+        float radius_speed; /**< Change of radius per frame. */
+        float fade_speed;   /**< Amount burst_alpha falls per frame. */
+        float half_h;       /**< Half the height of a flash. */
+        float star_color;   /**< Entry of star_color_table a gathered spark is drawn with. */
+        float green;        /**< Green and blue of a fusion item. */
+    };
+    union {
+        float cycles;   /**< Restarts left before the particle stops. */
+        float piece_vx; /**< Horizontal speed of a spectrum piece. */
+        float blue;     /**< Blue of a fusion item; never read. */
+    };
+    union {
+        float alpha;    /**< Alpha. */
+        float piece_vy; /**< Vertical speed of a spectrum piece. */
+    };
+    union {
+        float alpha_speed;   /**< Change of alpha per frame. */
+        float piece_gravity; /**< Change of a spectrum piece's vertical speed. */
+    };
+    union {
+        float sway_x;      /**< Horizontal amplitude of the sway of a fusion swirl spark. */
+        float piece_alpha; /**< Alpha of a spectrum piece or gathered spark. */
+        float peak_alpha;  /**< Highest alpha of a spectrum flash. */
+    };
+    union {
+        float sway_y;     /**< Vertical amplitude of the sway of a fusion swirl spark. */
+        float spark_flag; /**< 96 for the sparks of a spectrum break and 0 for its pieces; never read. */
+    };
+    union {
+        float sway_period; /**< Frames of half a sway of a fusion swirl spark. */
+        float floor_y;     /**< Height a spectrum piece bounces at. */
+    };
+    float pulse; /**< Amplitude of the size pulse of a fusion swirl spark. */
 };
+
 STATIC_ASSERT(sizeof(MENU_EFFECT_INFO) == 0x40);
 
 /**
@@ -303,19 +581,18 @@ STATIC_ASSERT(sizeof(MENU_EFFECT_INFO) == 0x40);
  *
  */
 struct REPAIR_EFFECT_PARTICLE {
-    float unk_0;
-    float unk_4;
-    float unk_8;
-    float alpha;   /**< Alpha; the spark ends when it reaches 0. */
-    float vx;      /**< Horizontal speed. */
-    float unk_14;
+    float color[3]; /**< Colour given to the spark; never read. */
+    float alpha; /**< Alpha; the spark ends when it reaches 0. */
+    float vx;    /**< Horizontal speed. */
+    float vy;      /**< Vertical speed; set to 0 and never read. */
     float x;       /**< Screen position. */
     float y;       /**< Screen position. */
-    int counter;   /**< Frames the spark has lived. */
-    u8 unk_24;
-    u8 active;     /**< Non-zero while the spark lives. */
-    u8 unk_26[0xa];
+    int   counter; /**< Frames the spark has lived. */
+    u8    unk_24;
+    u8    active; /**< Non-zero while the spark lives. */
+    u8    unk_26[0xa];
 };
+
 STATIC_ASSERT(sizeof(REPAIR_EFFECT_PARTICLE) == 0x30);
 
 /**
@@ -327,44 +604,54 @@ STATIC_ASSERT(sizeof(REPAIR_EFFECT_PARTICLE) == 0x30);
  */
 class CMenuPosDataForm {
 public:
-    u8 active;                     /**< Non-zero once the slot holds a form. */
-    u8 draw_flag;                  /**< Non-zero to draw the form. */
-    u8 dtype;                      /**< Kind of drawing, a MENUFORM_DTYPE. */
-    u8 step_stop;                  /**< Non-zero to skip the form's per-frame step. */
-    s16 clip_w;                    /**< Width of the scissor area of a clip form. */
-    s16 clip_h;                    /**< Height of the scissor area of a clip form. */
-    s16 vibe_cnt[2];               /**< Half period of the horizontal and vertical sway, in frames; 0 for none. */
-    float x;                       /**< Screen position. */
-    float y;                       /**< Screen position. */
-    char *name;                    /**< Name the form is looked up by. */
-    int counter;                   /**< Frames stepped, wrapping after 100000. */
-    u8 sub_no;                     /**< Message window or list the form draws. */
-    u8 unk_1d[0x3];
-    s8 mtype;                      /**< Way of moving to the next position, a MENUFORM_MTYPE. */
-    u8 unk_21[0x3];
-    int next_x;                    /**< Position the form moves to. */
-    int next_y;                    /**< Position the form moves to. */
-    float rate_x;                  /**< Horizontal speed or divisor of the movement. */
-    float rate_y;                  /**< Vertical speed or divisor of the movement. */
-    s16 chara_tex_block;           /**< Texture block of the model drawn by a poly form, or below 1 to draw its frame directly. */
-    s16 unk_36;
-    CActionChara *chara;           /**< Model drawn by a poly form. */
-    u8 unk_3c[0x4];
-    float ambient[4];              /**< Ambient light a poly form is drawn with, unused when negative. */
-    u8 rgba_bit;                   /**< Bits of the RGBA channels for which the form colour replaces the part colour. */
-    s8 rgba_add[4];                /**< Per-frame change of each colour channel; 0 when settled. */
-    u8 rgba[4];                    /**< Form colour and alpha. */
-    u8 rgba_target[4];             /**< Value each colour channel changes towards. */
-    u8 unk_5d;
-    s16 action_no;                 /**< Index of the running action, or -1 for none. */
-    s16 action_state;              /**< 1 while an action runs, 4 once its movement ends. */
-    s16 action_num;                /**< Number of entries in action. */
-    MENU_FORM_ACTION *action;      /**< Actions of the form. */
-    s16 parts_num;                 /**< Number of entries in parts. */
-    MENUFORMPARTS_TYPE *parts;     /**< Parts of the form. */
-    CMenuPosDataForm *prev;        /**< Previous form in the draw list. */
-    CMenuPosDataForm *next;        /**< Next form in the draw list. */
-    u8 unk_78[0x8];
+    u8                  active;      /**< Non-zero once the slot holds a form. */
+    u8                  draw_flag;   /**< Non-zero to draw the form. */
+    u8                  dtype;       /**< Kind of drawing, a MENUFORM_DTYPE. */
+    u8                  step_stop;   /**< Non-zero to skip the form's per-frame step. */
+    s16                 clip_w;      /**< Width of the scissor area of a clip form. */
+    s16                 clip_h;      /**< Height of the scissor area of a clip form. */
+    s16                 vibe_cnt[2]; /**< Half period of the horizontal and vertical sway, in frames; 0 for none. */
+    float               x;           /**< Screen position. */
+    float               y;           /**< Screen position. */
+    char               *name;        /**< Name the form is looked up by. */
+    int                 counter;     /**< Frames stepped, wrapping after 100000. */
+    u8                  sub_no;      /**< Message window or list the form draws. */
+    u8                  unk_1d[0x3];
+    u8                  mtype; /**< Way of moving to the next position, a MENUFORM_MTYPE; MENUFORM_MTYPE_N is stored as 0xFF. */
+    u8                  unk_21[0x3];
+    int                 next_x;          /**< Position the form moves to. */
+    int                 next_y;          /**< Position the form moves to. */
+    float               rate_x;          /**< Horizontal speed or divisor of the movement. */
+    float               rate_y;          /**< Vertical speed or divisor of the movement. */
+    s16                 chara_tex_block; /**< Texture block of the model drawn by a poly form, or below 1 to draw its frame directly. */
+    s16                 secondary_tex_block; /**< Second texture block given with the model; never read. */
+    CActionChara       *chara; /**< Model drawn by a poly form. */
+    u8                  unk_3c[0x4];
+    float               ambient[4];     /**< Ambient light a poly form is drawn with, unused when negative. */
+    u8                  rgba_bit;       /**< MENUFORM_RGBA_BIT channels for which the form colour replaces the part colour. */
+    s8                  rgba_add[4];    /**< Per-frame change of each colour channel; 0 when settled. */
+    u8                  rgba[4];        /**< Form colour and alpha. */
+    u8                  rgba_target[4]; /**< Value each colour channel changes towards. */
+    u8                  unk_5d;
+    s16                 action_no;    /**< Index of the running action, or -1 for none. */
+    s16                 action_state; /**< State of the running action, a MENUFORM_ACTION_STATE. */
+    s16                 action_num;   /**< Number of entries in action. */
+    MENU_FORM_ACTION   *action;       /**< Actions of the form. */
+    s16                 parts_num;    /**< Number of entries in parts. */
+    MENUFORMPARTS_TYPE *parts;        /**< Parts of the form. */
+    CMenuPosDataForm   *prev;         /**< Previous form in the draw list. */
+    CMenuPosDataForm   *next;         /**< Next form in the draw list. */
+    u8                  unk_78[0x8];
+
+    /**
+     *
+     * Moves the form to a screen position.
+     *
+     */
+    void SetPos(int pos_x, int pos_y) {
+        x = pos_x;
+        y = pos_y;
+    }
 
     /**
      *
@@ -405,7 +692,7 @@ public:
      * @address 0x227D50
      * @size 0x10
      */
-    void SetActionCharaPtr(CActionChara *new_chara, int tex_block, int unk);
+    void SetActionCharaPtr(CActionChara *character, int texture_block, int secondary_block);
 
     /**
      *
@@ -415,7 +702,7 @@ public:
      * @address 0x227D60
      * @size 0x30
      */
-    void SetRGBACalcParam(int channel, int add, int target);
+    void SetRGBACalcParam(int index, int from, int to);
 
     /**
      *
@@ -580,7 +867,7 @@ public:
      *
      * @mangled MenuFormDrawNormal__16CMenuPosDataFormFiiffRi
      * @address 0x22B0E0
-     * @size 0xFF0
+     * @size 0xFE8
      */
     void MenuFormDrawNormal(int x, int y, float sway_x, float sway_y, int &tex_block);
 
@@ -602,8 +889,9 @@ public:
      * @address 0x22C930
      * @size 0x60
      */
-    void MenuFormDraw(int &tex_block);
+    void MenuFormDraw(int &state);
 };
+
 STATIC_ASSERT(sizeof(CMenuPosDataForm) == 0x80);
 
 /**
@@ -614,15 +902,15 @@ STATIC_ASSERT(sizeof(CMenuPosDataForm) == 0x80);
  */
 class CPosDataManage {
 public:
-    MENU_ETCINFO *etc_tbl;          /**< Named integer pairs. */
-    u16 etc_tbl_num;                /**< Number of entries in etc_tbl. */
-    MENU_ETCINFO2 *etc_tbl2;        /**< Named sets of four numbers. */
-    u16 etc_tbl2_num;               /**< Number of entries in etc_tbl2. */
+    MENU_ETCINFO     *etc_tbl;      /**< Named integer pairs. */
+    u16               etc_tbl_num;  /**< Number of entries in etc_tbl. */
+    MENU_ETCINFO2    *etc_tbl2;     /**< Named sets of four numbers. */
+    u16               etc_tbl2_num; /**< Number of entries in etc_tbl2. */
     MENU_BASETEXINFO *tex_info;     /**< Named texture rectangles. */
-    u16 tex_info_num;               /**< Number of entries in tex_info. */
+    u16               tex_info_num; /**< Number of entries in tex_info. */
     CMenuPosDataForm *form;         /**< Forms. */
-    u16 form_num;                   /**< Number of entries in form. */
-    u8 step_stop;                   /**< Non-zero to stop every form's per-frame step. */
+    u16               form_num;     /**< Number of entries in form. */
+    u8                step_stop;    /**< Non-zero to stop every form's per-frame step. */
 
     /**
      *
@@ -672,7 +960,7 @@ public:
      * @address 0x22CB40
      * @size 0x80
      */
-    void TexGetInfoClear(int start, int end);
+    void TexGetInfoClear(int from, int to);
 
     /**
      *
@@ -703,7 +991,7 @@ public:
      * @address 0x22CD20
      * @size 0x60
      */
-    void EtcTblClear(int start, int end);
+    void EtcTblClear(int from, int to);
 
     /**
      *
@@ -723,7 +1011,7 @@ public:
      * @address 0x22CE10
      * @size 0x80
      */
-    void GetEtcTblValue(char *info_name, int &out_value0, int &out_value1);
+    void GetEtcTblValue(char *info_name, int &value1, int &value2);
 
     /**
      *
@@ -743,7 +1031,7 @@ public:
      * @address 0x22CF20
      * @size 0xE0
      */
-    void GetEtcTbl2Value(char *info_name, float *out_values, int num);
+    void GetEtcTbl2Value(char *info_name, float *out_values, int count);
 
     /**
      *
@@ -753,7 +1041,7 @@ public:
      * @address 0x22D000
      * @size 0x60
      */
-    void EtcTbl2Clear(int start, int end);
+    void EtcTbl2Clear(int from, int to);
 
     /**
      *
@@ -783,7 +1071,7 @@ public:
      * @address 0x22D190
      * @size 0x90
      */
-    void FormInfoClear(int start, int end);
+    void FormInfoClear(int from, int to);
 
     /**
      *
@@ -823,7 +1111,7 @@ public:
      * @address 0x22D350
      * @size 0xC0
      */
-    void FormReLink(char *form_name0, char *form_name1);
+    void FormReLink(char *form_name0, char *target);
 
     /**
      *
@@ -833,7 +1121,7 @@ public:
      * @address 0x22D410
      * @size 0x140
      */
-    void FormReLink2(char *first0, char *last0, char *first1, char *last1);
+    void FormReLink2(char *form, char *target, char *third, char *fourth);
 
     /**
      *
@@ -864,8 +1152,8 @@ public:
      * @size 0x50
      */
     void ClearPos();
-
 };
+
 STATIC_ASSERT(sizeof(CPosDataManage) == 0x20);
 
 /**
@@ -876,18 +1164,16 @@ STATIC_ASSERT(sizeof(CPosDataManage) == 0x20);
  */
 class CMenuPosDataManage : public CPosDataManage {
 public:
-    u_long128 *pallet[3][2];          /**< Item icon palettes: normal, grey and sepia, for each icon texture. */
-    s16 trans_pallet_no[2];           /**< First transparent entry of each item icon palette. */
-    mgCTexture *common_tex;           /**< Common menu texture. */
-    int unk_40;
-    int unk_44;
-    int unk_48;
-    mgCTexture *icon_effect_tex;      /**< Texture of the item icon effects. */
-    mgCTexture *effect_tex;           /**< Texture of the menu effects. */
-    mgCTexture *item_icon_tex[4][2];  /**< Item icon textures: original, normal, grey and sepia, for each icon texture. */
-    u8 unk_74[0x258];
-    u8 unk_2cc[0x258];
-    u8 unk_524[0x96];
+    u_long128  *pallet[3][2];       /**< Item icon palettes: normal, grey and sepia, for each icon texture. */
+    s16         trans_pallet_no[2]; /**< First transparent entry of each item icon palette. */
+    mgCTexture *common_tex;         /**< Common menu texture. */
+    mgCTexture *unused_tex[3];         /**< Texture slots that are cleared and never loaded. */
+    mgCTexture *icon_effect_tex;       /**< Texture of the item icon effects. */
+    mgCTexture *effect_tex;            /**< Texture of the menu effects. */
+    mgCTexture *item_icon_tex[4][2];   /**< Item icon textures: original, normal, grey and sepia, for each icon texture. */
+    float       fish_jump_wait[150];   /**< Frames until each item board fish next jumps. */
+    float       fish_jump_height[150]; /**< Height of the current jump of each item board fish. */
+    s8          fish_jump_count[150];  /**< Bounces left in the current jump of each item board fish. */
 
     /**
      *
@@ -908,7 +1194,7 @@ public:
      * @address 0x22D7C0
      * @size 0x2F0
      */
-    int StepMainMenuIconMove(int *icon_list, int select, int mode);
+    int StepMainMenuIconMove(int *icons, int select, int mode);
 
     /**
      *
@@ -919,7 +1205,7 @@ public:
      * @address 0x22E490
      * @size 0x110
      */
-    void GetPosMenuItemBrdKoma(int *out_pos, int no, int clip);
+    void GetPosMenuItemBrdKoma(int *position, int item_index, int clip);
 
     /**
      *
@@ -971,8 +1257,8 @@ public:
      * @size 0x90
      */
     void InitializeCMenuPosDataManage();
-
 };
+
 STATIC_ASSERT(sizeof(CMenuPosDataManage) == 0x5BC);
 
 /**
@@ -982,15 +1268,15 @@ STATIC_ASSERT(sizeof(CMenuPosDataManage) == 0x5BC);
  */
 class CRepairEffect {
 public:
-    u8 active;                         /**< Non-zero while any spark lives. */
-    int particle_num;                  /**< Number of entries in particle. */
-    int counter;                       /**< Frames the effect has run. */
-    int x;                             /**< Screen position. */
-    int y;                             /**< Screen position. */
-    int alpha;                         /**< Alpha of the flash. */
-    REPAIR_EFFECT_PARTICLE *particle;  /**< Sparks. */
-    mgCTexture *unk_1c;
-    mgCTexture *tex;                   /**< Texture the effect is drawn with. */
+    u8                      active;       /**< Non-zero while any spark lives. */
+    int                     particle_num; /**< Number of entries in particle. */
+    int                     counter;      /**< Frames the effect has run. */
+    int                     x;            /**< Screen position. */
+    int                     y;            /**< Screen position. */
+    int                     alpha;        /**< Alpha of the flash. */
+    REPAIR_EFFECT_PARTICLE *particle;     /**< Sparks. */
+    mgCTexture             *sub_tex;      /**< Second texture, copied from CRepairManager::sub_tex; never drawn with. */
+    mgCTexture             *tex; /**< Texture the effect is drawn with. */
 
     /**
      *
@@ -1010,7 +1296,7 @@ public:
      * @address 0x22F5F0
      * @size 0x190
      */
-    void Generate(mgCMemory *stack, int num);
+    void Generate(mgCMemory *memory, int particle_count);
 
     /**
      *
@@ -1031,8 +1317,8 @@ public:
      * @size 0x1F0
      */
     void Draw();
-
 };
+
 STATIC_ASSERT(sizeof(CRepairEffect) == 0x24);
 
 /**
@@ -1042,18 +1328,18 @@ STATIC_ASSERT(sizeof(CRepairEffect) == 0x24);
  */
 class CRepairManager {
 public:
-    u8 bg_load;                     /**< Non-zero while the repair data is read in the background. */
-    u8 data_ready;                  /**< Non-zero once the repair data is loaded. */
-    s16 tex_block;                  /**< Texture block of the repair textures. */
+    u8             bg_load;         /**< Non-zero while the repair data is read in the background. */
+    u8             data_ready;      /**< Non-zero once the repair data is loaded. */
+    s16            tex_block;       /**< Texture block of the repair textures. */
     CRepairEffect *effect[8];       /**< Running effects. */
-    mgCMemory effect_stack[8];      /**< Stack each effect is allocated from. */
-    mgCTexture *unk_1a4;
-    mgCTexture *tex;                /**< Texture of the effects. */
-    u32 *data;                      /**< Pack file of the repair data. */
-    CActionChara *model;            /**< Repair model, or NULL. */
-    mgCMemory model_stack;          /**< Stack the model is allocated from. */
-    float model_counter;            /**< Frames the model has run. */
-    u8 keep;                        /**< Non-zero to keep the data after the effects end. */
+    mgCMemory      effect_stack[8]; /**< Stack each effect is allocated from. */
+    mgCTexture    *sub_tex;         /**< Second texture handed to each effect; always NULL. */
+    mgCTexture    *tex;           /**< Texture of the effects. */
+    u32           *data;          /**< Pack file of the repair data. */
+    CActionChara  *model;         /**< Repair model, or NULL. */
+    mgCMemory      model_stack;   /**< Stack the model is allocated from. */
+    float          model_counter; /**< Frames the model has run. */
+    u8             keep;          /**< Non-zero to keep the data after the effects end. */
 
     /**
      *
@@ -1073,7 +1359,7 @@ public:
      * @address 0x22FB00
      * @size 0x110
      */
-    void SetStack(mgCMemory *stack, int mode);
+    void SetStack(mgCMemory *memory, int mode);
 
     /**
      *
@@ -1093,7 +1379,7 @@ public:
      * @address 0x22FC20
      * @size 0xC0
      */
-    void LoadDataBG(mgCMemory *stack);
+    void LoadDataBG(mgCMemory *memory);
 
     /**
      *
@@ -1113,7 +1399,7 @@ public:
      * @address 0x22FD80
      * @size 0xB0
      */
-    void SetRepairData(mgCMemory *stack, int new_tex_block, u32 *new_data);
+    void SetRepairData(mgCMemory *memory, int new_tex_block, u32 *pack);
 
     /**
      *
@@ -1123,7 +1409,7 @@ public:
      * @address 0x22FE30
      * @size 0x240
      */
-    void GeneratePoly(float *pos, int unk);
+    void GeneratePoly(float *pos, int block);
 
     /**
      *
@@ -1174,8 +1460,8 @@ public:
      * @size 0x90
      */
     void Draw();
-
 };
+
 STATIC_ASSERT(sizeof(CRepairManager) == 0x1EC);
 
 /**
@@ -1185,12 +1471,12 @@ STATIC_ASSERT(sizeof(CRepairManager) == 0x1EC);
  */
 class CLevelUpEffect {
 public:
-    u8 active;            /**< Non-zero while the effect runs. */
-    int counter;          /**< Frames the label has risen. */
-    int kind;             /**< Colour and label of the effect. */
-    sceVu0FVECTOR pos;    /**< Screen position of the label, or world position of the character. */
-    mgCTexture *tex;      /**< Texture the effect is drawn with. */
-    CCharacter2 *chara;   /**< Character the sparks rise from, or NULL for the label. */
+    u8            active;  /**< Non-zero while the effect runs. */
+    int           counter; /**< Frames the label has risen. */
+    int           kind;    /**< Colour and label of the effect. */
+    sceVu0FVECTOR pos;     /**< Screen position of the label, or world position of the character. */
+    mgCTexture   *tex;     /**< Texture the effect is drawn with. */
+    CCharacter2  *chara;   /**< Character the sparks rise from, or NULL for the label. */
 
     /**
      *
@@ -1210,7 +1496,7 @@ public:
      * @address 0x2304A0
      * @size 0x40
      */
-    void Generate(mgCTexture *new_tex, int new_kind, int x, int y);
+    void Generate(mgCTexture *spark_texture, int effect_kind, int x, int y);
 
     /**
      *
@@ -1220,7 +1506,7 @@ public:
      * @address 0x2304E0
      * @size 0x190
      */
-    void Generate(mgCTexture *new_tex, int new_kind, CCharacter2 *new_chara);
+    void Generate(mgCTexture *spark_texture, int effect_kind, CCharacter2 *target);
 
     /**
      *
@@ -1230,7 +1516,7 @@ public:
      * @address 0x230670
      * @size 0x10
      */
-    u8 IsRun();
+    int IsRun();
 
     /**
      *
@@ -1251,8 +1537,8 @@ public:
      * @size 0x230
      */
     void Draw();
-
 };
+
 STATIC_ASSERT(sizeof(CLevelUpEffect) == 0x30);
 
 /**
@@ -1262,9 +1548,9 @@ STATIC_ASSERT(sizeof(CLevelUpEffect) == 0x30);
  */
 class CLevelUpEffectManager {
 public:
-    mgCTexture *label_tex;      /**< Texture of the rising labels. */
-    mgCTexture *spark_tex;      /**< Texture of the sparks. */
-    CLevelUpEffect effect[8];   /**< Effects. */
+    mgCTexture    *label_tex; /**< Texture of the rising labels. */
+    mgCTexture    *spark_tex; /**< Texture of the sparks. */
+    CLevelUpEffect effect[8]; /**< Effects. */
 
     /**
      *
@@ -1294,7 +1580,7 @@ public:
      * @address 0x230BB0
      * @size 0xC0
      */
-    void Generate(int kind, int x, int y);
+    void Generate(int effect_kind, int x, int y);
 
     /**
      *
@@ -1304,7 +1590,7 @@ public:
      * @address 0x230C70
      * @size 0xA0
      */
-    void Generate(int kind, CCharacter2 *chara);
+    void Generate(int effect_kind, CCharacter2 *chara);
 
     /**
      *
@@ -1325,8 +1611,8 @@ public:
      * @size 0x60
      */
     void Draw();
-
 };
+
 STATIC_ASSERT(sizeof(CLevelUpEffectManager) == 0x190);
 
 /**
@@ -1338,8 +1624,8 @@ class CStarDust {
 public:
     float x;      /**< Screen position. */
     float y;      /**< Screen position. */
-    s16 life;     /**< Frames left to live. */
-    u8 active;    /**< Non-zero while the star lives. */
+    s16   life;   /**< Frames left to live. */
+    u8    active; /**< Non-zero while the star lives. */
 
     /**
      *
@@ -1349,7 +1635,7 @@ public:
      * @address 0x2082C0
      * @size 0x10
      */
-    CStarDust() { active = 0; }
+    CStarDust();
 
     /**
      *
@@ -1359,7 +1645,7 @@ public:
      * @address 0x230DD0
      * @size 0x60
      */
-    void Generate(int new_x, int new_y, int base_life, int rand_life);
+    void Generate(int pos_x, int pos_y, int life_base, int life_range);
 
     /**
      *
@@ -1380,8 +1666,8 @@ public:
      * @size 0x120
      */
     void Draw(mgCTexture *tex, int u, int v);
-
 };
+
 STATIC_ASSERT(sizeof(CStarDust) == 0xC);
 
 /**
@@ -1392,16 +1678,16 @@ STATIC_ASSERT(sizeof(CStarDust) == 0xC);
  */
 class CEffVerticalLine {
 public:
-    sceVu0FVECTOR pos;  /**< World position. */
-    float w;            /**< Width. */
-    float h;            /**< Height. */
-    float speed;        /**< Rising speed. */
-    float r;            /**< Colour. */
-    float g;            /**< Colour. */
-    float b;            /**< Colour. */
-    float alpha;        /**< Peak alpha. */
-    float angle;        /**< Phase of the fade, from 0 to pi. */
-    float angle_add;    /**< Per-frame change of angle. */
+    sceVu0FVECTOR pos;       /**< World position. */
+    float         w;         /**< Width. */
+    float         h;         /**< Height. */
+    float         speed;     /**< Rising speed. */
+    float         r;         /**< Colour. */
+    float         g;         /**< Colour. */
+    float         b;         /**< Colour. */
+    float         alpha;     /**< Peak alpha. */
+    float         angle;     /**< Phase of the fade, from 0 to pi. */
+    float         angle_add; /**< Per-frame change of angle. */
 
     /**
      *
@@ -1411,7 +1697,7 @@ public:
      * @address 0x231050
      * @size 0x1C0
      */
-    void Generate(float *center, float range, float unk);
+    void Generate(float *center, float range, float height);
 
     /**
      *
@@ -1432,8 +1718,8 @@ public:
      * @size 0x250
      */
     void Draw();
-
 };
+
 STATIC_ASSERT(sizeof(CEffVerticalLine) == 0x40);
 
 /**
@@ -1444,16 +1730,16 @@ STATIC_ASSERT(sizeof(CEffVerticalLine) == 0x40);
  */
 class CMenuEffect {
 public:
-    s16 tex_block;            /**< Texture block of the texture. */
-    mgCTexture *tex;          /**< Texture the effect is drawn with. */
-    u8 end;                   /**< Non-zero once the effect has ended. */
-    s8 type;                  /**< Kind of effect, or -1 for none. */
-    u8 run;                   /**< Non-zero while the effect runs. */
-    s16 info_num;             /**< Number of entries in info. */
-    MENU_EFFECT_INFO *info;   /**< Particles. */
-    s16 base_info[16];        /**< Base parameters, such as positions, given when the effect is set. */
-    s16 alpha;                /**< Alpha of the whole effect. */
-    s16 counter;              /**< Frames the effect has run. */
+    s16               tex_block;     /**< Texture block of the texture. */
+    mgCTexture       *tex;           /**< Texture the effect is drawn with. */
+    u8                end;           /**< Non-zero once the effect has ended. */
+    s8                type;          /**< Kind of effect, a MENU_EFFECT_TYPE. */
+    u8                run;           /**< Non-zero while the effect runs. */
+    s16               info_num;      /**< Number of entries in info. */
+    MENU_EFFECT_INFO *info;          /**< Particles. */
+    s16               base_info[16]; /**< Base parameters, such as positions, given when the effect is set. */
+    s16               alpha;         /**< Alpha of the whole effect. */
+    s16               counter;       /**< Frames the effect has run. */
 
     /**
      *
@@ -1474,7 +1760,7 @@ public:
      * @address 0x231E00
      * @size 0x1B0
      */
-    void PresetEffect(mgCMemory *stack, mgCTexture *new_tex, int new_type, int *base);
+    void PresetEffect(mgCMemory *memory, mgCTexture *texture, int kind, int *base);
 
     /**
      *
@@ -1484,7 +1770,7 @@ public:
      * @address 0x231FB0
      * @size 0x50
      */
-    void SetMemory(mgCMemory *stack);
+    void SetMemory(mgCMemory *memory);
 
     /**
      *
@@ -1494,7 +1780,7 @@ public:
      * @address 0x232000
      * @size 0x20
      */
-    void SetTexInfo(mgCTexture *new_tex, int *new_tex_block);
+    void SetTexInfo(mgCTexture *texture, int *block);
 
     /**
      *
@@ -1504,7 +1790,7 @@ public:
      * @address 0x232020
      * @size 0xE0
      */
-    void SetBaseInfo(int *base, int preset, int mode, int num);
+    void SetBaseInfo(int *values, int preset, int initial, int count);
 
     /**
      *
@@ -1524,7 +1810,7 @@ public:
      * @address 0x232110
      * @size 0x80
      */
-    void PresetInfoAll(int mode);
+    void PresetInfoAll(int initial);
 
     /**
      *
@@ -1534,7 +1820,7 @@ public:
      * @address 0x232190
      * @size 0xA40
      */
-    void PresetInfo(MENU_EFFECT_INFO *particle, int no, int mode);
+    void PresetInfo(MENU_EFFECT_INFO *particle, int no, int initial);
 
     /**
      *
@@ -1555,8 +1841,8 @@ public:
      * @size 0xA00
      */
     void Draw();
-
 };
+
 STATIC_ASSERT(sizeof(CMenuEffect) == 0x38);
 
 /**
@@ -1577,7 +1863,7 @@ void AttachMessageForm();
  * @address 0x221560
  * @size 0x10
  */
-void Init_MENUFORM_MAKEBRD_INFO(MENUFORM_MAKEBRD_INFO *info);
+void Init_MENUFORM_MAKEBRD_INFO(MENUFORM_MAKEBRD_INFO *board);
 
 /**
  *
@@ -1597,7 +1883,7 @@ void GetMenuItemIconTexGetXY(int item, mgRect<int> &out_rect);
  * @address 0x221620
  * @size 0xB0
  */
-mgCTexture *GetMenuItemIconTexInfo(int item, int kind);
+mgCTexture *GetMenuItemIconTexInfo(int item, int index);
 
 /**
  *
@@ -1617,7 +1903,7 @@ void SetSpriteEnv(mgCDrawPrim *prim, int mode);
  * @address 0x221DC0
  * @size 0xD0
  */
-void PrimQuad(mgCDrawPrim *prim, float x, float y, mgRect<int> tex_rect);
+void PrimQuad(mgCDrawPrim *prim, float x, float y, mgRect<int> cell);
 
 /**
  *
@@ -1627,7 +1913,7 @@ void PrimQuad(mgCDrawPrim *prim, float x, float y, mgRect<int> tex_rect);
  * @address 0x221E90
  * @size 0xE0
  */
-void PrimQuad(mgCTexture *tex, float x, float y, mgRect<int> tex_rect, int a, int r, int g, int b);
+void PrimQuad(mgCTexture *tex, float x, float y, mgRect<int> cell, int a, int r, int g, int b);
 
 /**
  *
@@ -1638,7 +1924,7 @@ void PrimQuad(mgCTexture *tex, float x, float y, mgRect<int> tex_rect, int a, in
  * @address 0x221F70
  * @size 0xE0
  */
-void PrimQuad(mgCDrawPrim *prim, mgCTexture *tex, float x, float y, mgRect<int> tex_rect, int a, int r, int g, int b);
+void PrimQuad(mgCDrawPrim *prim, mgCTexture *tex, float x, float y, mgRect<int> cell, int a, int r, int g, int b);
 
 /**
  *
@@ -1648,7 +1934,7 @@ void PrimQuad(mgCDrawPrim *prim, mgCTexture *tex, float x, float y, mgRect<int> 
  * @address 0x222050
  * @size 0xD0
  */
-void PrimQuad(mgCTexture *tex, mgRect<int> put_rect, mgRect<int> tex_rect, int a, int r, int g, int b);
+void PrimQuad(mgCTexture *tex, mgRect<int> dest, mgRect<int> source, int a, int r, int g, int b);
 
 /**
  *
@@ -1659,7 +1945,7 @@ void PrimQuad(mgCTexture *tex, mgRect<int> put_rect, mgRect<int> tex_rect, int a
  * @address 0x222120
  * @size 0xD0
  */
-void PrimQuad(mgCDrawPrim *prim, mgCTexture *tex, mgRect<int> put_rect, mgRect<int> tex_rect, int a, int r, int g, int b);
+void PrimQuad(mgCDrawPrim *prim, mgCTexture *tex, mgRect<int> dest, mgRect<int> source, int a, int r, int g, int b);
 
 /**
  *
@@ -1699,7 +1985,7 @@ void ResetMenuScissor();
  * @address 0x222360
  * @size 0x470
  */
-void SetModeMenuDrawItemBoard(int mode);
+int SetModeMenuDrawItemBoard(int mode);
 
 /**
  *
@@ -1719,7 +2005,7 @@ void EnableUseItemAlphaStep();
  * @address 0x222860
  * @size 0xF0
  */
-void InitSpectolRasterTable(mgCMemory *stack);
+void InitSpectolRasterTable(mgCMemory *memory);
 
 /**
  *
@@ -1749,7 +2035,7 @@ void MenuPresentBoxView(int x, int y, int &tex_block, mgCTexture *tex, mgCTextur
  * @address 0x223BE0
  * @size 0xB0
  */
-void PrimDrawNumber(mgCDrawPrim *prim, int number, int keta, int x, int y, mgRect<int> tex_rect, int space, int unk);
+void PrimDrawNumber(mgCDrawPrim *prim, int number, int alignment, int x, int y, mgRect<int> texture_rect, int spacing, int vertical_spacing);
 
 /**
  *
@@ -1760,7 +2046,7 @@ void PrimDrawNumber(mgCDrawPrim *prim, int number, int keta, int x, int y, mgRec
  * @address 0x223C90
  * @size 0xB0
  */
-void PrimDrawNumber2(mgCDrawPrim *prim, int number, int keta, int x, int y, mgRect<int> tex_rect, int space, int unk);
+void PrimDrawNumber2(mgCDrawPrim *prim, int number, int digit_count, int x, int y, mgRect<int> texture_rect, int spacing, int vertical_spacing);
 
 /**
  *
@@ -1780,7 +2066,7 @@ void PrimFillRect4(mgCDrawPrim *prim, mgRect<float> rect, float *rgba0, float *r
  * @address 0x223F60
  * @size 0x40
  */
-void MenuReloadTexture(int &tex_block, int new_tex_block);
+void MenuReloadTexture(int &loaded_tex, int tex_no);
 
 /**
  *
@@ -1790,7 +2076,7 @@ void MenuReloadTexture(int &tex_block, int new_tex_block);
  * @address 0x223FA0
  * @size 0x50
  */
-void MenuReloadCLUT(int no);
+void MenuReloadCLUT(int index);
 
 /**
  *
@@ -1800,7 +2086,7 @@ void MenuReloadCLUT(int no);
  * @address 0x223FF0
  * @size 0x20
  */
-void DrawMenuFillBox(int r, int g, int b, int a);
+void DrawMenuFillBox(int alpha, int red, int green, int blue);
 
 /**
  *
@@ -1810,7 +2096,7 @@ void DrawMenuFillBox(int r, int g, int b, int a);
  * @address 0x224010
  * @size 0xF0
  */
-void DrawMenuFillBox(float x, float y, float w, float h, int r, int g, int b, int a);
+void DrawMenuFillBox(float x, float y, float w, float h, int alpha, int red, int green, int blue);
 
 /**
  *
@@ -1820,7 +2106,7 @@ void DrawMenuFillBox(float x, float y, float w, float h, int r, int g, int b, in
  * @address 0x224100
  * @size 0xF0
  */
-void DrawMenuFillBox(mgCDrawPrim *prim, float x, float y, float w, float h, int r, int g, int b, int a);
+void DrawMenuFillBox(mgCDrawPrim *prim, float x, float y, float w, float h, int alpha, int red, int green, int blue);
 
 /**
  *
@@ -1850,7 +2136,7 @@ void InitMenuDl(mgCTexture *tex, int total_size);
  * @address 0x2246A0
  * @size 0x40
  */
-int StepMenuDl(int add_size);
+int StepMenuDl(int step);
 
 /**
  *
@@ -1861,7 +2147,7 @@ int StepMenuDl(int add_size);
  * @address 0x2246E0
  * @size 0x40
  */
-int StepMenuDl2(int size);
+int StepMenuDl2(int progress);
 
 /**
  *
@@ -1900,7 +2186,7 @@ void CalcCommonBrdDrawInfo(float *pos, MENUFORM_MAKEBRD_INFO *info, ClsMes *mes)
  *
  * @mangled CommonBoardDraw__FPfRi
  * @address 0x224F10
- * @size 0xDE0
+ * @size 0xDD8
  */
 void CommonBoardDraw(float *pos, int &tex_block);
 
@@ -1932,7 +2218,7 @@ void MenuCursorDraw(mgCTexture *tex, float *pos, float rot, int alpha);
  * @address 0x226010
  * @size 0x1C0
  */
-void DrawMenuTilePattern(mgCDrawPrim *prim, mgCTexture *tex, float x, float y, mgRect<int> tex_rect, int unk, u8 *rgba);
+void DrawMenuTilePattern(mgCDrawPrim *prim, mgCTexture *tex, float x, float y, mgRect<int> tex_rect, int unused, u8 *rgba);
 
 /**
  *
@@ -1942,7 +2228,7 @@ void DrawMenuTilePattern(mgCDrawPrim *prim, mgCTexture *tex, float x, float y, m
  * @address 0x2261D0
  * @size 0xE0
  */
-void DrawMenuMainFrmImg(int &tex_block, mgRect<int> put_rect, mgRect<int> tex_rect, int unk, int r, int g, int b, int a);
+void DrawMenuMainFrmImg(int &loaded_tex_no, mgRect<int> dest, mgRect<int> source, int red, int green, int blue, int alpha, int unused);
 
 /**
  *
@@ -1952,7 +2238,7 @@ void DrawMenuMainFrmImg(int &tex_block, mgRect<int> put_rect, mgRect<int> tex_re
  * @address 0x2262B0
  * @size 0x10
  */
-u8 GetMenuMainFrameEndFlag();
+int GetMenuMainFrameEndFlag();
 
 /**
  *
@@ -1962,7 +2248,7 @@ u8 GetMenuMainFrameEndFlag();
  * @address 0x2262C0
  * @size 0x10
  */
-float *GetMenuMainFrameLeftTopPos(int unk);
+float *GetMenuMainFrameLeftTopPos(int frame);
 
 /**
  *
@@ -1982,7 +2268,7 @@ float GetMenuMainFrameCount();
  * @address 0x226300
  * @size 0xC0
  */
-void MenuMainFrameModeSet(int mode, int reset);
+void MenuMainFrameModeSet(int mode, int restart);
 
 /**
  *
@@ -2002,7 +2288,17 @@ void MenuMainFrameStep();
  * @address 0x226B40
  * @size 0x4C0
  */
-void MenuMainFrameDraw(int &tex_block, int alpha);
+void MenuMainFrameDraw(int &loaded_tex, int unused);
+
+/**
+ *
+ * Draws the picture inside the main menu frame.
+ *
+ * @mangled MenuMainFrameImgDraw__FRi
+ * @address 0x227000
+ * @size 0x1BC
+ */
+void MenuMainFrameImgDraw(int &tex_block);
 
 /**
  *
@@ -2052,7 +2348,7 @@ void MenuPosDataTypeInit(MENUFORMPARTS_TYPE *part);
  * @address 0x227AC0
  * @size 0x30
  */
-void MenuFormPartsPresetItem(MENUFORMPARTS_TYPE *part, int draw, int item, int sub_item);
+void MenuFormPartsPresetItem(MENUFORMPARTS_TYPE *part, int visible, int item_no, int original_item_no);
 
 /**
  *
@@ -2062,7 +2358,7 @@ void MenuFormPartsPresetItem(MENUFORMPARTS_TYPE *part, int draw, int item, int s
  * @address 0x227C90
  * @size 0x60
  */
-void Func_MallocPartEffectInfo(MENUFORMPARTS_TYPE *part, mgCMemory *stack, int num);
+void Func_MallocPartEffectInfo(MENUFORMPARTS_TYPE *part, mgCMemory *memory, int effect_count);
 
 /**
  *
@@ -2072,7 +2368,7 @@ void Func_MallocPartEffectInfo(MENUFORMPARTS_TYPE *part, mgCMemory *stack, int n
  * @address 0x227CF0
  * @size 0x60
  */
-void Func_SetPartEffectInfo(MENU_PARTS_EFFECT_STRUCT1 *effect, unsigned int type, short *param);
+void Func_SetPartEffectInfo(MENU_PARTS_EFFECT_STRUCT1 *effect, unsigned int kind, short *values);
 
 /**
  *
@@ -2082,7 +2378,7 @@ void Func_SetPartEffectInfo(MENU_PARTS_EFFECT_STRUCT1 *effect, unsigned int type
  * @address 0x229020
  * @size 0x60
  */
-void MenuItemBrdSetInfo(int unk, int top_line, int max_line, int view_line);
+void MenuItemBrdSetInfo(int unused, int pos, int max_line, int view_line);
 
 /**
  *
@@ -2112,7 +2408,7 @@ void MenuItemBrdDraw(float *pos, mgRect<int> clip_rect, int &tex_block, int a, i
  * @address 0x22A030
  * @size 0x810
  */
-void MenuItemModeItemDraw(int &tex_block, mgRect<int> clip_rect, float *pos, MENUFORMPARTS_TYPE *parts, mgCTexture *cursor_tex, mgRect<int> cursor_rect, int unk);
+void MenuItemModeItemDraw(int &tex_block, mgRect<int> clip_rect, float *pos, MENUFORMPARTS_TYPE *parts, mgCTexture *num_tex, mgRect<int> num_rect, int unused_arg);
 
 /**
  *
@@ -2122,7 +2418,7 @@ void MenuItemModeItemDraw(int &tex_block, mgRect<int> clip_rect, float *pos, MEN
  * @address 0x22AF40
  * @size 0x1A0
  */
-void Menu3DivideTextureDraw(mgCDrawPrim *prim, mgRect<int> rect, short *tex_tbl, int unk);
+void Menu3DivideTextureDraw(mgCDrawPrim *prim, mgRect<int> rect, short *tex_tbl, int vertical);
 
 /**
  *
@@ -2163,7 +2459,7 @@ int CheckItemUseVariable(CGameDataUsed *item, CItemUseTarget *target);
  * @address 0x22DB20
  * @size 0xC0
  */
-void Func_MenuItemBrdPrepare(MENUFORMPARTS_TYPE *parts, CGameDataUsed *items, CGameDataUsed *target, int num);
+void Func_MenuItemBrdPrepare(MENUFORMPARTS_TYPE *parts, CGameDataUsed *items, CGameDataUsed *used, int target_kind);
 
 /**
  *
@@ -2173,7 +2469,7 @@ void Func_MenuItemBrdPrepare(MENUFORMPARTS_TYPE *parts, CGameDataUsed *items, CG
  * @address 0x22DBE0
  * @size 0xE0
  */
-void Func_MenuItemBrdPrepare2(MENUFORMPARTS_TYPE *parts, CGameDataUsed *items, CGameDataUsed *target);
+void Func_MenuItemBrdPrepare2(MENUFORMPARTS_TYPE *parts, CGameDataUsed *items, CGameDataUsed *used);
 
 /**
  *
@@ -2183,7 +2479,7 @@ void Func_MenuItemBrdPrepare2(MENUFORMPARTS_TYPE *parts, CGameDataUsed *items, C
  * @address 0x22DCC0
  * @size 0x300
  */
-int NowUseNeedItemCheck(CUserDataManager *user);
+int NowUseNeedItemCheck(CUserDataManager *manager);
 
 /**
  *
@@ -2193,7 +2489,7 @@ int NowUseNeedItemCheck(CUserDataManager *user);
  * @address 0x22DFC0
  * @size 0x250
  */
-void Func_MenuIconDrawPrepare(MENUFORMPARTS_TYPE *part, CGameDataUsed *item, int unk);
+void Func_MenuIconDrawPrepare(MENUFORMPARTS_TYPE *part, CGameDataUsed *item, int need_item);
 
 /**
  *
@@ -2203,7 +2499,7 @@ void Func_MenuIconDrawPrepare(MENUFORMPARTS_TYPE *part, CGameDataUsed *item, int
  * @address 0x22E210
  * @size 0xE0
  */
-void CheckItemBoardFunc_MenuIconDrawPrepare(CUserDataManager *user, MENUFORMPARTS_TYPE *parts);
+void CheckItemBoardFunc_MenuIconDrawPrepare(CUserDataManager *manager, MENUFORMPARTS_TYPE *parts);
 
 /**
  *
@@ -2213,7 +2509,7 @@ void CheckItemBoardFunc_MenuIconDrawPrepare(CUserDataManager *user, MENUFORMPART
  * @address 0x22E2F0
  * @size 0xA0
  */
-void MenuItemBrdScrlBarStep(int top_line, int y, int manner);
+void MenuItemBrdScrlBarStep(int top_line, int height, int mode);
 
 /**
  *
@@ -2243,7 +2539,7 @@ void Func_MenuItemIconSetEffectOne(MENUFORMPARTS_TYPE *part);
  * @address 0x22E780
  * @size 0xD0
  */
-void MenuItemBrdItemIconEffectMalloc(mgCMemory *stack, MENUFORMPARTS_TYPE *parts, int num);
+void MenuItemBrdItemIconEffectMalloc(mgCMemory *memory, MENUFORMPARTS_TYPE *parts, int count);
 
 /**
  *
@@ -2253,7 +2549,7 @@ void MenuItemBrdItemIconEffectMalloc(mgCMemory *stack, MENUFORMPARTS_TYPE *parts
  * @address 0x22EDC0
  * @size 0x3B0
  */
-int MenuCapture(int tex_block, mgCMemory *stack, int unk);
+int MenuCapture(int block, mgCMemory *stack, int draw);
 
 /**
  *
@@ -2273,7 +2569,7 @@ void SetBGFrameForMenu(int tex_block, char *tex_name);
  * @address 0x230F80
  * @size 0x70
  */
-CStarDust *CheckNotRunStarDust(CStarDust *star, int num);
+CStarDust *CheckNotRunStarDust(CStarDust *dusts, int count);
 
 /**
  *
@@ -2283,7 +2579,7 @@ CStarDust *CheckNotRunStarDust(CStarDust *star, int num);
  * @address 0x230FF0
  * @size 0x60
  */
-int CheckRunStarDust(CStarDust *star, int num);
+int CheckRunStarDust(CStarDust *dusts, int count);
 
 /**
  *
@@ -2293,7 +2589,7 @@ int CheckRunStarDust(CStarDust *star, int num);
  * @address 0x2315D0
  * @size 0x70
  */
-void InitBuildUpInfoEffect(mgCMemory *stack, mgCTexture *tex, int num, float up_limit);
+void InitBuildUpInfoEffect(mgCMemory *memory, mgCTexture *tex, int num, float up_limit);
 
 /**
  *
@@ -2364,7 +2660,7 @@ void DrawFishBoiledEffect();
  * @address 0x231BF0
  * @size 0xE0
  */
-void SetEffectSpectolBreak(mgCMemory *stack, CMenuEffect *effect, int item);
+void SetEffectSpectolBreak(mgCMemory *memory, CMenuEffect *effect, int item);
 
 /**
  *
@@ -2374,7 +2670,7 @@ void SetEffectSpectolBreak(mgCMemory *stack, CMenuEffect *effect, int item);
  * @address 0x231CD0
  * @size 0x100
  */
-void SetEffectSpectolFusion(mgCMemory *stack, CMenuEffect **effect, CGameDataUsed *item, int unk);
+void SetEffectSpectolFusion(mgCMemory *memory, CMenuEffect **effect, CGameDataUsed *item, int is_fusion);
 
 /**
  *
@@ -2390,6 +2686,50 @@ void SetEffectSpectolFusion(mgCMemory *stack, CMenuEffect **effect, CGameDataUse
  */
 template <class T>
 void PrimQuad(mgCDrawPrim *prim, mgRect<T> put_rect, mgRect<int> tex_rect);
+
+/**
+ *
+ * Float rectangle passed by value to the rectangle primitive.
+ *
+ */
+struct mgRect_f_ {
+    float left;   /**< Left coordinate. */
+    float top;    /**< Top coordinate. */
+    float right;  /**< Width from the left coordinate. */
+    float bottom; /**< Height from the top coordinate. */
+} __attribute__((aligned(16)));
+
+/**
+ *
+ * Integer texture rectangle passed by value to the rectangle primitive.
+ *
+ */
+struct mgRect_i_ {
+    int left;   /**< Left texel. */
+    int top;    /**< Top texel. */
+    int right;  /**< Width in texels. */
+    int bottom; /**< Height in texels. */
+} __attribute__((aligned(16)));
+
+/**
+ *
+ * Draws the first and opposite textured corners of a float rectangle.
+ *
+ * @mangled PrimQuad_f___FP11mgCDrawPrim9mgRect_f_9mgRect_i_
+ * @address 0x234B20
+ * @size 0xB0
+ */
+void PrimQuad_f_(mgCDrawPrim *prim, mgRect_f_ rect, mgRect_i_ tex_rect);
+
+/**
+ *
+ * Draws the first and opposite textured corners of an integer rectangle.
+ *
+ * @mangled PrimQuad_i___FP11mgCDrawPrim9mgRect_i_9mgRect_i_
+ * @address 0x234BD0
+ * @size 0xB0
+ */
+void PrimQuad_i_(mgCDrawPrim *prim, mgRect_i_ rect, mgRect_i_ tex_rect);
 
 /**
  *
@@ -2487,14 +2827,14 @@ extern int *menu_randam_line_draw_postbl;
  * Non-zero to draw the menu cursor reversed.
  *
  */
-extern u8 MenuCursorReverseFlag;
+extern int MenuCursorReverseFlag;
 
 /**
  *
- * Way the item board scrolls: 0 eases, 1 jumps.
+ * Way the item board scrolls, a MENU_ITEM_BRD_CALC.
  *
  */
-extern u8 MenuItemBrdCalcManner;
+extern s8 MenuItemBrdCalcManner;
 
 /**
  *
@@ -2516,3 +2856,59 @@ extern CMenuPosDataManage *MenuPosData;
  *
  */
 extern mgCTexture *MenuFrameTex;
+
+/**
+ *
+ * Holds the destination rectangle of the main menu lens frame.
+ *
+ */
+extern mgRect<int> MenuMainFrame_PutRect;
+
+/**
+ *
+ * Holds the destination rectangle of the captured main menu image.
+ *
+ */
+extern mgRect<int> MenuMainIMG_PutRect;
+
+/**
+ *
+ * Gives the texture rectangle used by menu sparkles.
+ *
+ */
+extern mgRect<int> star_light;
+
+/**
+ *
+ * Gives the texture rectangle of an item-board cell.
+ *
+ */
+extern mgRect<int> MenuItemBrdKomaRect;
+
+/**
+ *
+ * Gives the upper item-board scroll bar texture rectangle.
+ *
+ */
+extern mgRect<int> ItemBoardScrlBar1;
+
+/**
+ *
+ * Gives the middle item-board scroll bar texture rectangle.
+ *
+ */
+extern mgRect<int> ItemBoardScrlBar2;
+
+/**
+ *
+ * Gives the lower item-board scroll bar texture rectangle.
+ *
+ */
+extern mgRect<int> ItemBoardScrlBar3;
+
+/**
+ *
+ * Gives the item-board selection cursor texture rectangle.
+ *
+ */
+extern mgRect<int> ItemBoardCursor;

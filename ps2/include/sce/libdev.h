@@ -1,5 +1,10 @@
 #pragma once
 
+/**
+ * @file
+ * Declares device control and communication functions.
+ */
+
 #include "common.h"
 
 extern "C" {
@@ -28,5 +33,4 @@ void sceDevConsAttribute(int handle, u_char attributes);
  * Draws a development console.
  */
 void sceDevConsDraw(int handle);
-
 }

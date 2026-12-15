@@ -4,21 +4,16 @@
 
 #include <libvu0.h>
 
+#include "mg_frame.hpp"
+#include "mg_memory.hpp"
+#include "mg_texture.hpp"
+#include "mg_visual.hpp"
+
 /**
  * @file
- * Declares the engine's model data sets: the MDS scene and MDT model file formats, the loader that
- * turns a scene into a table of frames with visuals attached, the base of every visual, and the
- * builder that writes an MDT model in memory.
+ * Declares the engine's model data sets: the MDS scene file format, the loader that turns a scene
+ * into a table of frames with visuals attached, and the builder that writes an MDT model in memory.
  */
-
-class mgCMemory;
-class mgCFrame;
-class mgCVisualMDT;
-class mgCTextureManager;
-class mgCDrawManager;
-class mgCDrawEnv;
-class mgRENDER_INFO;
-struct mgMaterial;
 
 /**
  *
@@ -63,83 +58,18 @@ enum mgMDTDataType {
 
 /**
  *
- * Starts an MDT model: the counts of each data section and their byte offsets from this header.
- *
- */
-struct MDT_HEADER {
-    char magic[4];    /**< Identifies the file as a model: "MDT". */
-    int header_size;  /**< Size of this header in bytes. */
-    int unk_08;
-    int vertex_num;   /**< Number of vertex positions. */
-    int vertex_ofs;   /**< Byte offset from the header to the vertex positions. */
-    int normal_num;   /**< Number of normal vectors. */
-    int normal_ofs;   /**< Byte offset from the header to the normal vectors. */
-    int colour_num;   /**< Number of per-vertex colours. */
-    int colour_ofs;   /**< Byte offset from the header to the per-vertex colours. */
-    int faces_size;   /**< Size in bytes of the face section. */
-    int faces_ofs;    /**< Byte offset from the header to the face section. */
-    int uv_num;       /**< Number of texture coordinates. */
-    int uv_ofs;       /**< Byte offset from the header to the texture coordinates. */
-    int material_num; /**< Number of material records. */
-    int material_ofs; /**< Byte offset from the header to the material records. */
-    int unk_3c;
-};
-STATIC_ASSERT(sizeof(MDT_HEADER) == 0x40);
-
-/**
- *
- * Describes one material of an MDT model: its colours and the name of the texture it draws with.
- *
- */
-struct MDT_MATERIAL_ {
-    sceVu0FVECTOR diffuse; /**< Colour the material is drawn with. */
-    float unk_10[4];
-    float unk_20[4];
-    float unk_30;
-    char texture[32];      /**< Name of the texture the material draws with. */
-    int unk_54;
-    float unk_58;
-    float unk_5c;
-};
-STATIC_ASSERT(sizeof(MDT_MATERIAL_) == 0x60);
-
-/**
- *
- * Starts the face section of an MDT model, which holds one FACES_ID record per primitive.
- *
- */
-struct MDT_FACES {
-    int unk_00;
-    int header_size; /**< Size of this header in bytes; the first FACES_ID record follows it. */
-    int prim_num;    /**< Number of FACES_ID records in the section. */
-    int unk_0c;
-};
-STATIC_ASSERT(sizeof(MDT_FACES) == 0x10);
-
-/**
- *
- * One primitive of an MDT model's face section: a run of vertex indices drawn with one material.
- *
- */
-struct FACES_ID {
-    int type;     /**< Primitive flags, which set how many indices make one face. */
-    int face_num; /**< Number of faces in the primitive. */
-    int material; /**< Index of the material the primitive is drawn with. */
-    int index[1]; /**< Vertex indices, as many as the faces need. */
-};
-
-/**
- *
  * Starts an MDS scene file: the number of objects and where the first object record lies.
  *
  */
 struct MDS_HEADER {
-    int unk_00;
-    int unk_04;
+    int   unk_00;
+    int   unk_04;
     u_int object_num; /**< Number of object records in the scene. */
-    int object_ofs;   /**< Byte offset from this header to the first object record. */
+    int   object_ofs; /**< Byte offset from this header to the first object record. */
 };
+
 STATIC_ASSERT(sizeof(MDS_HEADER) == 0x10);
+PORT_RECORD_ASSERT(sizeof(MDS_HEADER) == 0x10);
 
 /**
  *
@@ -147,14 +77,16 @@ STATIC_ASSERT(sizeof(MDS_HEADER) == 0x10);
  *
  */
 struct MDTOBJ_HEADER {
-    int unk_00;
-    int size;               /**< Size of this record in bytes, which leads to the next record. */
-    char name[32];          /**< Name of the object, which also carries its attribute text. */
-    int mdt_ofs;            /**< Byte offset from the scene header to the object's MDT model, or zero for none. */
-    int parent;             /**< Index of the parent object, or a negative value for none. */
+    int           unk_00;
+    int           size;     /**< Size of this record in bytes, which leads to the next record. */
+    char          name[32]; /**< Name of the object, which also carries its attribute text. */
+    int           mdt_ofs;  /**< Byte offset from the scene header to the object's MDT model, or zero for none. */
+    int           parent;   /**< Index of the parent object, or a negative value for none. */
     sceVu0FMATRIX matrix;   /**< Transform of the object relative to its parent. */
 };
+
 STATIC_ASSERT(sizeof(MDTOBJ_HEADER) == 0x70);
+PORT_RECORD_ASSERT(sizeof(MDTOBJ_HEADER) == 0x70);
 
 /**
  *
@@ -162,9 +94,10 @@ STATIC_ASSERT(sizeof(MDTOBJ_HEADER) == 0x70);
  *
  */
 struct mgCreateVisualType {
-    int type;   /**< Visual class to build, from mgVisualCreateType; MG_VISUAL_CREATE_END ends the table. */
+    int   type; /**< Visual class to build, from mgVisualCreateType; MG_VISUAL_CREATE_END ends the table. */
     char *name; /**< Object name the entry applies to, an empty name for every other object, or NULL to end the table. */
 };
+
 STATIC_ASSERT(sizeof(mgCreateVisualType) == 0x8);
 
 /**
@@ -173,163 +106,17 @@ STATIC_ASSERT(sizeof(mgCreateVisualType) == 0x8);
  *
  */
 struct mgLoadData {
-    MDS_HEADER *mds;                      /**< Scene file to load. */
-    mgCMemory *memory;                    /**< Memory the frames, visuals and model data are allocated from. */
-    mgCMemory *work_memory;               /**< Memory the visuals use while they are being built. */
-    mgCreateVisualType *visual_type;      /**< Table choosing the visual class per object, or NULL for the default. */
-    mgCTextureManager *texture_manager;   /**< Texture manager the materials look textures up in, or NULL for the global one. */
-    u_int *weight;                        /**< Vertex weight data for motion models, or NULL. */
-    float (*matrix)[4][4];                /**< Matrices copied into a frame table when its frames are exchanged, or NULL. */
+    MDS_HEADER         *mds;             /**< Scene file to load. */
+    mgCMemory          *memory;          /**< Memory the frames, visuals and model data are allocated from. */
+    mgCMemory          *work_memory;     /**< Memory the visuals use while they are being built. */
+    mgCreateVisualType *visual_type;     /**< Table choosing the visual class per object, or NULL for the default. */
+    mgCTextureManager  *texture_manager; /**< Texture manager the materials look textures up in, or NULL for the global one. */
+    u_int              *weight;          /**< Vertex weight data for motion models, or NULL. */
+    float (*matrix)[4][4];               /**< Matrices copied into a frame table when its frames are exchanged, or NULL. */
     int unk_1c[9];
 };
+
 STATIC_ASSERT(sizeof(mgLoadData) == 0x40);
-
-/**
- *
- * Base of everything a frame can draw: the draw settings shared by all visuals and the calls a frame makes on its visual.
- *
- */
-class mgCVisual {
-public:
-    int unk_00;
-    mgCDrawEnv *draw_env;               /**< Draw environment the visual is drawn with, or NULL for the render info's own. */
-    mgCTextureManager *texture_manager; /**< Texture manager the visual's textures come from, or NULL for the global one. */
-    u_int prmode;                       /**< Value the visual writes to the GS PRMODE register. */
-    int vu1_base;                       /**< VU1 memory base address sent with the VIF BASE command. */
-    int vu1_offset;                     /**< VU1 double-buffer offset sent with the VIF OFFSET command. */
-    int unk_18;
-
-    /**
-     * Creates a visual with its draw settings cleared.
-     *
-     * @mangled __ct__9mgCVisualFv
-     */
-    mgCVisual() { Initialize(); }
-
-    /**
-     * Returns the kind of this visual.
-     *
-     * @mangled Iam__9mgCVisualFv
-     * @address 0x133DC0
-     * @size 0x10
-     */
-    virtual int Iam() { return MG_VISUAL_KIND_VISUAL; }
-
-    /**
-     * Returns the number of materials the visual has.
-     *
-     * @mangled GetMaterialNum__9mgCVisualFv
-     * @address 0x134980
-     * @size 0x10
-     */
-    virtual int GetMaterialNum() { return 0; }
-
-    /**
-     * Returns the visual's material table, or NULL if it has none.
-     *
-     * @mangled GetpMaterial__9mgCVisualFv
-     * @address 0x134990
-     * @size 0x10
-     */
-    virtual mgMaterial *GetpMaterial() { return NULL; }
-
-    /**
-     * Returns one of the visual's materials, or NULL if the index is out of range.
-     *
-     * @mangled GetMaterial__9mgCVisualFi
-     * @address 0x1349A0
-     * @size 0x10
-     */
-    virtual mgMaterial *GetMaterial(int index) { return NULL; }
-
-    /**
-     * Returns a copy of the visual allocated from memory; a visual with nothing to copy returns itself.
-     *
-     * @mangled Copy__9mgCVisualFP9mgCMemory
-     * @address 0x133DD0
-     * @size 0x10
-     */
-    virtual mgCVisual *Copy(mgCMemory *memory) { return this; }
-
-    /**
-     * Writes the visual's bounding box and returns non-zero if it has one.
-     *
-     * @mangled CreateBBox__9mgCVisualFPfPfPA4_f
-     * @address 0x1349B0
-     * @size 0x10
-     */
-    virtual int CreateBBox(float *max, float *min, float (*matrix)[4]) { return 0; }
-
-    /**
-     * Writes the packet that sets up drawing the visual and returns its length in quadwords.
-     *
-     * @mangled CreateRenderInfoPacket__9mgCVisualFPUiPA4_fP13mgRENDER_INFO
-     * @address 0x1349C0
-     * @size 0x10
-     */
-    virtual int CreateRenderInfoPacket(u_int *packet, float (*matrix)[4], mgRENDER_INFO *info) { return 0; }
-
-    /**
-     * Builds the visual's draw packet ahead of time and returns its size.
-     *
-     * @mangled CreatePacket__9mgCVisualFP9mgCMemoryP9mgCMemory
-     * @address 0x134970
-     * @size 0x10
-     */
-    virtual int CreatePacket(mgCMemory *memory, mgCMemory *work_memory) { return 0; }
-
-    /**
-     * Draws the visual through the draw manager with no packet of the caller's.
-     *
-     * @mangled Draw__9mgCVisualFPA4_fP14mgCDrawManager
-     * @address 0x1349E0
-     * @size 0x40
-     */
-    virtual void Draw(float (*matrix)[4], mgCDrawManager *draw_manager) { Draw(NULL, matrix, draw_manager); }
-
-    /**
-     * Writes the visual into a packet and returns the number of quadwords written.
-     *
-     * @mangled Draw__9mgCVisualFPUiPA4_fP14mgCDrawManager
-     * @address 0x1349D0
-     * @size 0x10
-     */
-    virtual int Draw(u_int *packet, float (*matrix)[4], mgCDrawManager *draw_manager) { return 0; }
-
-    /**
-     * Clears the visual's draw settings.
-     *
-     * @mangled Initialize__9mgCVisualFv
-     * @address 0x133440
-     * @size 0x20
-     */
-    virtual void Initialize() {
-        unk_00 = 0;
-        draw_env = NULL;
-        texture_manager = NULL;
-        vu1_offset = 0;
-        vu1_base = 0;
-    }
-
-    /**
-     * Returns the visual's texture manager, or the global one if it has none.
-     *
-     * @mangled GetTextureManager__9mgCVisualFv
-     * @address 0x13EE90
-     * @size 0x30
-     */
-    mgCTextureManager *GetTextureManager();
-
-    /**
-     * Writes a copy of a draw environment adjusted by the render info's settings and returns its length in quadwords.
-     *
-     * @mangled SetDrawEnvGifTag__9mgCVisualFP1P13mgRENDER_INFOP10mgCDrawEnv
-     * @address 0x13EEC0
-     * @size 0x270
-     */
-    int SetDrawEnvGifTag(u_long128 *packet, mgRENDER_INFO *info, mgCDrawEnv *draw_env);
-};
-STATIC_ASSERT(sizeof(mgCVisual) == 0x20);
 
 /**
  *
@@ -338,21 +125,43 @@ STATIC_ASSERT(sizeof(mgCVisual) == 0x20);
  */
 class mgCMDTBuilder {
 public:
-    mgCMemory *memory;      /**< Memory the model is written into. */
-    MDT_HEADER *header;     /**< Header of the model being written. */
-    char *end;              /**< End of the model written so far. */
-    char *data;             /**< Write position inside the open data section. */
-    int data_num;           /**< Number of entries written to the open data section. */
-    MDT_FACES *faces;       /**< Header of the face section. */
-    FACES_ID *prim;         /**< Primitive being written. */
-    int index_num;          /**< Number of indices added to the primitive. */
-    int face_index_num;     /**< Number of indices that make one face of the primitive. */
-    int *index;             /**< Write position for the next index of the face section. */
-    int data_type;          /**< Section open for writing, from mgMDTDataType. */
-    int unk_2c;
+    mgCMemory  *memory; /**< Memory the model is written into. */
+    MDT_HEADER *header; /**< Header of the model being written. */
+
+    union {
+        char *end;    /**< End of the model data written so far. */
+        uptr  cursor; /**< End offset viewed as an integer. */
+    }; /**< End of the model written so far. */
+
+    union {
+        char          *data;            /**< Start of the open data section. */
+        u_long128     *data_cursor;     /**< Next quadword in the open section. */
+        MDT_MATERIAL_ *material_cursor; /**< Next material in the open section. */
+    }; /**< Write position inside the open data section. */
+
+    int data_num; /**< Number of entries written to the open data section. */
+
+    union {
+        MDT_FACES *faces;           /**< Face section header. */
+        uptr       face_block_addr; /**< Face section address viewed as an integer. */
+    }; /**< Header of the face section. */
+
+    FACES_ID *prim;           /**< Primitive being written. */
+    int       index_num;      /**< Number of indices added to the primitive. */
+    int       face_index_num; /**< Number of indices that make one face of the primitive. */
+
+    union {
+        int *index;       /**< Next face index to write. */
+        int *face_cursor; /**< Next face section word to write. */
+        uptr face_end;    /**< End of face data viewed as an integer. */
+    }; /**< Write position for the next index of the face section. */
+
+    int           data_type; /**< Section open for writing, from mgMDTDataType. */
+    int           unk_2c;
     MDT_MATERIAL_ material; /**< Material record written by SetMaterial. */
 
     /**
+     *
      * Starts a model in memory, writing its header.
      *
      * @mangled Begin__13mgCMDTBuilderFP9mgCMemory
@@ -362,6 +171,7 @@ public:
     void Begin(mgCMemory *memory);
 
     /**
+     *
      * Ends the model, keeping the memory it was written into, and returns its header.
      *
      * @mangled End__13mgCMDTBuilderFv
@@ -371,6 +181,7 @@ public:
     MDT_HEADER *End();
 
     /**
+     *
      * Ends the model and attaches it to a frame through a visual, setting the frame's bounds and attributes.
      *
      * @mangled End__13mgCMDTBuilderFP8mgCFrameP12mgCVisualMDTP10mgLoadData
@@ -380,6 +191,7 @@ public:
     void End(mgCFrame *frame, mgCVisualMDT *visual, mgLoadData *load);
 
     /**
+     *
      * Opens a data section of the type given by mgMDTDataType, if none is open.
      *
      * @mangled BeginData__13mgCMDTBuilderFi
@@ -389,6 +201,7 @@ public:
     void BeginData(int type);
 
     /**
+     *
      * Adds one vector to the open vertex, normal, texture-coordinate or colour section.
      *
      * @mangled SetData__13mgCMDTBuilderFPf
@@ -398,6 +211,7 @@ public:
     void SetData(float *vector);
 
     /**
+     *
      * Adds one vector, given by its components, to the open data section.
      *
      * @mangled SetData__13mgCMDTBuilderFffff
@@ -407,6 +221,7 @@ public:
     void SetData(float x, float y, float z, float w);
 
     /**
+     *
      * Adds one material with a colour and a texture name to the open material section.
      *
      * @mangled SetMaterial__13mgCMDTBuilderFPfPc
@@ -416,6 +231,7 @@ public:
     void SetMaterial(float *colour, char *texture);
 
     /**
+     *
      * Closes the open data section, recording its count and offset in the header.
      *
      * @mangled EndData__13mgCMDTBuilderFv
@@ -425,6 +241,7 @@ public:
     void EndData();
 
     /**
+     *
      * Starts the face section.
      *
      * @mangled BeginFaces__13mgCMDTBuilderFv
@@ -434,6 +251,7 @@ public:
     void BeginFaces();
 
     /**
+     *
      * Ends the face section, recording its size in the header.
      *
      * @mangled EndFaces__13mgCMDTBuilderFv
@@ -443,6 +261,7 @@ public:
     void EndFaces();
 
     /**
+     *
      * Starts a primitive of the given type, drawn with the given material.
      *
      * @mangled BeginPrim__13mgCMDTBuilderFii
@@ -452,15 +271,17 @@ public:
     void BeginPrim(int type, int material);
 
     /**
+     *
      * Adds one vertex index to the primitive.
      *
      * @mangled AddFace__13mgCMDTBuilderFi
      * @address 0x134890
      * @size 0x30
      */
-    void AddFace(int index);
+    void AddFace(int vertex);
 
     /**
+     *
      * Ends the primitive, recording its face count.
      *
      * @mangled EndPrim__13mgCMDTBuilderFv
@@ -469,9 +290,11 @@ public:
      */
     void EndPrim();
 };
+
 STATIC_ASSERT(sizeof(mgCMDTBuilder) == 0x90);
 
 /**
+ *
  * Reads the attribute text after "--" in a frame's name into its frame attributes, and does the
  * same for its children when asked.
  *
@@ -482,6 +305,7 @@ STATIC_ASSERT(sizeof(mgCMDTBuilder) == 0x90);
 void mgSetFrameAttr(mgCFrame *frame, int recursive);
 
 /**
+ *
  * Loads a scene into a table of frames, building each object's visual, and returns the first frame.
  *
  * @mangled mgLoadMDSFile__FP10MDS_HEADERP9mgCMemoryP18mgCreateVisualTypeP17mgCTextureManager
@@ -491,6 +315,7 @@ void mgSetFrameAttr(mgCFrame *frame, int recursive);
 mgCFrame *mgLoadMDSFile(MDS_HEADER *mds, mgCMemory *memory, mgCreateVisualType *visual_type, mgCTextureManager *texture_manager);
 
 /**
+ *
  * Loads the scene a load description names into a table of frames and returns the first frame.
  *
  * @mangled mgLoadMDSFile__FP10mgLoadData
@@ -500,6 +325,7 @@ mgCFrame *mgLoadMDSFile(MDS_HEADER *mds, mgCMemory *memory, mgCreateVisualType *
 mgCFrame *mgLoadMDSFile(mgLoadData *load);
 
 /**
+ *
  * Writes the bounding box and bounding sphere of a run of vertices; the sphere's fourth component is its radius.
  *
  * @mangled mgCreateBBoxSphere__FPfPfPfPA4_fi
@@ -509,6 +335,7 @@ mgCFrame *mgLoadMDSFile(mgLoadData *load);
 void mgCreateBBoxSphere(float *max, float *min, float *sphere, float (*vertex)[4], int vertex_num);
 
 /**
+ *
  * Copies a frame and its hierarchy into memory, copying the visuals when asked, and returns the copy.
  *
  * @mangled mgCopyFrame__FP8mgCFrameP9mgCMemoryi

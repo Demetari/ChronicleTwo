@@ -22,6 +22,21 @@ struct HELP_MES_INFO {
     s32 x;             /**< Screen x of the window's frame when fukidashi_pos is negative. */
     s32 y;             /**< Screen y of the window's frame when fukidashi_pos is negative. */
     s32 fukidashi_pos; /**< Screen slot the window is forced into; negative to place it at x and y. */
+
+    /**
+     *
+     * Clears the active help message request.
+     *
+     */
+    HELP_MES_INFO() {
+        time = 0;
+        mes_no = -1;
+        fukidashi_pos = -1;
+        show = false;
+        y = 0;
+        x = 0;
+        created = false;
+    }
 };
 
 STATIC_ASSERT(sizeof(HELP_MES_INFO) == 0x1C);
@@ -34,27 +49,18 @@ STATIC_ASSERT(sizeof(HELP_MES_INFO) == 0x1C);
  * @address 0x31E310
  * @size 0x90
  */
-void LoadHelpMes(u_long128 *buffer);
+void LoadHelpMes(u_long128 *scratch);
 
 /**
  *
- * Returns the request for the help message window.
- *
- * @mangled GetHepMesInfo__Fv
- * @address 0x31E3A0
- * @size 0x10
- */
-HELP_MES_INFO *GetHepMesInfo();
-
-/**
- *
- * Resets the help message window and clears any request, once the help message file is loaded.
+ * Resets the help message window, gives it a texture block and clears any request, once the help
+ * message file is loaded.
  *
  * @mangled CreateHelpMes__Fi
  * @address 0x31E3B0
  * @size 0x43C
  */
-void CreateHelpMes(int tex_no);
+void CreateHelpMes(int texture_block);
 
 /**
  *

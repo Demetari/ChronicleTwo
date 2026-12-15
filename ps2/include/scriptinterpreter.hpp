@@ -25,11 +25,11 @@ enum SPI_STACK_TYPE {
  *
  */
 enum SPI_LIMIT {
-    SPI_HASH_BUCKET_COUNT = 101,    /**< Number of hash chains of tag names. */
-    SPI_HASH_TAG_MAX = 128,         /**< Number of tags at which the hash chains are no longer built. */
-    SPI_STACK_SIZE = 64,            /**< Number of arguments one tag may have. */
-    SPI_STRING_BUFF_SIZE = 0x2800,  /**< Number of bytes of string argument text one tag may have. */
-    SPI_TOKEN_SIZE = 0x100,         /**< Number of bytes in the local buffers that hold one word of a text script or the argument types of a binary tag. */
+    SPI_HASH_BUCKET_COUNT = 101,   /**< Number of hash chains of tag names. */
+    SPI_HASH_TAG_MAX = 128,        /**< Number of tags at which the hash chains are no longer built. */
+    SPI_STACK_SIZE = 64,           /**< Number of arguments one tag may have. */
+    SPI_STRING_BUFF_SIZE = 0x2800, /**< Number of bytes of string argument text one tag may have. */
+    SPI_TOKEN_SIZE = 0x100,        /**< Number of bytes in the local buffers that hold one word of a text script or the argument types of a binary tag. */
 };
 
 /**
@@ -55,6 +55,7 @@ public:
     int   position; /**< Offset of the next byte to read. */
 
     /**
+     *
      * Copies characters into a line buffer until a terminator string is met,
      * and passes over the terminator; gives 1 when the terminator was found
      * and 0 when the text ran out first.
@@ -66,6 +67,7 @@ public:
     int GetLine(char *line, int line_size, char *terminator);
 
     /**
+     *
      * Reads the next byte of the text and moves past it, giving 0 once the
      * read has gone past the end of the text.
      *
@@ -74,12 +76,13 @@ public:
      * @size 0x34
      */
     int get(int *c) {
-        *c = (u8)buffer[position];
+        *c = (u8) buffer[position];
         position++;
         return size >= position;
     }
 
     /**
+     *
      * Constructs a reader with no text.
      *
      * @mangled __ct__9input_strFv
@@ -93,6 +96,7 @@ public:
     }
 
     /**
+     *
      * Steps back over the byte read last, so that it is read again.
      *
      * @mangled back__9input_strFv
@@ -105,6 +109,7 @@ public:
         }
     }
 };
+
 STATIC_ASSERT(sizeof(input_str) == 0xC);
 
 /**
@@ -114,6 +119,7 @@ STATIC_ASSERT(sizeof(input_str) == 0xC);
  */
 struct SPI_STACK {
     int type; /**< Kind of value held, an SPI_STACK_TYPE. */
+
     union {
         int   integer; /**< Value of an integer argument. */
         float real;    /**< Value of a floating-point argument. */
@@ -121,6 +127,7 @@ struct SPI_STACK {
     } value;           /**< Value of the argument. */
 
     /**
+     *
      * Copies another argument over this one.
      *
      * @mangled __as__9SPI_STACKFRC9SPI_STACK
@@ -129,15 +136,18 @@ struct SPI_STACK {
      */
     SPI_STACK &operator=(const SPI_STACK &other) {
         type = other.type;
-        value.integer = other.value.integer;
+        value.string = other.value.string;
         return *this;
     }
 };
+
 STATIC_ASSERT(sizeof(SPI_STACK) == 0x8);
 
 /**
+ *
  * Routine that a script tag calls with its arguments and their count;
  * the interpreter ignores what it gives back.
+ *
  */
 typedef int (*SPI_TAG_FUNCTION)(SPI_STACK *stack, int argument_count);
 
@@ -150,6 +160,7 @@ struct SPI_TAG_PARAM {
     char            *name;     /**< Name of the tag, compared case-sensitively; in a text script it begins with a letter from 'A' to 'Z'. */
     SPI_TAG_FUNCTION function; /**< Routine called with the arguments of the tag, or null to ignore it. */
 };
+
 STATIC_ASSERT(sizeof(SPI_TAG_PARAM) == 0x8);
 
 /**
@@ -163,6 +174,7 @@ struct SPI_TAG_HASH {
     int           index; /**< Index of the tag in the tag table. */
     int           unk_c;
 };
+
 STATIC_ASSERT(sizeof(SPI_TAG_HASH) == 0x10);
 
 /**
@@ -172,23 +184,24 @@ STATIC_ASSERT(sizeof(SPI_TAG_HASH) == 0x10);
  */
 class CScriptInterpreter : public input_str {
 public:
-    int            stack_count;              /**< Number of arguments on the stack. */
-    int            stack_size;               /**< Number of arguments the stack can hold. */
-    SPI_STACK     *stack;                    /**< Arguments of the current tag. */
-    int            string_buff_size;         /**< Number of bytes in the string buffer. */
-    char          *string_buff_next;         /**< Next free byte of the string buffer. */
-    char          *string_buff;              /**< Storage for the text of string arguments. */
-    int            binary;                   /**< Non-zero when the script is in binary form. */
-    int            tag_count;                /**< Number of entries in the tag table. */
-    SPI_TAG_PARAM *tag;                      /**< Tags the interpreter recognises. */
-    SPI_TAG_HASH **hash_table;               /**< Hash chains of the tag names, or null to search the tag table in order. */
+    int            stack_count;      /**< Number of arguments on the stack. */
+    int            stack_size;       /**< Number of arguments the stack can hold. */
+    SPI_STACK     *stack;            /**< Arguments of the current tag. */
+    int            string_buff_size; /**< Number of bytes in the string buffer. */
+    char          *string_buff_next; /**< Next free byte of the string buffer. */
+    char          *string_buff;      /**< Storage for the text of string arguments. */
+    int            binary;           /**< Non-zero when the script is in binary form. */
+    int            tag_count;        /**< Number of entries in the tag table. */
+    SPI_TAG_PARAM *tag;              /**< Tags the interpreter recognises. */
+    SPI_TAG_HASH **hash_table;       /**< Hash chains of the tag names, or null to search the tag table in order. */
     u8             unk_34[0xC];
-    SPI_TAG_HASH  *hash_buckets[SPI_HASH_BUCKET_COUNT];       /**< First link of each hash chain. */
+    SPI_TAG_HASH  *hash_buckets[SPI_HASH_BUCKET_COUNT]; /**< First link of each hash chain. */
     u8             unk_1d4[0xC];
-    SPI_TAG_HASH   hash_entries[SPI_HASH_TAG_MAX];       /**< Links of the hash chains, one per tag. */
+    SPI_TAG_HASH   hash_entries[SPI_HASH_TAG_MAX]; /**< Links of the hash chains, one per tag. */
     u8             unk_9e0[0x4F0];
 
     /**
+     *
      * Pushes one argument onto the stack, unless the stack is full.
      *
      * @mangled PushStack__18CScriptInterpreterF9SPI_STACK
@@ -198,6 +211,7 @@ public:
     void PushStack(SPI_STACK argument);
 
     /**
+     *
      * Reads the next tag and its arguments out of the script and, when asked,
      * calls the routine of the tag; gives the index of the tag, or a negative
      * value at the end of the script.
@@ -209,6 +223,7 @@ public:
     int GetNextTAG(int call);
 
     /**
+     *
      * Gives the interpreter the storage for the arguments of a tag, and empties it.
      *
      * @mangled SetStack__18CScriptInterpreterFP9SPI_STACKi
@@ -222,6 +237,7 @@ public:
     }
 
     /**
+     *
      * Gives the interpreter the storage for the text of string arguments, and empties it.
      *
      * @mangled SetStringBuff__18CScriptInterpreterFPci
@@ -235,6 +251,7 @@ public:
     }
 
     /**
+     *
      * Reads every tag of the script and calls the routine of each.
      *
      * @mangled Run__18CScriptInterpreterFv
@@ -244,6 +261,7 @@ public:
     void Run();
 
     /**
+     *
      * Gives the hash chain, from 0 to 100, that a tag name belongs to.
      *
      * @mangled hash__18CScriptInterpreterFPc
@@ -253,6 +271,7 @@ public:
     int hash(char *name);
 
     /**
+     *
      * Gives the interpreter the table of tags it recognises, and builds the hash
      * chains of their names when the table has fewer than 128 entries.
      *
@@ -263,6 +282,7 @@ public:
     void SetTag(SPI_TAG_PARAM *tags);
 
     /**
+     *
      * Points the interpreter at the script it is to read, telling a binary script
      * by its "BIN" header and blanking the comments out of a text script.
      *
@@ -273,6 +293,7 @@ public:
     void SetScript(char *script, int script_size);
 
     /**
+     *
      * Constructs an interpreter with no script, stack or tags.
      *
      * @mangled __ct__18CScriptInterpreterFv
@@ -282,6 +303,7 @@ public:
     CScriptInterpreter();
 
     /**
+     *
      * Reads the arguments of a tag out of a binary script onto the stack, and
      * gives their number.
      *
@@ -292,6 +314,7 @@ public:
     int GetArgBin();
 
     /**
+     *
      * Reads the comma-separated arguments of a tag, up to its semicolon, out of
      * a text script onto the stack, and gives their number.
      *
@@ -302,6 +325,7 @@ public:
     int GetArg();
 
     /**
+     *
      * Reads the name of the next tag and finds its index in the tag table, or -1
      * for a name it does not know; gives 0 at the end of the script.
      *
@@ -311,9 +335,11 @@ public:
      */
     int SearchCommand(int *tag_index);
 };
+
 STATIC_ASSERT(sizeof(CScriptInterpreter) == 0xED0);
 
 /**
+ *
  * Gives an argument as an integer, converting a floating-point one, or 0 for
  * any other kind of argument.
  *
@@ -324,6 +350,7 @@ STATIC_ASSERT(sizeof(CScriptInterpreter) == 0xED0);
 int spiGetStackInt(SPI_STACK *stack);
 
 /**
+ *
  * Gives an argument as a floating-point value, converting an integer one, or
  * 0.0 for any other kind of argument.
  *
@@ -334,6 +361,7 @@ int spiGetStackInt(SPI_STACK *stack);
 float spiGetStackFloat(SPI_STACK *stack);
 
 /**
+ *
  * Gives the text of a string argument, or null for any other kind of
  * argument.
  *
@@ -344,6 +372,7 @@ float spiGetStackFloat(SPI_STACK *stack);
 char *spiGetStackString(SPI_STACK *stack);
 
 /**
+ *
  * Reads three consecutive arguments as the floating-point components of a
  * vector.
  *

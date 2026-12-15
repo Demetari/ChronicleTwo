@@ -3,6 +3,7 @@
 #include "common.h"
 
 #include "font.hpp"
+#include "mg_drawprim.hpp"
 
 /**
  * @file
@@ -12,11 +13,9 @@
  * sprites cut from the message window's texture.
  */
 
-class mgCDrawPrim;
-
 /**
  *
- * Rows of data: the texture rectangles the versatile windows are cut from.
+ * Parts a versatile window is cut into, indexing the rows of data.
  *
  */
 // clang-format off
@@ -42,8 +41,9 @@ enum VersatileWinPart {
     VWIN_TOP4_L         = 18, /**< Top-left corner of the fourth style. */
     VWIN_TOP4_C         = 19, /**< Top edge of the fourth style. */
     VWIN_TOP4_R         = 20, /**< Top-right corner of the fourth style. */
-    VWIN_PART_MAX       = 21, /**< Rows of data. */
+    VWIN_PART_MAX       = 21, /**< Number of parts. */
 };
+
 // clang-format on
 
 /**
@@ -54,7 +54,7 @@ enum VersatileWinPart {
  * @address 0x2DB1B0
  * @size 0xC0
  */
-void CalcSelectCursorPos(RECT win, int *cursor_pos);
+void CalcSelectCursorPos(RECT rect, int *out);
 
 /**
  *
@@ -84,7 +84,7 @@ void DrawVersatileWin_yesno(mgCDrawPrim *prim, RECT win, RGBAQ_TYPE *color, int 
  * @address 0x2DB860
  * @size 0x330
  */
-void MyMenuHelpWinDraw(mgCDrawPrim *prim, RECT win, int alpha);
+void MyMenuHelpWinDraw(mgCDrawPrim *prim, RECT rect, int alpha);
 
 /**
  *
@@ -105,7 +105,7 @@ void MyMenuFloatingWinDraw(mgCDrawPrim *prim, RECT win, int point_x, int point_y
  * @address 0x2DC390
  * @size 0x3C0
  */
-void DrawVersatileWin_1(mgCDrawPrim *prim, RECT win, RGBAQ_TYPE *color, int alpha, int opaque);
+void DrawVersatileWin_1(mgCDrawPrim *prim, RECT rect, RGBAQ_TYPE *color, int alpha, int opaque);
 
 /**
  *
@@ -135,7 +135,7 @@ void DrawVersatileWin_3(mgCDrawPrim *prim, RECT win, int select_y, RGBAQ_TYPE *c
  * @address 0x2DCD80
  * @size 0x3C0
  */
-void DrawVersatileWin_4(mgCDrawPrim *prim, RECT win, RGBAQ_TYPE *color, int alpha, int opaque);
+void DrawVersatileWin_4(mgCDrawPrim *prim, RECT rect, RGBAQ_TYPE *color, int alpha, int opaque);
 
 /**
  *
@@ -158,5 +158,9 @@ void DrawVersatileWin_4(mgCDrawPrim *prim, RECT win, RGBAQ_TYPE *color, int alph
 void DrawDQFukidashi(mgCDrawPrim *prim, RECT win, int tail_x, int tail_y, RGBAQ_TYPE *color, int tail_on,
                      int mode);
 
-/** Texture rectangles of the versatile windows' parts: x, y, width and height, by VersatileWinPart. */
+/**
+ *
+ * Texture rectangles of the versatile windows' parts: x, y, width and height, by VersatileWinPart.
+ *
+ */
 extern s32 data[VWIN_PART_MAX][4];

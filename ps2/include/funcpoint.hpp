@@ -5,22 +5,27 @@
 #include <libvu0.h>
 
 #include "mapload.hpp"
+#include "mdslist.hpp"
+#include "mg_frame.hpp"
+#include "mg_memory.hpp"
 #include "mg_tanime.hpp"
+#include "mg_texture.hpp"
+#include "water.hpp"
 
 /**
  * @file
- * Declares the function points of a map and its placed parts: the manager
- * that keeps them in one list per kind, the conditions they are checked
- * against, the animations they drive on the pieces of a part, and the
- * helpers that draw their fire, find their lights and place their sounds.
+ * Declares the function points of a map and its placed parts: the manager that keeps them in one
+ * list per kind, the animations they drive on the pieces of a part, and the helpers that draw their
+ * fire, find their lights and place their sounds.
  */
 
-class mgCFrame;
-class mgCMemory;
-class mgCTexture;
-class CFireRaster;
+/**
+ *
+ * Placed map part that function-point animations drive; declared here because the part's own header
+ * depends on this one.
+ *
+ */
 class CMapParts;
-class CMapPiece;
 
 /**
  *
@@ -73,34 +78,14 @@ enum OBJ_ANIME_MODE {
 
 /**
  *
- * Conditions function points are checked against: the time of day and the animation frame.
- *
- */
-class CFuncPointCheck {
-public:
-    float time;      /**< Time of day, in hours, that a point's time range must contain. */
-    s32 anime_frame; /**< Frames counted by the map, that light animations are timed by. */
-
-    /**
-     *
-     * Creates conditions for midnight.
-     *
-     */
-    CFuncPointCheck() { time = 0.0f; }
-};
-
-STATIC_ASSERT(sizeof(CFuncPointCheck) == 0x8);
-
-/**
- *
  * What an animation step looks at: where the player is and the time of day.
  *
  */
 class CObjAnimeEnv {
 public:
     sceVu0FVECTOR chara_pos; /**< Position of the player, that looking animations turn towards. */
-    float time;              /**< Time of day, in hours, that clock and time animations follow. */
-    u8    unk_14[0x4C];
+    float         time;      /**< Time of day, in hours, that clock and time animations follow. */
+    u8            unk_14[0x4C];
 };
 
 /**
@@ -110,15 +95,15 @@ public:
  */
 class CObjAnime {
 public:
-    CFuncPoint *func_point; /**< Animation point that describes the motion. */
-    mgCFrame *frame;        /**< Frame of the piece that is moved, or NULL to move the piece or part as a whole. */
-    CMapPiece *piece;       /**< Piece of the part that the point names, or NULL. */
-    CMapParts *parts;       /**< Placed part the animation belongs to. */
-    s32 stop;               /**< Non-zero once the animation has finished and no longer steps. */
-    s32 back;               /**< Non-zero while a back-and-forth animation moves towards its start value. */
-    s32 unk_18;
-    s32 unk_1c;
-    sceVu0FVECTOR param;    /**< Value currently given to the frame, piece or part. */
+    CFuncPoint   *func_point; /**< Animation point that describes the motion. */
+    mgCFrame     *frame;      /**< Frame of the piece that is moved, or NULL to move the piece or part as a whole. */
+    CMapPiece    *piece;      /**< Piece of the part that the point names, or NULL. */
+    CMapParts    *parts;      /**< Placed part the animation belongs to. */
+    s32           stop;       /**< Non-zero once the animation has finished and no longer steps. */
+    s32           back;       /**< Non-zero while a back-and-forth animation moves towards its start value. */
+    s32           unk_18;
+    s32           unk_1c;
+    sceVu0FVECTOR param; /**< Value currently given to the frame, piece or part. */
 
     /**
      *
@@ -182,14 +167,40 @@ STATIC_ASSERT(sizeof(CObjAnime) == 0x30);
 
 /**
  *
+ * Clears both links of an animation list node.
+ *
+ * @mangled Initialize__17CList_9CObjAnime_Fv
+ * @address 0x1696A0
+ * @size 0xC
+ */
+template <>
+void CList<CObjAnime>::Initialize();
+
+STATIC_ASSERT(sizeof(CList<CObjAnime>) == 0x50);
+
+template <>
+void CList<CFuncPoint>::Initialize();
+
+/**
+ *
+ * Bits of the mode CFuncPointMngr::GetLight collects lights by.
+ *
+ */
+enum FUNC_POINT_LIGHT_MODE {
+    FUNC_POINT_LIGHT_CHARA = 0x1, /**< Collects the point lights that light characters rather than the map. */
+    FUNC_POINT_LIGHT_FIRE = 0x2,  /**< With FUNC_POINT_LIGHT_CHARA, also collects fire points that cast light. */
+};
+
+/**
+ *
  * Keeps the function points of a map or placed part in one list per kind and walks through them.
  *
  */
 class CFuncPointMngr {
 public:
-    u32 flag;                                   /**< Kinds of point held, from FUNC_POINT_MNGR_FLAG. */
+    u32                flag;                      /**< Kinds of point held, from FUNC_POINT_MNGR_FLAG. */
     CList<CFuncPoint> *list[FUNC_POINT_TYPE_NUM]; /**< First node of the list of each kind of point, from FUNC_POINT_TYPE. */
-    CList<CFuncPoint> *now;                     /**< Node that Get gives back next. */
+    CList<CFuncPoint> *now;                       /**< Node that Get gives back next. */
 
     /**
      *
@@ -246,7 +257,7 @@ public:
      * @address 0x2A14C0
      * @size 0x70
      */
-    CFuncPoint *AddFromReserve(int type);
+    CFuncPoint *AddFromReserve(int kind);
 
     /**
      *
@@ -336,7 +347,7 @@ public:
      * @address 0x2A1DE0
      * @size 0x10
      */
-    void Step(int type, CFuncPointCheck *check);
+    void Step(int i, CFuncPointCheck *check);
 
     /**
      *
@@ -409,7 +420,7 @@ float LimitTime(float time);
  * @address 0x2A0410
  * @size 0x50
  */
-float SubTime(float time, float sub);
+float SubTime(float a, float sub);
 
 /**
  *
@@ -439,7 +450,7 @@ void DrawFireRaster(float (*lw_matrix)[4], CFuncPointMngr *mngr, CFuncPointCheck
  * @address 0x2A29B0
  * @size 0x2A0
  */
-int GetSeSrcVolPan(float (*lw_matrix)[4], CFuncPointMngr *mngr, CFuncPointCheck *check, int *out_se_no, float *out_vol, float *out_pan, int max);
+int GetSeSrcVolPan(float (*mat)[4], CFuncPointMngr *mgr, CFuncPointCheck *chk, int *kinds, float *vols, float *pans, int max);
 
 /**
  *

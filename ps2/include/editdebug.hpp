@@ -1,6 +1,10 @@
 #pragma once
 
 #include "common.h"
+
+#include "editdata.hpp"
+#include "mg_memory.hpp"
+#include "scenesnd.hpp"
 #include "subgame.hpp"
 
 /**
@@ -8,10 +12,6 @@
  * Declares the town-building mode's debug menu and its lighting editor, developer tools for
  * running events, starting sub games, saving and loading town layouts and tuning map lights.
  */
-
-class CScene;
-class CEditData;
-class mgCMemory;
 
 /**
  *
@@ -81,18 +81,62 @@ enum LIGHTING_EDIT_PAGE {
 
 /**
  *
+ * Rows shared by every lighting editor page, ahead of the page's own entries.
+ *
+ */
+enum LIGHTING_EDIT_ROW {
+    LIGHTING_EDIT_ROW_LIGHT_SET = 0, /**< Chooses the map's light set and moves the time of day to it. */
+    LIGHTING_EDIT_ROW_PAGE = 1,      /**< Chooses the page, and on the directional light page the light. */
+    LIGHTING_EDIT_ROW_ITEM = 2,      /**< First of the page's own entries. */
+};
+
+/**
+ *
+ * Entries of the directional light page of the lighting editor, counted from its first entry row.
+ *
+ */
+enum LIGHTING_EDIT_DIR_ITEM {
+    LIGHTING_EDIT_DIR_COLOR_R = 0,  /**< Red component of the light's colour. */
+    LIGHTING_EDIT_DIR_COLOR_G = 1,  /**< Green component of the light's colour. */
+    LIGHTING_EDIT_DIR_COLOR_B = 2,  /**< Blue component of the light's colour. */
+    LIGHTING_EDIT_DIR_ROTATE_X = 3, /**< Turns the light about the x axis. */
+    LIGHTING_EDIT_DIR_ROTATE_Y = 4, /**< Turns the light about the y axis. */
+    LIGHTING_EDIT_DIR_ROTATE_Z = 5, /**< Turns the light about the z axis. */
+    LIGHTING_EDIT_DIR_COUNT = 6,    /**< Number of entries on the directional light page. */
+};
+
+/**
+ *
+ * Entries of the fog page of the lighting editor, counted from its first entry row.
+ *
+ */
+enum LIGHTING_EDIT_FOG_ITEM {
+    LIGHTING_EDIT_FOG_NEAR = 0,  /**< Distance at which the fog takes its near value. */
+    LIGHTING_EDIT_FOG_FAR = 1,   /**< Distance at which the fog takes its far value. */
+    LIGHTING_EDIT_FOG_R = 2,     /**< Red component of the fog colour. */
+    LIGHTING_EDIT_FOG_G = 3,     /**< Green component of the fog colour. */
+    LIGHTING_EDIT_FOG_B = 4,     /**< Blue component of the fog colour. */
+    LIGHTING_EDIT_FOG_MIN = 5,   /**< Fog value at the far distance. */
+    LIGHTING_EDIT_FOG_MAX = 6,   /**< Fog value at the near distance. */
+    LIGHTING_EDIT_FOG_COUNT = 7, /**< Number of entries on the fog page. */
+};
+
+/**
+ *
  * State the town-building mode shares with its debug menu: the sub game start parameters,
  * the town layout being edited and a pending map jump.
  *
  */
 struct EditDebugInfo : public SubGameInfo {
-    CEditData *edit_data; /**< Layout of the town being built, or NULL when none is loaded. */
-    int edit_data_no;     /**< Index of that town layout in the save data. */
-    int jump_map_no;      /**< Map the debug menu asked to jump to, or -1 for none. */
+    CEditData *edit_data;    /**< Layout of the town being built, or NULL when none is loaded. */
+    int        edit_data_no; /**< Index of that town layout in the save data. */
+    int        jump_map_no;  /**< Map the debug menu asked to jump to, or -1 for none. */
 };
+
 STATIC_ASSERT(sizeof(EditDebugInfo) == 0x3C);
 
 /**
+ *
  * Closes the debug menu and returns it to its first entry with no
  * texture bank chosen.
  *
@@ -103,6 +147,7 @@ STATIC_ASSERT(sizeof(EditDebugInfo) == 0x3C);
 void EditDebugInit();
 
 /**
+ *
  * Gives non-zero while the town-building debug menu is open.
  *
  * @mangled EditDebugMode__Fv
@@ -112,6 +157,7 @@ void EditDebugInit();
 int EditDebugMode();
 
 /**
+ *
  * Opens the town-building debug menu, emptying the stack of the work
  * buffer it draws with and remembering the texture bank to use.
  *
@@ -122,6 +168,7 @@ int EditDebugMode();
 void EditDebugStart(int texb, mgCMemory *buffer);
 
 /**
+ *
  * Runs one frame of the town-building debug menu, drawing it and acting on
  * the pad, and gives 1 once the menu has closed.
  *
@@ -132,6 +179,7 @@ void EditDebugStart(int texb, mgCMemory *buffer);
 int EditDebugLoop(CScene *scene, EditDebugInfo *info);
 
 /**
+ *
  * Closes the debug menu and returns it to its first entry with no
  * texture bank chosen.
  *
@@ -142,6 +190,7 @@ int EditDebugLoop(CScene *scene, EditDebugInfo *info);
 void EditDebugEnd();
 
 /**
+ *
  * Leaves the lighting editor closed when the town-building mode
  * starts.
  *
@@ -152,6 +201,7 @@ void EditDebugEnd();
 void InitLightingEdit();
 
 /**
+ *
  * Closes the lighting editor when the town-building mode
  * ends.
  *
@@ -162,6 +212,7 @@ void InitLightingEdit();
 void EndLightingEdit();
 
 /**
+ *
  * Gives non-zero while the lighting editor is
  * open.
  *
@@ -172,11 +223,12 @@ void EndLightingEdit();
 int IsLightingEditMode();
 
 /**
+ *
  * Runs one frame of the lighting editor, opening and closing it on the pad
  * and letting the current map's light and fog settings be changed and saved.
  *
  * @mangled LightingEdit__FP6CScene
  * @address 0x1A9820
- * @size 0x1530
+ * @size 0x1524
  */
 void LightingEdit(CScene *scene);

@@ -4,16 +4,16 @@
 
 #include <libvu0.h>
 
+#include "collision.hpp"
+#include "mapparts.hpp"
+#include "mdslist.hpp"
+#include "mg_frame.hpp"
+
 /**
  * @file
  * Declares the pot or box the player picks up and throws in a dungeon, and
  * the broken pieces that scatter from it when it smashes.
  */
-
-struct CCPoly;
-class CMapParts;
-class CMapPiece;
-class mgCFrame;
 
 /**
  *
@@ -21,10 +21,10 @@ class mgCFrame;
  *
  */
 enum {
-    BPOT_FRAGMENT_MAX = 32,  /**< Broken pieces a smashed pot holds. */
-    BPOT_BREAK_TIME = 60,    /**< Steps the broken pieces stay after the smash. */
-    BPOT_FADE_TIME = 30,     /**< Steps, at the end of the break time, over which the pieces fade out. */
-    POT_FLY_TIME_MAX = 150,  /**< Steps a thrown pot flies before it is dropped without breaking. */
+    BPOT_FRAGMENT_MAX = 32, /**< Broken pieces a smashed pot holds. */
+    BPOT_BREAK_TIME = 60,   /**< Steps the broken pieces stay after the smash. */
+    BPOT_FADE_TIME = 30,    /**< Steps, at the end of the break time, over which the pieces fade out. */
+    POT_FLY_TIME_MAX = 150, /**< Steps a thrown pot flies before it is dropped without breaking. */
 };
 
 /**
@@ -77,11 +77,14 @@ public:
     mgCFrame     *frame;    /**< Frame of the broken model that draws the piece, or NULL. */
 
     /**
+     *
      * Makes an inactive piece with no frame.
+     *
      */
     CFragment() { Init(); }
 
     /**
+     *
      * Places the piece's frame relative to the broken model's origin and
      * fades it to an alpha factor.
      *
@@ -89,9 +92,10 @@ public:
      * @address 0x2D0740
      * @size 0x90
      */
-    void Draw(float *origin, float alpha);
+    void Draw(float *camera_pos, float alpha);
 
     /**
+     *
      * Moves the piece one step against the collision triangles around it,
      * bouncing it off any it hits and splashing where it passes through water.
      *
@@ -99,9 +103,10 @@ public:
      * @address 0x2D07D0
      * @size 0x370
      */
-    void Step(CCPoly *polys, int poly_num);
+    void Step(CCPoly *polys, int poly_count);
 
     /**
+     *
      * Starts the piece moving from a position at a velocity, under gravity.
      *
      * @mangled Set__9CFragmentFPfPf
@@ -111,6 +116,7 @@ public:
     void Set(float *position, float *velocity);
 
     /**
+     *
      * Makes the piece inactive with no frame and no index.
      *
      * @mangled Init__9CFragmentFv
@@ -137,14 +143,17 @@ public:
     sceVu0FVECTOR position;                    /**< World position of the smash, from which the pieces are placed. */
     int           fragment_num;                /**< Number of pieces in use. */
     CFragment     fragment[BPOT_FRAGMENT_MAX]; /**< Broken pieces. */
-    float       (*offset)[4];                  /**< Starting offset of each piece from the smash, one per piece. */
+    float (*offset)[4];                        /**< Starting offset of each piece from the smash, one per piece. */
 
     /**
+     *
      * Makes a broken object with no model and no pieces in use.
+     *
      */
     CBPot() { Init(); }
 
     /**
+     *
      * Smashes the object at a position: shows the broken model there and
      * throws each piece out from its offset, pushed along a velocity.
      *
@@ -152,9 +161,10 @@ public:
      * @address 0x2D0BF0
      * @size 0x170
      */
-    void Clash(float *position, float *normal, float *velocity);
+    void Clash(float *hit_position, float *unused, float *normal);
 
     /**
+     *
      * Moves and draws the pieces while the break lasts, and hides the broken
      * model when it ends.
      *
@@ -165,6 +175,7 @@ public:
     void Step();
 
     /**
+     *
      * Sets up the broken model for a kind of object from a map part, finding
      * the frame of each piece. Returns the number of pieces found.
      *
@@ -175,6 +186,7 @@ public:
     int SetObject2(int kind, CMapParts *parts);
 
     /**
+     *
      * Clears the broken object: no model, no pieces in use, every piece
      * inactive.
      *
@@ -194,22 +206,25 @@ STATIC_ASSERT(sizeof(CBPot) == 0xC50);
  */
 class CPot {
 public:
-    int           state;          /**< What the pot is doing, from POT_STATE. */
-    CMapParts    *parts;          /**< Map part that is the pot, or NULL when there is no pot. */
-    sceVu0FVECTOR position;       /**< World position of the pot. */
-    sceVu0FVECTOR velocity;       /**< Distance the thrown pot moves each step. */
-    sceVu0FVECTOR gravity;        /**< Change of velocity each step while thrown. */
-    sceVu0FVECTOR hold_pos;       /**< Position of the pot at the last held step, from which it is thrown. */
-    sceVu0FVECTOR prev_hold_pos;  /**< Position of the pot at the held step before the last. */
-    sceVu0FVECTOR break_pos;      /**< Position at which the pot was last smashed or put away. */
-    int           fly_time;       /**< Steps the pot has been flying. */
+    int           state;         /**< What the pot is doing, from POT_STATE. */
+    CMapParts    *parts;         /**< Map part that is the pot, or NULL when there is no pot. */
+    sceVu0FVECTOR position;      /**< World position of the pot. */
+    sceVu0FVECTOR velocity;      /**< Distance the thrown pot moves each step. */
+    sceVu0FVECTOR gravity;       /**< Change of velocity each step while thrown. */
+    sceVu0FVECTOR hold_pos;      /**< Position of the pot at the last held step, from which it is thrown. */
+    sceVu0FVECTOR prev_hold_pos; /**< Position of the pot at the held step before the last. */
+    sceVu0FVECTOR break_pos;     /**< Position at which the pot was last smashed or put away. */
+    int           fly_time;      /**< Steps the pot has been flying. */
 
     /**
+     *
      * Makes a pot that is neither held nor flying.
+     *
      */
     CPot() { Init(0); }
 
     /**
+     *
      * Makes the pot follow its map part while it is carried.
      *
      * @mangled HoldStep__4CPotFv
@@ -219,6 +234,7 @@ public:
     void HoldStep();
 
     /**
+     *
      * Moves the thrown pot one step against the collision around it,
      * smashing it when it hits something. Returns a POT_STEP_RESULT.
      *
@@ -229,6 +245,7 @@ public:
     int FlyStep();
 
     /**
+     *
      * Puts the pot away out of sight below where it is and lets it go,
      * keeping where it was.
      *
@@ -239,6 +256,7 @@ public:
     void Clear();
 
     /**
+     *
      * Smashes the pot where it is, with the sound of its kind, throwing its
      * pieces along a velocity, and puts it away.
      *
@@ -246,9 +264,10 @@ public:
      * @address 0x2D1710
      * @size 0xD0
      */
-    void Bakuhatsu(float *normal, float *velocity);
+    void Bakuhatsu(float *position_, float *normal);
 
     /**
+     *
      * Steps the pot as it is held or flying. Returns a POT_STEP_RESULT.
      *
      * @mangled Step__4CPotFv
@@ -258,6 +277,7 @@ public:
     int Step();
 
     /**
+     *
      * Throws the held pot forward along the direction the player faces.
      *
      * @mangled Throw__4CPotFv
@@ -267,6 +287,7 @@ public:
     void Throw();
 
     /**
+     *
      * Starts carrying a map part as the pot.
      *
      * @mangled Hold__4CPotFP9CMapParts
@@ -276,6 +297,7 @@ public:
     void Hold(CMapParts *parts);
 
     /**
+     *
      * Makes the pot neither held nor flying; a keep of 1 leaves its velocity
      * and break position as they are.
      *
@@ -289,6 +311,7 @@ public:
 STATIC_ASSERT(sizeof(CPot) == 0x80);
 
 /**
+ *
  * Reflects a direction off a surface: gives the direction mirrored about the
  * surface's normal, with w of 1.
  *
@@ -296,21 +319,27 @@ STATIC_ASSERT(sizeof(CPot) == 0x80);
  * @address 0x2D0670
  * @size 0xD0
  */
-void CalcReflectionVector(float *direction, float *normal, float *out_reflection);
+void CalcReflectionVector(float *incoming, float *surface, float *reflected);
 
 /**
+ *
  * Starting offsets of the twelve pieces of a broken box from the smash.
+ *
  */
 extern float box_offset[12][4];
 
 /**
+ *
  * Starting offsets of the ten pieces of the first kind of broken rock from
  * the smash.
+ *
  */
 extern float iwa0_offset[10][4];
 
 /**
+ *
  * Starting offsets of the nine pieces of the second kind of broken rock from
  * the smash.
+ *
  */
 extern float iwa1_offset[9][4];

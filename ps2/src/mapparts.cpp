@@ -1,35 +1,63 @@
 #include "common.h"
-#include "mapparts.hpp"
 
-#include <cmath>
 #include <cstring>
-#include <libvu0.h>
 
+#include "character.hpp"
 #include "collision.hpp"
-#include "intersection.hpp"
+#include "funcpoint.hpp"
+#include "map.hpp"
+#include "mapload.hpp"
+#include "mapparts.hpp"
 #include "mdslist.hpp"
+#include "mg_drawenv.hpp"
+#include "mg_frame.hpp"
 #include "mg_math.hpp"
 #include "mg_memory.hpp"
 #include "mglib.hpp"
+#include "object.hpp"
 #include "occlusion.hpp"
 
-// Code (.text)
-#ifdef NONMATCHING
+/**
+ *
+ * Centre and radius of a bounding sphere.
+ *
+ */
+struct SphereVec {
+    float v[3]; /**< Centre coordinates. */
+    float w;    /**< Radius. */
+};
+
+/**
+ *
+ * Map part vector viewed as floats or a quadword.
+ *
+ */
+union PartsVector {
+    float     values[4]; /**< Floating point components. */
+    u_long128 quad;      /**< The same components as one quadword. */
+};
+
+#include <libvu0.h>
+
+#include <cmath>
+
+#include "intersection.hpp"
+
 void CMapParts::Initialize() {
     int i;
 
     piece_list = NULL;
-    name[0] = '\0';
-    parts_name[0] = '\0';
+    name[0] = 0;
+    parts_name[0] = 0;
     frame.Initialize();
     in_screen = 1;
     lod_num = 0;
-    unk_1dc = 0;
+    minimap_tile = 0;
     lod_dist = NULL;
     lod_blend = 0;
-    color_num = MAP_PARTS_COLOR_MAX;
+    color_num = 4;
     func_point_mngr.Initialize();
-    func_check.time = 0.0f;
+    func_check.time = 0;
     no_plight = 0;
     no_light = 0;
     group_no = -1;
@@ -52,69 +80,59 @@ void CMapParts::Initialize() {
     fixed_time = -1.0f;
     CObject::Initialize();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", Initialize__9CMapPartsFv);
-#endif
 
-#ifdef NONMATCHING
 void CMapParts::SetName(char *new_name) {
-    if (new_name != NULL) {
-        if (strlen(new_name) >= sizeof(name)) {
-            return;
-        }
-
-        strcpy(name, new_name);
-    }
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", SetName__9CMapPartsFPc);
-#endif
-
-#ifdef NONMATCHING
-void CMapParts::SetPartsName(char *new_name) {
-    if (new_name != NULL) {
-        if (strlen(new_name) >= sizeof(parts_name)) {
-            return;
-        }
-
-        strcpy(parts_name, new_name);
-    }
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", SetPartsName__9CMapPartsFPc);
-#endif
-
-#ifdef NONMATCHING
-void CMapParts::AddPiece(CList<CMapPiece> *piece) {
-    CList<CMapPiece> *last;
-
-    if (piece == NULL) {
+    if (new_name == NULL || (u32) strlen(new_name) > 0x1F) {
         return;
     }
 
-    // A character piece moves by itself, so the part has to be stepped.
-    if (piece->pGetData()->type & MDS_TYPE_CHARA) {
+    strcpy(name, new_name);
+}
+
+void CMapParts::SetPartsName(char *new_name) {
+    if (new_name == NULL || (u32) strlen(new_name) > 0x1F) {
+        return;
+    }
+
+    strcpy(parts_name, new_name);
+}
+
+void CMapParts::AddPiece(CList<CMapPiece> *node) {
+    if (node == NULL) {
+        return;
+    }
+
+    if (node->data.type & 4) {
         need_step = 1;
     }
 
-    if (piece_list == NULL) {
-        piece_list = piece;
+    CList<CMapPiece> *last = piece_list;
+
+    if (last == NULL) {
+        piece_list = node;
         return;
     }
 
-    last = piece_list;
-    while (last != NULL && last->next != NULL) {
-        last = last->next;
+    CList<CMapPiece> *next;
+
+    if (last != NULL) {
+        do {
+            next = last->next;
+
+            if (next == NULL) {
+                break;
+            }
+
+            last = next;
+        } while (next);
     }
 
-    last->next = piece;
-    if (piece != NULL) {
-        piece->prev = last;
+    last->next = node;
+
+    if (node != NULL) {
+        node->prev = last;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", AddPiece__9CMapPartsFP17CList_9CMapPiece_);
-#endif
 
 CMapPiece *CMapParts::SearchPiece(char *piece_name) {
     CList<CMapPiece> *node;
@@ -126,6 +144,7 @@ CMapPiece *CMapParts::SearchPiece(char *piece_name) {
 
     for (node = piece_list; node != NULL; node = node->next) {
         piece = node->pGetData();
+
         if (strcmp(piece_name, piece->name) == 0) {
             return piece;
         }
@@ -144,6 +163,7 @@ CMapPiece *CMapParts::SearchPieceColType(int col_type) {
 
     for (node = piece_list; node != NULL; node = node->next) {
         piece = node->pGetData();
+
         if (piece->col_type == col_type) {
             return piece;
         }
@@ -152,49 +172,50 @@ CMapPiece *CMapParts::SearchPieceColType(int col_type) {
     return NULL;
 }
 
-#ifdef NONMATCHING
 int CMapParts::GetPoly(int kind, CCPoly *poly, mgVu0FBOX &box, int max) {
-    int               total;
     CList<CMapPiece> *node;
+    int               total;
     CMapPiece        *piece;
     mgCFrame         *piece_frame;
-    int               count;
+    int               found;
 
-    if (!GetShow()) {
+    if (this->GetShow() == 0) {
         return 0;
     }
 
     node = piece_list;
-    UpDatePosition();
+    this->UpDatePosition();
     total = 0;
 
-    while (node != NULL) {
-        piece = node->pGetData();
-        if (piece != NULL) {
-            piece_frame = piece->frame;
-            if (piece_frame != NULL && piece_frame->parent == NULL) {
-                // The piece's frame follows the part's frame only while its polygons are taken.
-                piece_frame->SetReference(&frame);
-                count = piece->GetPoly(kind, poly, box, max);
-                poly += count;
-                max -= count;
-                total += count;
-                piece_frame->DeleteReference();
+    if (node != NULL) {
+        do {
+            piece = &node->data;
 
-                if (max <= 0) {
-                    break;
+            if (piece != NULL) {
+                piece_frame = piece->frame;
+
+                if (piece_frame != NULL) {
+                    if (piece_frame->parent == 0) {
+                        piece_frame->SetReference(&frame);
+                        found = piece->GetPoly(kind, poly, box, max);
+                        poly += found;
+                        max -= found;
+                        total += found;
+                        piece_frame->DeleteReference();
+
+                        if (max <= 0) {
+                            break;
+                        }
+                    }
                 }
             }
-        }
 
-        node = node->next;
+            node = node->next;
+        } while (node != NULL);
     }
 
     return total;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetPoly__9CMapPartsFiP6CCPolyR9mgVu0FBOXi);
-#endif
 
 int CMapParts::GetColPoly(CCPoly *poly, mgVu0FBOX &box, int max) {
     return GetPoly(MDS_TYPE_COLLISION, poly, box, max);
@@ -218,7 +239,7 @@ int CMapParts::SetColor(int no, float *rgba) {
         return 0;
     }
 
-    *(u_long128 *)color[no] = *(u_long128 *)rgba;
+    *(u_long128 *) color[no] = *(u_long128 *) rgba;
     color[no][3] = 1.0f;
     return 1;
 }
@@ -228,30 +249,30 @@ int CMapParts::GetColor(int no, float *out_rgba) {
         return 0;
     }
 
-    *(u_long128 *)out_rgba = *(u_long128 *)color[no];
+    *(u_long128 *) out_rgba = *(u_long128 *) color[no];
     return 1;
 }
 
-#ifdef NONMATCHING
-int CMapParts::GetDefColor(int no, float *out_rgba) {
+int CMapParts::GetDefColor(int id, float *out_color) {
     CList<CMapPiece> *node;
-    CMapPiece        *piece;
-    PieceMaterial    *material;
-    int               material_num;
     int               i;
+    CMapPiece        *piece;
+    int               material_count;
+    PieceMaterial    *material;
 
-    if (no < 0 || no >= color_num) {
+    if (id < 0 || id >= color_num) {
         return 0;
     }
 
     for (node = piece_list; node != NULL; node = node->next) {
-        piece = node->pGetData();
-        material_num = piece->material_num;
+        piece = &node->data;
+        material_count = piece->material_num;
 
-        for (i = 0; i < material_num; i++) {
+        for (i = 0; i < material_count; i++) {
             material = piece->GetMaterial(i);
-            if (material != NULL && material->material != NULL && no == material->unk_c) {
-                sceVu0CopyVector(out_rgba, material->color);
+
+            if (material != NULL && material->material != 0 && id == material->color_no) {
+                sceVu0CopyVector(out_color, material->color);
                 return 1;
             }
         }
@@ -259,38 +280,34 @@ int CMapParts::GetDefColor(int no, float *out_rgba) {
 
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetDefColor__9CMapPartsFiPf);
-#endif
 
-#ifdef NONMATCHING
 void CMapParts::UpdateColor() {
+    int               id;
     CList<CMapPiece> *node;
+    int               j;
     CMapPiece        *piece;
+    int               material_count;
     PieceMaterial    *material;
-    int               material_num;
-    int               no;
-    int               i;
 
-    for (no = 0; no < color_num; no++) {
-        if (color[no][3] > 0.0f) {
-            for (node = piece_list; node != NULL; node = node->next) {
-                piece = node->pGetData();
-                material_num = piece->material_num;
+    for (id = 0; id < color_num; id++) {
+        node = piece_list;
 
-                for (i = 0; i < material_num; i++) {
-                    material = piece->GetMaterial(i);
-                    if (material != NULL && material->material != NULL && no == material->unk_c) {
-                        sceVu0CopyVectorXYZ(material->color, color[no]);
+        if (color[id][3] > 0.0f) {
+            for (; node != NULL; node = node->next) {
+                piece = &node->data;
+                material_count = piece->material_num;
+
+                for (j = 0; j < material_count; j++) {
+                    material = piece->GetMaterial(j);
+
+                    if (material != NULL && material->material != 0 && id == material->color_no) {
+                        sceVu0CopyVectorXYZ(material->color, color[id]);
                     }
                 }
             }
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", UpdateColor__9CMapPartsFv);
-#endif
 
 int CMapParts::PreDraw() {
     float alpha;
@@ -303,33 +320,31 @@ int CMapParts::PreDraw() {
     return FarClip(mgGetDistFromCamera(position), &alpha);
 }
 
-#ifdef NONMATCHING
 int CMapParts::DrawSub(int direct) {
     sceVu0FMATRIX     no_lights;
     sceVu0FVECTOR     light_position;
     sceVu0FVECTOR     ambient;
     sceVu0FVECTOR     light_color;
     sceVu0FVECTOR     plight_color;
-    CList<CMapPiece> *node;
-    CMapPiece        *piece;
-    mgCFrame         *piece_frame;
-    CFuncPoint       *point;
-    float             weight;
-    float             ambient_alpha;
     int               light_no;
     int               plight_no;
+    int               pass;
+    int               draw_num;
+    CFuncPoint       *point;
+    CList<CMapPiece> *node;
+    CMapPiece        *piece;
+    float             weight;
+    float             ambient_alpha;
     int               lighting_set;
     int               old_lighting;
     int               plight_enable;
-    int               draw_num;
-    int               pass;
-
-    light_no = 3;
+    mgCFrame         *piece_frame;
 
     if (!PreDraw()) {
         return 0;
     }
 
+    light_no = 3;
     lighting_set = 0;
     old_lighting = -1;
     plight_no = light_no;
@@ -350,90 +365,98 @@ int CMapParts::DrawSub(int direct) {
     if (func_point_mngr.flag & FUNC_POINT_MNGR_PLIGHT) {
         func_point_mngr.GetStart(FUNC_POINT_PLIGHT);
 
-        for (point = func_point_mngr.Get(); point != NULL; point = func_point_mngr.Get()) {
-            if (!point->active) {
-                continue;
-            }
-
-            // The part's lights go into a lighting set of their own, which is dropped after drawing.
-            if (!lighting_set) {
-                old_lighting = mgActiveLighting(3, 1);
-                lighting_set = 1;
-            }
-
-            weight = 1.0f;
-            weight *= GetLightAnimeWeight(point, func_check.anime_frame);
-
-            switch (point->plight.unk_38) {
-            case 0:
-                // Directional light, along the point's position seen from the part's origin.
-                if (light_no >= 0) {
-                    frame.GetWorldDir(light_position, point->position);
-                    sceVu0Normalize(light_position, light_position);
-                    sceVu0ScaleVector(light_color, point->plight.color, weight);
-                    light_color[3] = 128.0f;
-                    mgSetLight(light_no, light_position, light_color);
-                    light_no--;
+        if ((point = func_point_mngr.Get()) != NULL) {
+            do {
+                if (!point->active) {
+                    continue;
                 }
-                break;
 
-            case 1:
-                // Ambient light, in place of the scene's.
-                mgGetAmbient(ambient);
-                ambient[0] = point->plight.color[0] * weight;
-                ambient[1] = point->plight.color[1] * weight;
-                ambient[2] = point->plight.color[2] * weight;
-                mgSetAmbient(ambient);
-                break;
-
-            case 2:
-                // Point light at the point's position.
-                mgPlightEnable(1);
-                if (plight_no >= 0 && point->plight.unk_48 == 0) {
-                    frame.GetWorldPosition(light_position, point->position);
-                    sceVu0ScaleVector(plight_color, point->plight.color, GetLightAnimeWeight(point, 0) * weight);
-                    mgSetPlight(plight_no, light_position, plight_color, point->plight.power, -1.0f);
-                    plight_no--;
+                if (!lighting_set) {
+                    old_lighting = mgActiveLighting(3, 1);
+                    lighting_set = 1;
                 }
-                break;
 
-            case 3:
-                // Ambient light, added to the scene's.
-                mgGetAmbient(ambient);
-                ambient_alpha = ambient[3];
-                sceVu0ScaleVector(light_color, point->plight.color, weight);
-                mgAddVector(ambient, light_color);
-                ambient[3] = ambient_alpha;
-                mgSetAmbient(ambient);
-                break;
-            }
+                weight = 1.0f;
+                weight *= GetLightAnimeWeight(point, func_check.anime_frame);
+
+                switch (point->plight.light_type) {
+                    case FUNC_PLIGHT_DIRECTIONAL:
+                        if (light_no >= 0) {
+                            frame.GetWorldDir(light_position, point->position);
+                            sceVu0Normalize(light_position, light_position);
+                            sceVu0ScaleVector(light_color, point->plight.color, weight);
+                            light_color[3] = 128.0f;
+                            mgSetLight(light_no, light_position, light_color);
+                            light_no--;
+                        }
+
+                        break;
+
+                    case FUNC_PLIGHT_AMBIENT:
+                        mgGetAmbient(ambient);
+                        ambient[0] = point->plight.color[0] * weight;
+                        ambient[1] = point->plight.color[1] * weight;
+                        ambient[2] = point->plight.color[2] * weight;
+                        mgSetAmbient(ambient);
+                        break;
+
+                    case FUNC_PLIGHT_POINT:
+                        mgPlightEnable(1);
+
+                        if (plight_no >= 0 && point->plight.no_map_light == 0) {
+                            frame.GetWorldPosition(light_position, point->position);
+                            float plight_weight = GetLightAnimeWeight(point, 0);
+                            sceVu0ScaleVector(plight_color, point->plight.color, plight_weight * weight);
+                            mgSetPlight(plight_no, light_position, plight_color, point->plight.power, -1.0f);
+                            plight_no--;
+                        }
+
+                        break;
+
+                    case 3:
+                        mgGetAmbient(ambient);
+                        ambient_alpha = ambient[3];
+                        sceVu0ScaleVector(light_color, point->plight.color, weight);
+                        mgAddVector(ambient, light_color);
+                        ambient[3] = ambient_alpha;
+                        mgSetAmbient(ambient);
+                        break;
+                }
+            } while ((point = func_point_mngr.Get()) != NULL);
         }
     }
 
     draw_num = 0;
 
     for (pass = 0; pass < 1; pass++) {
-        for (node = piece_list; node != NULL; node = node->next) {
-            piece = node->pGetData();
+        node = piece_list;
 
-            if (CheckTime(func_check.time, piece->time_start, piece->time_end)) {
-                piece->draw_off &= ~1;
-            } else {
-                piece->draw_off |= 1;
-            }
+        if (node != NULL) {
+            do {
+                piece = &node->data;
 
-            piece_frame = piece->frame;
-            if (piece_frame != NULL && piece_frame->parent == NULL) {
-                piece_frame->SetReference(&frame);
-
-                if (direct == 0) {
-                    draw_num += piece->Draw();
+                if (CheckTime(func_check.time, piece->time_start, piece->time_end)) {
+                    piece->draw_off &= ~1;
                 } else {
-                    draw_num += piece->DrawDirect();
+                    piece->draw_off |= 1;
                 }
 
-                piece_frame->DeleteReference();
-            }
+                piece_frame = piece->frame;
+
+                if (piece_frame != NULL && piece_frame->parent == NULL) {
+                    piece_frame->SetReference(&frame);
+
+                    if (direct == 0) {
+                        draw_num += piece->Draw();
+                    } else {
+                        draw_num += piece->DrawDirect();
+                    }
+
+                    piece_frame->DeleteReference();
+                }
+
+                node = node->next;
+            } while (node != NULL);
         }
     }
 
@@ -443,17 +466,6 @@ int CMapParts::DrawSub(int direct) {
 
     mgPlightEnable(plight_enable);
     return draw_num;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", DrawSub__9CMapPartsFi);
-#endif
-
-int CMapPiece::DrawDirect() {
-    return DrawSub(1);
-}
-
-int CMapPiece::Draw() {
-    return DrawSub(0);
 }
 
 void CMapParts::DrawStep() {
@@ -486,6 +498,7 @@ int CMapParts::CreateBoundBox() {
 
     for (node = piece_list; node != NULL; node = node->next) {
         piece = node->pGetData();
+
         if (piece == NULL || piece->frame == NULL || !piece->GetBoundBox(&box)) {
             continue;
         }
@@ -497,6 +510,7 @@ int CMapParts::CreateBoundBox() {
             } else {
                 mgVectorMaxMin(col_bound_box.max, col_bound_box.min, col_bound_box.max, col_bound_box.min, box.max, box.min);
             }
+
             col_found = 1;
         } else {
             if (first) {
@@ -505,6 +519,7 @@ int CMapParts::CreateBoundBox() {
             } else {
                 mgVectorMaxMin(bound_box.max, bound_box.min, bound_box.max, bound_box.min, box.max, box.min);
             }
+
             found = 1;
         }
     }
@@ -532,7 +547,7 @@ int CMapParts::CheckColBox(mgVu0FBOX *box) {
     }
 
     GetLWMatrix(lw_matrix);
-    *(u_long128 *)sphere = *(u_long128 *)col_bound_sphere;
+    *(u_long128 *) sphere = *(u_long128 *) col_bound_sphere;
     sphere[3] = 1.0f;
     sceVu0ApplyMatrix(sphere, lw_matrix, sphere);
     sphere[3] = col_bound_sphere[3];
@@ -558,18 +573,18 @@ int CMapParts::CheckColBox(mgVu0FBOX *box) {
     return mgClipBox(world_box.max, world_box.min, box->max, box->min) != 0;
 }
 
-#ifdef NONMATCHING
-int CMapParts::GetBBox(mgVu0FBOX *out_box) {
-    if (!bound_valid) {
-        return 0;
+int CMapParts::GetBBox(mgVu0FBOX *box) {
+    int has_box;
+
+    has_box = bound_valid;
+
+    if (has_box == 0) {
+        return has_box;
     }
 
-    *out_box = bound_box;
+    (*box = bound_box);
     return bound_valid;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetBBox__9CMapPartsFP9mgVu0FBOX);
-#endif
 
 int CMapParts::GetBoundBox(mgVu0FBOX *out_box) {
     sceVu0FMATRIX lw_matrix;
@@ -583,27 +598,23 @@ int CMapParts::GetBoundBox(mgVu0FBOX *out_box) {
     return 1;
 }
 
-#ifdef NONMATCHING
-int CMapParts::GetBoundSphere(float *out_sphere) {
-    sceVu0FMATRIX lw_matrix;
-    sceVu0FVECTOR center;
+int CMapParts::GetBoundSphere(float *sphere) {
+    sceVu0FMATRIX matrix;
+    float         sphere_center[4];
     float         radius;
 
-    if (!bound_valid) {
+    if (bound_valid == 0) {
         return 0;
     }
 
-    GetLWMatrix(lw_matrix);
-    *(u_long128 *)center = *(u_long128 *)bound_sphere;
-    center[3] = 1.0f;
+    GetLWMatrix(matrix);
+    *(PartsVector *) sphere_center = *(PartsVector *) bound_sphere;
     radius = bound_sphere[3];
-    sceVu0ApplyMatrix(out_sphere, lw_matrix, center);
-    out_sphere[3] = radius;
+    sphere_center[3] = 1.0f;
+    sceVu0ApplyMatrix(sphere, matrix, sphere_center);
+    sphere[3] = radius;
     return bound_valid;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetBoundSphere__9CMapPartsFPf);
-#endif
 
 void CMapParts::GetLWMatrix(sceVu0FMATRIX out_matrix) {
     UpDatePosition();
@@ -623,47 +634,44 @@ int CMapParts::InsideScreen() {
     return mgInsideScreen(&bound_box, lw_matrix, screen_max, screen_min);
 }
 
-#ifdef NONMATCHING
-int CMapParts::InsideScreen(COcclusion *occlusion, int occlusion_num) {
+int CMapParts::InsideScreen(COcclusion *occluders, int count) {
     sceVu0FMATRIX matrix;
-    sceVu0FVECTOR sphere;
+    SphereVec     sphere;
     float         radius;
     int           i;
 
-    if (!bound_valid) {
+    if (bound_valid == 0) {
         return 0;
     }
 
     GetLWMatrix(matrix);
-    if (!mgInsideScreen(&bound_box, matrix)) {
+
+    if (mgInsideScreen(&bound_box, matrix) == 0) {
         return 0;
     }
 
-    if (occlusion_num <= 0) {
+    if (count <= 0) {
         return 1;
     }
 
-    // The occluders test a sphere in view space.
     mgMulMatrix(matrix, mgRenderInfo.view, matrix);
-    *(u_long128 *)sphere = *(u_long128 *)bound_sphere;
-    sphere[3] = 1.0f;
+    *(PartsVector *) &sphere = *(PartsVector *) bound_sphere;
     radius = bound_sphere[3];
-    sceVu0ApplyMatrix(sphere, matrix, sphere);
-    sphere[3] = radius;
+    sphere.w = 1.0f;
+    sceVu0ApplyMatrix(&sphere.v[0], matrix, &sphere.v[0]);
+    sphere.w = radius;
 
-    for (i = 0; i < occlusion_num; i++, occlusion++) {
-        if (occlusion->CheckSphere(sphere)) {
+    for (i = 0; i < count; i++) {
+        if (occluders->CheckSphere(&sphere.v[0]) != 0) {
             return 0;
         }
+
+        occluders++;
     }
 
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", InsideScreen__9CMapPartsFP10COcclusioni);
-#endif
 
-#ifdef NONMATCHING
 CFuncPoint *CMapParts::InScreenFunc(InScreenFuncInfo *info) {
     sceVu0FMATRIX point_matrix;
     sceVu0FVECTOR to_point;
@@ -681,84 +689,90 @@ CFuncPoint *CMapParts::InScreenFunc(InScreenFuncInfo *info) {
     float         range;
     float         facing_cos;
     float         dist;
-    int           in_view;
+    float         nearest_aux;
 
     if (func_point_mngr.UpdateFlag(FUNC_POINT_INVENT, &func_check) <= 0) {
         return NULL;
     }
 
     func_point_mngr.GetStart(FUNC_POINT_INVENT);
+    nearest_aux = 0.0f;
+    mgCFrame *parts_frame = &frame;
     nearest = NULL;
-    nearest_dist = 0.0f;
+    nearest_dist = nearest_aux;
 
-    for (point = func_point_mngr.Get(); point != NULL; point = func_point_mngr.Get()) {
-        if (!point->Check(NULL)) {
-            continue;
-        }
-
-        point->frame.SetReference(&frame);
-        point->frame.GetLWMatrix(point_matrix);
-
-        range = point->invent.unk_28;
-        if (range == 0.0f) {
-            range = 400.0f;
-        }
-
-        mgGetDirFromCamera(to_point, point_matrix[3]);
-        in_view = 1;
-
-        // A point with an angle is only seen from within that angle of its back axis.
-        if (point->invent.angle > 0.0f) {
-            sceVu0ScaleVector(facing, point_matrix[2], -1.0f);
-            sceVu0Normalize(facing, facing);
-            sceVu0Normalize(to_point, to_point);
-            facing_cos = sceVu0InnerProduct(to_point, facing);
-            if (facing_cos < cosf(point->invent.angle)) {
-                in_view = 0;
+    if ((point = func_point_mngr.Get()) != NULL) {
+        do {
+            if (!point->Check(NULL)) {
+                continue;
             }
-        }
 
-        if (in_view) {
-            // The line of sight runs from just in front of the camera to the point's range.
-            mgGetCameraPos(camera_pos);
-            mgGetCameraPose(camera_pose);
-            sceVu0Normalize(ray_far, camera_pose[2]);
-            *(u_long128 *)ray_near = *(u_long128 *)ray_far;
-            sceVu0ScaleVector(ray_far, ray_far, range);
-            sceVu0ScaleVector(ray_near, ray_near, 1.0f);
-            sceVu0AddVector(ray_start, camera_pos, ray_near);
-            sceVu0AddVector(ray_end, camera_pos, ray_far);
+            point->frame.SetReference(parts_frame);
+            point->frame.GetLWMatrix(point_matrix);
 
-            if (IntersectionBox(ray_start, ray_end, &point->invent.box, point_matrix, hit) > 0) {
-                dist = mgDistVector(hit[0], camera_pos);
-                if (dist <= info->range + 10.0f) {
-                    if (nearest == NULL || dist < nearest_dist) {
-                        nearest = point;
-                        nearest_dist = dist;
+            range = point->invent.range;
+
+            if (range == 0.0f) {
+                range = 400.0f;
+            }
+
+            mgGetDirFromCamera(to_point, point_matrix[3]);
+
+            if (!(point->invent.angle <= 0.0f)) {
+                sceVu0ScaleVector(facing, point_matrix[2], -1.0f);
+                sceVu0Normalize(facing, facing);
+                sceVu0Normalize(to_point, to_point);
+                facing_cos = sceVu0InnerProduct(to_point, facing);
+
+                if (facing_cos < cosf(point->invent.angle)) {
+                    goto release_point;
+                }
+            }
+
+            {
+                mgGetCameraPos(camera_pos);
+                mgGetCameraPose(camera_pose);
+                sceVu0Normalize(ray_far, camera_pose[2]);
+                *(u_long128 *) ray_near = *(u_long128 *) ray_far;
+                sceVu0ScaleVector(ray_far, ray_far, range);
+                sceVu0ScaleVector(ray_near, ray_near, 1.0f);
+                sceVu0AddVector(ray_start, camera_pos, ray_near);
+                sceVu0AddVector(ray_end, camera_pos, ray_far);
+
+                if (IntersectionBox(ray_start, ray_end, &point->invent.box, point_matrix, hit) > 0) {
+                    dist = mgDistVector(hit[0], camera_pos);
+
+                    if (dist <= 10.0f + info->range) {
+                        if (nearest == NULL || dist < nearest_dist) {
+                            nearest = point;
+                            nearest_aux = 0.0f;
+                            nearest_dist = dist;
+                        }
                     }
                 }
             }
-        }
 
-        point->frame.DeleteReference();
+        release_point:
+            point->frame.DeleteReference();
+        } while ((point = func_point_mngr.Get()) != NULL);
     }
 
     func_point_mngr.GetEnd();
-    info->unk_04 = 0.0f;
+    info->unk_04 = nearest_aux;
     info->dist = nearest_dist;
     return nearest;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", InScreenFunc__9CMapPartsFP16InScreenFuncInfo);
-#endif
 
-#ifdef NONMATCHING
+#pragma global_optimizer off
+
 void CMapParts::DrawScreenFunc(mgCFrame *marker) {
-    sceVu0FMATRIX point_matrix;
-    sceVu0FMATRIX box_matrix;
-    sceVu0FMATRIX marker_matrix;
-    CFuncPoint   *point;
-    float         range;
+    float       point_matrix[4][4];
+    float       box_matrix[4][4];
+    float       marker_matrix[4][4];
+    float       extent[4];
+    float       origin[4];
+    CFuncPoint *point;
+    float       range;
 
     if (func_point_mngr.UpdateFlag(FUNC_POINT_INVENT, &func_check) <= 0) {
         return;
@@ -766,71 +780,82 @@ void CMapParts::DrawScreenFunc(mgCFrame *marker) {
 
     func_point_mngr.GetStart(FUNC_POINT_INVENT);
 
-    for (point = func_point_mngr.Get(); point != NULL; point = func_point_mngr.Get()) {
-        if (!point->Check(NULL)) {
-            continue;
-        }
+    mgCFrame *parts_frame = &frame;
 
-        point->frame.SetReference(&frame);
-        point->frame.GetLWMatrix(point_matrix);
-
-        if (marker != NULL) {
-            // The marker is a unit cube stretched over the point's box.
-            mgUnitMatrix(box_matrix);
-            box_matrix[0][0] = point->invent.box.max[0] - point->invent.box.min[0];
-            box_matrix[3][0] = point->invent.box.min[0];
-            box_matrix[1][1] = point->invent.box.max[1] - point->invent.box.min[1];
-            box_matrix[3][1] = point->invent.box.min[1];
-            box_matrix[2][2] = point->invent.box.max[2] - point->invent.box.min[2];
-            box_matrix[3][2] = point->invent.box.min[2];
-
-            range = point->invent.unk_28;
-            if (range == 0.0f) {
-                range = 400.0f;
-            }
-
-            // A point too far away is passed over with its frame still following the part.
-            if (mgGetDistFromCamera(point_matrix[3]) > range * 4.0f) {
+    if ((point = func_point_mngr.Get()) != NULL) {
+        do {
+            if (!point->Check(NULL)) {
                 continue;
             }
 
-            mgMulMatrix(marker_matrix, point_matrix, box_matrix);
-            marker->SetTransMatrix(marker_matrix);
-            mgDrawDirect(marker);
-        }
+            point->frame.SetReference(parts_frame);
+            point->frame.GetLWMatrix(point_matrix);
 
-        point->frame.DeleteReference();
+            if (marker != NULL) {
+                mgUnitMatrix(box_matrix);
+                float *extent_x = &extent[0];
+                float *origin_x = &origin[0];
+                float *extent_y = &extent[1];
+                float *origin_y = &origin[1];
+                float *extent_z = &extent[2];
+                float *origin_z = &origin[2];
+                box_matrix[0][0] = *extent_x = point->invent.box.max[0] - point->invent.box.min[0];
+                box_matrix[3][0] = *origin_x = point->invent.box.min[0];
+                box_matrix[1][1] = *extent_y = point->invent.box.max[1] - point->invent.box.min[1];
+                box_matrix[3][1] = *origin_y = point->invent.box.min[1];
+                box_matrix[2][2] = *extent_z = point->invent.box.max[2] - point->invent.box.min[2];
+                box_matrix[3][2] = *origin_z = point->invent.box.min[2];
+
+                range = point->invent.range;
+
+                if (range == 0.0f) {
+                    range = 400.0f;
+                }
+
+                if (!(mgGetDistFromCamera(point_matrix[3]) <= 4.0f * range)) {
+                    continue;
+                }
+
+                mgMulMatrix(marker_matrix, point_matrix, box_matrix);
+                marker->SetTransMatrix(marker_matrix);
+                mgDrawDirect(marker);
+            }
+
+            point->frame.DeleteReference();
+        } while ((point = func_point_mngr.Get()) != NULL);
     }
 
     func_point_mngr.GetEnd();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", DrawScreenFunc__9CMapPartsFP8mgCFrame);
-#endif
 
-#ifdef NONMATCHING
+#pragma global_optimizer reset
+
 void CMapParts::Step() {
     CList<CMapPiece> *node;
     CMapPiece        *piece;
     mgCFrame         *piece_frame;
 
-    if (!need_step) {
+    if (need_step == 0) {
         return;
     }
 
-    for (node = piece_list; node != NULL; node = node->next) {
-        piece = node->pGetData();
-        piece_frame = piece->frame;
-        if (piece_frame != NULL) {
-            piece_frame->SetReference(&frame);
-            piece->Step();
-            piece_frame->DeleteReference();
-        }
+    node = piece_list;
+
+    if (node != NULL) {
+        do {
+            piece = &node->data;
+            piece_frame = piece->frame;
+
+            if (piece_frame != NULL) {
+                piece_frame->SetReference(&frame);
+                piece->Step();
+                piece_frame->DeleteReference();
+            }
+
+            node = node->next;
+        } while (node != NULL);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", Step__9CMapPartsFv);
-#endif
 
 void CMapParts::AnimeStep(CFuncPointCheck *check, CObjAnimeEnv *env) {
     CList<CObjAnime> *node;
@@ -838,6 +863,7 @@ void CMapParts::AnimeStep(CFuncPointCheck *check, CObjAnimeEnv *env) {
 
     for (node = anime_list; node != NULL; node = node->next) {
         anime = node->pGetData();
+
         if (anime->func_point != NULL && anime->func_point->Check(check)) {
             anime->Step(env);
         }
@@ -861,81 +887,97 @@ void CMapParts::CopyFuncPointCheck(CFuncPointCheck &check) {
     }
 }
 
-#ifdef NONMATCHING
 void CMapParts::Copy(CMapParts &dest, mgCMemory *memory) {
-    CList<CMapPiece> *node;
-    CList<CMapPiece> *new_node;
-    CList<CMapPiece> *new_list;
-    CList<CMapPiece> *last;
-
     if (memory != NULL) {
         dest = *this;
-        new_list = NULL;
 
-        // Pieces with a collision type are not copied.
-        for (node = piece_list; node != NULL; node = node->next) {
-            if (node->pGetData()->col_type != 0) {
-                continue;
-            }
+        CList<CMapPiece> *copies = NULL;
+        CList<CMapPiece> *source = piece_list;
 
-            new_node = new (memory->Alloc(algn16_size(sizeof(CList<CMapPiece>)) + 2)) CList<CMapPiece>;
-            if (new_node == NULL) {
-                return;
-            }
+        while (source != NULL) {
+            if (source->data.col_type == 0) {
+                CList<CMapPiece> *copy = new (memory->Alloc((sizeof(CList<CMapPiece>) + 15) / 16 + 2)) CList<CMapPiece>;
 
-            node->pGetData()->Copy(*new_node->pGetData(), memory);
-
-            if (new_list != NULL) {
-                last = new_list;
-                while (last != NULL && last->next != NULL) {
-                    last = last->next;
+                if (copy == NULL) {
+                    return;
                 }
 
-                last->next = new_node;
-                if (new_node != NULL) {
-                    new_node->prev = last;
+                source->data.Copy(copy->data, memory);
+
+                CList<CMapPiece> *last = copies;
+
+                if (last != NULL) {
+                    CList<CMapPiece> *next;
+
+                    if (last != NULL) {
+                        do {
+                            next = last->next;
+
+                            if (next == NULL) {
+                                break;
+                            }
+
+                            last = next;
+                        } while (next);
+                    }
+
+                    last->next = copy;
+
+                    if (copy != NULL) {
+                        copy->prev = last;
+                    }
+                } else {
+                    copies = copy;
                 }
-            } else {
-                new_list = new_node;
             }
+
+            source = source->next;
         }
 
-        dest.piece_list = new_list;
+        dest.piece_list = copies;
         func_point_mngr.Copy(dest.func_point_mngr, memory);
         dest.AssignFuncAnime(memory);
     } else {
         dest = *this;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", Copy__9CMapPartsFR9CMapPartsP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
 int CMapParts::AssignFuncAnime(mgCMemory *memory) {
     CFuncPoint       *point;
     CList<CObjAnime> *node;
-    CList<CObjAnime> *last;
 
     func_point_mngr.GetStart(FUNC_POINT_ANIME);
 
-    for (point = func_point_mngr.Get(); point != NULL; point = func_point_mngr.Get()) {
-        node = new (memory->Alloc(algn16_size(sizeof(CList<CObjAnime>)) + 2)) CList<CObjAnime>;
+    while ((point = func_point_mngr.Get()) != NULL) {
+        node = new (memory->Alloc((sizeof(CList<CObjAnime>) + 15) / 16 + 2)) CList<CObjAnime>;
+
         if (node == NULL) {
             return 0;
         }
 
         node->Initialize();
 
-        if (anime_list == NULL) {
+        CList<CObjAnime> *last = anime_list;
+
+        if (last == NULL) {
             anime_list = node;
         } else {
-            last = anime_list;
-            while (last != NULL && last->next != NULL) {
-                last = last->next;
+            CList<CObjAnime> *next;
+
+            if (last != NULL) {
+                do {
+                    next = last->next;
+
+                    if (next == NULL) {
+                        break;
+                    }
+
+                    last = next;
+                } while (next);
             }
 
             last->next = node;
+
             if (node != NULL) {
                 node->prev = last;
             }
@@ -946,17 +988,13 @@ int CMapParts::AssignFuncAnime(mgCMemory *memory) {
 
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", AssignFuncAnime__9CMapPartsFP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-// Defined in mg_tanime.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", Initialize__17CList_9CObjAnime_Fv);
-#endif
+template <>
+void CList<CObjAnime>::Initialize() {
+    prev = NULL;
+    next = NULL;
+}
 
-#ifdef NONMATCHING
 void CMapTreasureBox::Initialize() {
     CCharacter2::Initialize();
     active = 0;
@@ -967,9 +1005,6 @@ void CMapTreasureBox::Initialize() {
     func_point = NULL;
     parts = NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", Initialize__15CMapTreasureBoxFv);
-#endif
 
 int CMapTreasureBox::AssignFuncPoint(CFuncPoint *point, CMapParts *owner) {
     if (point == NULL) {
@@ -977,13 +1012,15 @@ int CMapTreasureBox::AssignFuncPoint(CFuncPoint *point, CMapParts *owner) {
     }
 
     active = 1;
-    flag_no = point->unk_c;
-    item_no = point->event.unk_2c;
-    item_num = point->event.unk_30;
+    flag_no = point->flag_no;
+    item_no = point->event.arg1;
+    item_num = point->event.arg2;
+
     if (item_num == 0) {
         item_num = 1;
     }
-    floor_id = point->event.unk_34;
+
+    floor_id = point->event.arg3;
     func_point = point;
     parts = owner;
 
@@ -1005,70 +1042,19 @@ void CMapTreasureBox::GetWorldPosition(float *out_position) {
     }
 }
 
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetMotionStatus__11CCharacter2Fv);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetNowMotionName__11CCharacter2Fv);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetNowFrameWait__11CCharacter2Fv);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", SetNowFrame__11CCharacter2Ff);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetNowFrame__11CCharacter2Fv);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetStep__11CCharacter2Fv);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", SetFadeFlag__11CCharacter2Fi);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetFadeFlag__11CCharacter2Fv);
-#endif
-
-#ifdef NONMATCHING
-// Defined in character.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mapparts", GetCopySize__11CCharacter2Fv);
-#endif
-
 void CCharacter2::SetPosition(float x, float y, float z) {
-    sceVu0FVECTOR new_position = {x, y, z, 1.0f};
+    float new_position[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    new_position[0] = x;
+    new_position[1] = y;
+    new_position[2] = z;
 
     SetPosition(new_position);
 }
 
-// Initialised data (.data)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mapparts", at_244__DATA);
+int CMapPiece::DrawDirect() {
+    return DrawSub(1);
+}
 
-// Virtual tables (.vtables)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mapparts", __vt__15CMapTreasureBox__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mapparts", __vt__17CList_9CObjAnime___DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mapparts", __vt__9CMapParts__DATA);
+int CMapPiece::Draw() {
+    return DrawSub(0);
+}

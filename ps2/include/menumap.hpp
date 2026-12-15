@@ -2,7 +2,11 @@
 
 #include "common.h"
 
+#include "menucls1.hpp"
 #include "menusys.hpp"
+#include "mg_memory.hpp"
+#include "mg_texture.hpp"
+#include "scriptinterpreter.hpp"
 
 /**
  * @file
@@ -12,20 +16,15 @@
  * score view shown after a game of Spheda.
  */
 
-class CDC2Mes;
-class mgCMemory;
-class mgCTexture;
-struct SPI_STACK;
-
 /**
  *
  * Sizes of the world map's tables.
  *
  */
 enum {
-    WMAP_AREA_POS_MAX = 8,    /**< Places one area of the world map can hold. */
-    WMAP_AREA_POS_LIST = 6,   /**< Places of an area that the place list looks at. */
-    WMAP_NEAR_AREA_MAX = 0x40, /**< Areas the cursor can weigh up when it moves. */
+    WMAP_AREA_POS_MAX = 8,      /**< Places one area of the world map can hold. */
+    WMAP_AREA_POS_LIST = 6,     /**< Places of an area that the place list looks at. */
+    WMAP_NEAR_AREA_MAX = 0x40,  /**< Areas the cursor can weigh up when it moves. */
     WMAP_WAVE_LINE_NUM = 0x118, /**< Rows or columns of anim_tex that wobble on the second world map. */
 };
 
@@ -36,6 +35,37 @@ enum {
  */
 enum WMAP_POS_TYPE {
     WMAP_POS_TYPE_GEORAMA = 4, /**< A Georama site, drawn with the icon of type 3 and named by geo_table. */
+};
+
+/**
+ *
+ * Side of an area's mark that its name window is placed on, as WMAP_AREA_DATA::name_side holds it.
+ *
+ */
+enum WMAP_NAME_SIDE {
+    WMAP_NAME_SIDE_RIGHT = 0, /**< The window starts right of name_x. */
+    WMAP_NAME_SIDE_LEFT = 1,  /**< The window ends left of name_x. */
+};
+
+/**
+ *
+ * Menu that the world move menu mode shows, as WorldMapMenuType holds it.
+ *
+ */
+enum WORLD_MAP_MENU_TYPE {
+    WORLD_MAP_MENU_WORLD = 0,    /**< The world map. */
+    WORLD_MAP_MENU_TREE_MAP = 1, /**< The tree map of a dungeon chosen on the world map. */
+};
+
+/**
+ *
+ * States of the world map menu, as CBaseMenuClass::mode holds them.
+ *
+ */
+enum WORLD_MAP_MODE {
+    WORLD_MAP_MODE_RUN = 0,   /**< Takes input for the current step. */
+    WORLD_MAP_MODE_OPEN = 1,  /**< Waits for the map files, then loads the map and fades in. */
+    WORLD_MAP_MODE_CLOSE = 2, /**< Fades out, then hands back the result. */
 };
 
 /**
@@ -68,15 +98,15 @@ enum WORLD_MOVE_RESULT {
  *
  */
 enum SPHIDA_MENU_PHASE {
-    SPHIDA_MENU_TOP = 0,            /**< Chooses between playing, passwords, clearing scores and leaving. */
-    SPHIDA_MENU_EXIT = 1,           /**< Fades out, then leaves the menu. */
-    SPHIDA_MENU_NAME_FADE = 99,     /**< Fades out before the player's name is entered. */
-    SPHIDA_MENU_NAME_REGIST = 100,  /**< Takes the player's name for a new game. */
-    SPHIDA_MENU_PASSWORD = 200,     /**< Chooses the course whose password is shown. */
+    SPHIDA_MENU_TOP = 0,             /**< Chooses between playing, passwords, clearing scores and leaving. */
+    SPHIDA_MENU_EXIT = 1,            /**< Fades out, then leaves the menu. */
+    SPHIDA_MENU_NAME_FADE = 99,      /**< Fades out before the player's name is entered. */
+    SPHIDA_MENU_NAME_REGIST = 100,   /**< Takes the player's name for a new game. */
+    SPHIDA_MENU_PASSWORD = 200,      /**< Chooses the course whose password is shown. */
     SPHIDA_MENU_PASSWORD_VIEW = 201, /**< Shows a course's password until a button is pressed. */
-    SPHIDA_MENU_CLEAR = 300,        /**< Chooses the course whose score is cleared. */
-    SPHIDA_MENU_CLEAR_ASK = 301,    /**< Asks whether to clear the chosen course's score. */
-    SPHIDA_MENU_QUIT_ASK = 400,     /**< Asks whether to leave the menu. */
+    SPHIDA_MENU_CLEAR = 300,         /**< Chooses the course whose score is cleared. */
+    SPHIDA_MENU_CLEAR_ASK = 301,     /**< Asks whether to clear the chosen course's score. */
+    SPHIDA_MENU_QUIT_ASK = 400,      /**< Asks whether to leave the menu. */
 };
 
 /**
@@ -85,17 +115,18 @@ enum SPHIDA_MENU_PHASE {
  *
  */
 struct WMAP_POS_DATA {
-    char *name;     /**< Name of the place shown in the place list. */
-    s32 map_no;     /**< Map the place leads to. */
-    s16 loop_no;    /**< Game loop the place leads to. @see MainLoopMode */
-    s16 area_no;    /**< Area of the world map the place belongs to. */
-    s16 dng_no;     /**< Dungeon the place leads to when loop_no is LOOP_DUNGEON. */
-    s8 floor;       /**< Dungeon floor to start on, or negative to choose one on the dungeon's tree map. */
-    u8 enable;      /**< Non-zero once the place can be travelled to. */
-    s16 flag_no;    /**< Event flag that makes the place reachable. */
-    s8 type;        /**< Kind of place, which picks its icon. @see WMAP_POS_TYPE */
-    u8 unk_13;
+    char *name;    /**< Name of the place shown in the place list. */
+    s32   map_no;  /**< Map the place leads to. */
+    s16   loop_no; /**< Game loop the place leads to. @see MainLoopMode */
+    s16   area_no; /**< Area of the world map the place belongs to. */
+    s16   dng_no;  /**< Dungeon the place leads to when loop_no is LOOP_DUNGEON. */
+    s8    floor;   /**< Dungeon floor to start on, or negative to choose one on the dungeon's tree map. */
+    s8    enable;  /**< Non-zero once the place can be travelled to. */
+    s16   flag_no; /**< Event flag that makes the place reachable. */
+    s8    type;    /**< Kind of place, which picks its icon. @see WMAP_POS_TYPE */
+    u8    unk_13;
 };
+
 STATIC_ASSERT(sizeof(WMAP_POS_DATA) == 0x14);
 
 /**
@@ -104,20 +135,21 @@ STATIC_ASSERT(sizeof(WMAP_POS_DATA) == 0x14);
  *
  */
 struct WMAP_AREA_DATA {
-    s32 area_no;                           /**< Number of the area. */
+    s32            area_no;                /**< Number of the area. */
     WMAP_POS_DATA *pos[WMAP_AREA_POS_MAX]; /**< Places of the area, ending with a null entry. */
-    s16 unk_24;
-    u8 unk_26[0x2];
-    s32 x;                                 /**< Screen x of the area's mark. */
-    s32 y;                                 /**< Screen y of the area's mark. */
-    s32 name_x;                            /**< Screen x that the area's name window is placed from. */
-    s32 name_y;                            /**< Screen y of the area's name window. */
-    s32 name_side;                         /**< 0 to put the name window right of name_x, 1 to put it left. */
-    s32 enable;                            /**< Non-zero once one of the area's places can be travelled to. */
-    char *name;                            /**< Name of the area. */
-    float dist;                            /**< Distance from the area the cursor is on, while the cursor moves. */
-    float dir_dot;                         /**< How closely the area lies in the direction the cursor is pushed. */
+    s16            map_no;                 /**< Map number represented by the area. */
+    u8             unk_26[0x2];
+    s32            x;         /**< Screen x of the area's mark. */
+    s32            y;         /**< Screen y of the area's mark. */
+    s32            name_x;    /**< Screen x that the area's name window is placed from. */
+    s32            name_y;    /**< Screen y of the area's name window. */
+    s32            name_side; /**< Side of name_x that the name window is placed on. @see WMAP_NAME_SIDE */
+    s32            enable;    /**< Non-zero once one of the area's places can be travelled to. */
+    char          *name;      /**< Name of the area. */
+    float          dist;      /**< Distance from the area the cursor is on, while the cursor moves. */
+    float          dir_dot;   /**< How closely the area lies in the direction the cursor is pushed. */
 };
+
 STATIC_ASSERT(sizeof(WMAP_AREA_DATA) == 0x4C);
 
 /**
@@ -127,45 +159,45 @@ STATIC_ASSERT(sizeof(WMAP_AREA_DATA) == 0x4C);
  */
 class CWorldMapMenu : public CBaseMenuClass {
 public:
-    s32 area_no;                                     /**< Area the cursor is on. */
-    u8 unk_114[0x4];
-    u8 unk_118[0x50];
-    u8 unk_168[0x4];
-    s32 exit_wait;                                   /**< Frames counted while the menu closes. */
-    s16 map_type;                                    /**< Which of the four world maps is shown, by story progress. */
-    u8 unk_172[0x2];
-    s32 here_area;                                   /**< Area marked alone on a map that only shows where the player is, or -1 to mark every reachable area. */
-    s32 view_only;                                   /**< Non-zero when any button closes the menu. */
-    mgCTexture *capture_tex;                         /**< Capture of the screen behind the menu ("menuwork2"). */
-    float back_alpha;                                /**< Alpha of the black box drawn over the screen behind the menu. */
-    u8 capture_view;                                 /**< 1 to draw capture_tex behind the map. */
-    u8 unk_185[0x3];
-    mgCTexture *cursor_tex;                          /**< Texture of the cursor ("mnmain"), or null when no area is reachable. */
-    u8 cursor_reset;                                 /**< Non-zero to put the cursor onto its area at once. */
-    u8 cursor_view;                                  /**< Non-zero to draw the cursor. */
-    u8 unk_18e[0x2];
-    float cursor_pos[2];                             /**< Screen position of the cursor, easing towards its area. */
-    mgCTexture *map_tex;                             /**< Texture of the world map. */
-    mgCTexture *mark_tex;                            /**< Texture of the area marks, name frames and place icons ("wname"). */
-    mgCTexture *anim_tex;                            /**< Texture that wobbles over the second world map ("wmap021"), or that bobs on the fourth ("wmap04"). */
-    mgCTexture *pulse_tex;                           /**< Texture drawn twice with pulsing colour over the second world map ("wmap022"). */
-    float wave_x[WMAP_WAVE_LINE_NUM];                /**< Angle of the sideways wobble of each row of anim_tex. */
-    float wave_y[WMAP_WAVE_LINE_NUM];                /**< Angle of the up-and-down wobble of each column of anim_tex. */
-    float pulse_angle[2];                            /**< Angles of the pulsing colour of the two copies of pulse_tex. */
-    float float_angle;                               /**< Angle of the bobbing of anim_tex on the fourth world map. */
-    s32 blink_cnt;                                   /**< Frame of the 90-frame blink of the area marks. */
-    short *mes_data;                                 /**< Messages of the area and place names ("mapname.mes"). */
-    short *menu_mes_data;                            /**< Messages of the main menu. */
-    WMAP_AREA_DATA *select_area;                     /**< Area whose place list is open. */
-    s32 pos_num;                                     /**< Number of reachable places in the place list. */
-    WMAP_POS_DATA *select_pos;                       /**< Place chosen from the place list. */
-    s32 near_num;                                    /**< Number of entries in near_area. */
-    WMAP_AREA_DATA *near_area[WMAP_NEAR_AREA_MAX];   /**< Reachable areas sorted by distance, while the cursor moves. */
-    u8 name_view;                                    /**< Non-zero to show the name of the area the cursor is on. */
-    u8 pos_list_view;                                /**< Non-zero to show the place list. */
-    u8 ask_view;                                     /**< Non-zero to show the travel question. */
-    u8 unk_b93;
-    s16 pos_icon[WMAP_AREA_POS_MAX];                 /**< Icon of each entry of the place list. */
+    s32             area_no; /**< Area the cursor is on. */
+    u8              unk_114[0x4];
+    u8              unk_118[0x50];
+    u8              unk_168[0x4];
+    s32             exit_wait; /**< Frames counted while the menu closes. */
+    s16             map_type;  /**< Which of the four world maps is shown, by story progress. */
+    u8              unk_172[0x2];
+    s32             here_area;    /**< Area marked alone on a map that only shows where the player is, or -1 to mark every reachable area. */
+    s32             view_only;    /**< Non-zero when any button closes the menu. */
+    mgCTexture     *capture_tex;  /**< Capture of the screen behind the menu ("menuwork2"). */
+    float           back_alpha;   /**< Alpha of the black box drawn over the screen behind the menu. */
+    u8              capture_view; /**< 1 to draw capture_tex behind the map. */
+    u8              unk_185[0x3];
+    mgCTexture     *cursor_tex;   /**< Texture of the cursor ("mnmain"), or null when no area is reachable. */
+    u8              cursor_reset; /**< Non-zero to put the cursor onto its area at once. */
+    u8              cursor_view;  /**< Non-zero to draw the cursor. */
+    u8              unk_18e[0x2];
+    float           cursor_pos[2];                 /**< Screen position of the cursor, easing towards its area. */
+    mgCTexture     *map_tex;                       /**< Texture of the world map. */
+    mgCTexture     *mark_tex;                      /**< Texture of the area marks, name frames and place icons ("wname"). */
+    mgCTexture     *anim_tex;                      /**< Texture that wobbles over the second world map ("wmap021"), or that bobs on the fourth ("wmap04"). */
+    mgCTexture     *pulse_tex;                     /**< Texture drawn twice with pulsing colour over the second world map ("wmap022"). */
+    float           wave_x[WMAP_WAVE_LINE_NUM];    /**< Angle of the sideways wobble of each row of anim_tex. */
+    float           wave_y[WMAP_WAVE_LINE_NUM];    /**< Angle of the up-and-down wobble of each column of anim_tex. */
+    float           pulse_angle[2];                /**< Angles of the pulsing colour of the two copies of pulse_tex. */
+    float           float_angle;                   /**< Angle of the bobbing of anim_tex on the fourth world map. */
+    s32             blink_cnt;                     /**< Frame of the 90-frame blink of the area marks. */
+    short          *mes_data;                      /**< Messages of the area and place names ("mapname.mes"). */
+    short          *menu_mes_data;                 /**< Messages of the main menu. */
+    WMAP_AREA_DATA *select_area;                   /**< Area whose place list is open. */
+    s32             pos_num;                       /**< Number of reachable places in the place list. */
+    WMAP_POS_DATA  *select_pos;                    /**< Place chosen from the place list. */
+    s32             near_num;                      /**< Number of entries in near_area. */
+    WMAP_AREA_DATA *near_area[WMAP_NEAR_AREA_MAX]; /**< Reachable areas sorted by distance, while the cursor moves. */
+    u8              name_view;                     /**< Non-zero to show the name of the area the cursor is on. */
+    u8              pos_list_view;                 /**< Non-zero to show the place list. */
+    u8              ask_view;                      /**< Non-zero to show the travel question. */
+    u8              unk_b93;
+    s16             pos_icon[WMAP_AREA_POS_MAX]; /**< Icon of each entry of the place list. */
 
     /**
      *
@@ -205,6 +237,7 @@ public:
      */
     void Draw();
 };
+
 STATIC_ASSERT(sizeof(CWorldMapMenu) == 0xBA4);
 
 /**
@@ -345,7 +378,7 @@ void SphidaMenuDraw();
  * @address 0x2B3A60
  * @size 0x1B0
  */
-void SphidaScoreViewInit(mgCMemory *stack, int *tex_block, int open_type);
+void SphidaScoreViewInit(mgCMemory *memory, int *tex_block, int open_type);
 
 /**
  *

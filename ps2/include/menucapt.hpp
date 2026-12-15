@@ -2,14 +2,14 @@
 
 #include "common.h"
 
+#include "mg_memory.hpp"
+
 /**
  * @file
  * Declares the chapter title screen the main menu shows between chapters:
  * the chapter's background and logo pictures, the narration stream that
  * plays over them, and the fades in and out.
  */
-
-class mgCMemory;
 
 /**
  *
@@ -22,6 +22,7 @@ enum MenuChapterModeID {
     MENU_CHAPTER_MODE_SHOW     = 1, /**< Title shown while the narration and the sound effect play. */
     MENU_CHAPTER_MODE_FADE_OUT = 2, /**< Screen fades out; the title ends once the fade is done. */
 };
+
 // clang-format on
 
 /**
@@ -32,9 +33,10 @@ enum MenuChapterModeID {
 struct MENU_CHAPTER_INFO {
     int   tex_block[2]; /**< Texture blocks the menu lends the screen; the chapter pictures go into the first. */
     u8    unk_8[0x10];
-    int   show_cnt;     /**< Frames spent in MENU_CHAPTER_MODE_SHOW. */
-    float logo_alpha;   /**< Alpha the chapter logo is drawn with, raised to 128 while fading in. */
+    int   show_cnt;   /**< Frames spent in MENU_CHAPTER_MODE_SHOW. */
+    float logo_alpha; /**< Alpha the chapter logo is drawn with, raised to 128 while fading in. */
 };
+
 STATIC_ASSERT(sizeof(MENU_CHAPTER_INFO) == 0x20);
 
 /**
@@ -43,7 +45,7 @@ STATIC_ASSERT(sizeof(MENU_CHAPTER_INFO) == 0x20);
  *
  * @mangled MenuChapterInit__FP9mgCMemoryPiii
  * @address 0x2AEF10
- * @size 0x2E0
+ * @size 0x2D8
  */
 void MenuChapterInit(mgCMemory *stack, int *tex_block, int open_type, int chapter);
 
@@ -63,6 +65,6 @@ int MenuChapterKey();
  *
  * @mangled MenuChapterDraw__Fv
  * @address 0x2AF3F0
- * @size 0x1C0
+ * @size 0x1B4
  */
 void MenuChapterDraw();

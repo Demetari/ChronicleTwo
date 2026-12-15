@@ -2,17 +2,17 @@
 
 #include "common.h"
 
+#include "effect.hpp"
+#include "mg_memory.hpp"
+#include "mg_sprite.hpp"
+#include "mg_texture.hpp"
+
 /**
  * @file
  * Declares the list of a map's effects, read from the effect files of a pack
  * and drawn as 3D sprites, and the screen fade that covers the screen with a
  * colour, dissolves or wipes away a captured screen, and blurs motion.
  */
-
-class CEffectManager;
-class mgC3DSprite;
-class mgCMemory;
-class mgCTexture;
 
 /**
  *
@@ -42,14 +42,24 @@ enum CrossFadeType {
  */
 class CEffectList {
 public:
-    char *name;                /**< Copy, in the list's memory, of the name the list was loaded under. */
-    u_int *pack;               /**< Pack file the effects and their textures were read from. */
-    int block;                 /**< Texture block the pack's textures were entered into. */
-    int effect_num;            /**< Effects in the list. */
-    CEffectManager *managers;  /**< Effect manager of each effect, named after its effect file. */
-    mgC3DSprite *sprites;      /**< 3D sprite each effect's particles are drawn with. */
+    char           *name;       /**< Copy, in the list's memory, of the name the list was loaded under. */
+    u_int          *pack;       /**< Pack file the effects and their textures were read from. */
+    int             block;      /**< Texture block the pack's textures were entered into. */
+    int             effect_num; /**< Effects in the list. */
+    CEffectManager *managers;   /**< Effect manager of each effect, named after its effect file. */
+    mgC3DSprite    *sprites;    /**< 3D sprite each effect's particles are drawn with. */
+
+    CEffectList() {
+        pack = NULL;
+        name = NULL;
+        block = -1;
+        effect_num = 0;
+        managers = NULL;
+        sprites = NULL;
+    }
 
     /**
+     *
      * Enters every texture archive of a pack into a texture block, and builds
      * one effect manager and one 3D sprite for each effect file of the pack,
      * all in the given memory.
@@ -61,6 +71,7 @@ public:
     void LoadEFPFile(char *name, u_int *pack, int block, mgCMemory *stack);
 
     /**
+     *
      * Gives the index of the effect whose effect file has a name, or -1
      * when no effect has it.
      *
@@ -71,6 +82,7 @@ public:
     int SaerchEffectIndex(char *name);
 
     /**
+     *
      * Gives the 3D sprite an effect is drawn with, or NULL for an index
      * outside the list.
      *
@@ -81,6 +93,7 @@ public:
     mgC3DSprite *GetEffectVisual(int index);
 
     /**
+     *
      * Runs the control scripts of every effect and moves each one's
      * particles on by one frame.
      *
@@ -91,6 +104,7 @@ public:
     void Step();
 
     /**
+     *
      * Builds the draw packet of every effect's particles into the effect's
      * 3D sprite.
      *
@@ -100,6 +114,7 @@ public:
      */
     void CreatePacket();
 };
+
 STATIC_ASSERT(sizeof(CEffectList) == 0x18);
 
 /**
@@ -109,6 +124,19 @@ STATIC_ASSERT(sizeof(CEffectList) == 0x18);
  */
 class CFadeInOut {
 public:
+    float       r;                /**< Red of the cover colour, 0 to 128. */
+    float       g;                /**< Green of the cover colour, 0 to 128. */
+    float       b;                /**< Blue of the cover colour, 0 to 128. */
+    float       alpha;            /**< How far the screen is covered, 0 (clear) to 128 (full). */
+    int         mode;             /**< Direction of the running fade, a FadeMode. */
+    int         end;              /**< Non-zero once the running fade has reached its end. */
+    float       speed;            /**< Alpha the cover changes by in one frame. */
+    int         cross_type;       /**< How the captured screen is taken away, a CrossFadeType. */
+    int         cross;            /**< Non-zero when the fade shows the captured screen instead of the cover colour. */
+    float       cross_alpha_rate; /**< Scale on the alpha of a dissolving captured screen. */
+    mgCTexture *cross_texture;    /**< Texture the screen is captured into for a cross-fade, or NULL. */
+    int         blur_alpha;       /**< Alpha the previous frame is drawn over the screen with for motion blur, or 0 for none. */
+
     /**
      *
      * Creates an inactive screen fade.
@@ -116,20 +144,8 @@ public:
      */
     CFadeInOut() { Initialize(); }
 
-    float r;                     /**< Red of the cover colour, 0 to 128. */
-    float g;                     /**< Green of the cover colour, 0 to 128. */
-    float b;                     /**< Blue of the cover colour, 0 to 128. */
-    float alpha;                 /**< How far the screen is covered, 0 (clear) to 128 (full). */
-    int mode;                    /**< Direction of the running fade, a FadeMode. */
-    int end;                     /**< Non-zero once the running fade has reached its end. */
-    float speed;                 /**< Alpha the cover changes by in one frame. */
-    int cross_type;              /**< How the captured screen is taken away, a CrossFadeType. */
-    int cross;                   /**< Non-zero when the fade shows the captured screen instead of the cover colour. */
-    float cross_alpha_rate;      /**< Scale on the alpha of a dissolving captured screen. */
-    mgCTexture *cross_texture;   /**< Texture the screen is captured into for a cross-fade, or NULL. */
-    int blur_alpha;              /**< Alpha the previous frame is drawn over the screen with for motion blur, or 0 for none. */
-
     /**
+     *
      * Clears the cover, stops any fade and forgets the cross-fade texture
      * and the motion blur.
      *
@@ -140,6 +156,7 @@ public:
     void Initialize();
 
     /**
+     *
      * Stops any fade and clears the cover at once.
      *
      * @mangled ResetFade__10CFadeInOutFv
@@ -149,6 +166,7 @@ public:
     void ResetFade();
 
     /**
+     *
      * Takes a cover of a colour away over a number of frames, starting from
      * full when no fade is running or the frame count is negative; a
      * negative count holds the cover where it is.
@@ -160,6 +178,7 @@ public:
     void FadeIn(int frames, float r, float g, float b);
 
     /**
+     *
      * Takes the cover away over a number of frames, in the colour the screen
      * was faded out to or in black when it was not faded out.
      *
@@ -170,6 +189,7 @@ public:
     void FadeIn(int frames);
 
     /**
+     *
      * Brings a cover of a colour up over a number of frames, starting from
      * clear when no fade is running or the frame count is negative; a
      * negative count holds the cover where it is.
@@ -181,6 +201,7 @@ public:
     void FadeOut(int frames, float r, float g, float b);
 
     /**
+     *
      * Dissolves the captured screen away over a number of frames, with its
      * alpha scaled by a rate.
      *
@@ -188,9 +209,10 @@ public:
      * @address 0x17ECE0
      * @size 0x10
      */
-    void CrossFade(int frames, float alpha_rate);
+    void CrossFade(int duration, float alpha_rate);
 
     /**
+     *
      * Takes the captured screen away in a CrossFadeType over a number of
      * frames, starting with it covering the whole screen.
      *
@@ -198,9 +220,10 @@ public:
      * @address 0x17ECF0
      * @size 0x60
      */
-    void CrossFadeIn(int type, int frames, float alpha_rate);
+    void CrossFadeIn(int mode, int frames, float value);
 
     /**
+     *
      * Brings the captured screen up in a CrossFadeType over a number of
      * frames, starting with none of it shown.
      *
@@ -208,9 +231,10 @@ public:
      * @address 0x17ED50
      * @size 0x60
      */
-    void CrossFadeOut(int type, int frames, float alpha_rate);
+    void CrossFadeOut(int mode, int frames, float value);
 
     /**
+     *
      * Gives whether the running fade has reached its end.
      *
      * @mangled FadeCheck__10CFadeInOutFv
@@ -220,6 +244,7 @@ public:
     int FadeCheck();
 
     /**
+     *
      * Gives whether a fade is running or the screen is held faded out.
      *
      * @mangled NowFade__10CFadeInOutFv
@@ -229,6 +254,7 @@ public:
     int NowFade();
 
     /**
+     *
      * Moves the running fade on by one frame, and gives whether it has
      * reached its end; 1 when no fade is running.
      *
@@ -239,6 +265,7 @@ public:
     int FadeStep();
 
     /**
+     *
      * Sets the texture the screen is captured into for a cross-fade, with
      * the buffer that holds its pixels; a NULL texture leaves it as it is.
      *
@@ -246,9 +273,10 @@ public:
      * @address 0x17EE90
      * @size 0x20
      */
-    void SetCrossTexture(mgCTexture *texture, u_long128 *buffer);
+    void SetCrossTexture(mgCTexture *texture, u_long128 *image);
 
     /**
+     *
      * Reads the screen last drawn into the cross-fade texture's buffer, when
      * the texture and its buffer are set.
      *
@@ -259,6 +287,7 @@ public:
     void CaptureScreen();
 
     /**
+     *
      * Draws the cover or the captured screen over the whole screen, and then
      * the previous frame over it for motion blur.
      *
@@ -268,4 +297,5 @@ public:
      */
     void Draw();
 };
+
 STATIC_ASSERT(sizeof(CFadeInOut) == 0x30);

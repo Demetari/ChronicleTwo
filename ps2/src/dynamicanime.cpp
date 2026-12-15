@@ -1,62 +1,140 @@
 #include "common.h"
-#include "dynamicanime.hpp"
-#include <cstdio>
 
+#include <cstdio>
 #include <cstring>
 
+#include "dynamicanime.hpp"
+#include "mg_drawenv.hpp"
+#include "mg_drawprim.hpp"
 #include "mg_frame.hpp"
 #include "mg_math.hpp"
 #include "mg_memory.hpp"
+#include "mg_texture.hpp"
 #include "mglib.hpp"
 #include "scriptinterpreter.hpp"
 
-#ifdef NONMATCHING
-static CDynamicAnime *dynNowDA; /**< Animation receiving the script tags. */
-static mgCMemory     *dynStack; /**< Storage used by the script tables. */
-static mgCFrame      *dynTopFrame; /**< Root frame used to resolve script frame names. */
-static int           dynFrameCount; /**< Next frame table entry to fill. */
-static int           dynVertexCount; /**< Next simulated vertex to load. */
-static int           dynFixVertexCount; /**< Fixed vertex script counter. */
-static int           dynBindVertexCount; /**< Next bind vertex entry to fill. */
-static int           dynBBoxCount; /**< Next bounding box entry to fill. */
-static int           dynColCount; /**< Next collision volume entry to fill. */
-#endif
-
-// Code (.text)
 /**
- * Moves two vertices towards their prescribed separation, sharing the correction by rate.
+ *
+ * Dynamic animation receiving script commands.
+ *
+ */
+static CDynamicAnime *dynNowDA;
+
+/**
+ *
+ * Memory used by the current dynamic animation script.
+ *
+ */
+static mgCMemory *dynStack;
+
+/**
+ *
+ * Root frame used to resolve animation frame names.
+ *
+ */
+static mgCFrame *dynTopFrame;
+
+/**
+ *
+ * Number of animation frames read from the script.
+ *
+ */
+static int dynFrameCount;
+
+/**
+ *
+ * Number of animation vertices read from the script.
+ *
+ */
+static int dynVertexCount;
+
+/**
+ *
+ * Number of fixed vertices read from the script.
+ *
+ */
+static int dynFixVertexCount;
+
+/**
+ *
+ * Number of vertex bindings read from the script.
+ *
+ */
+static int dynBindVertexCount;
+
+/**
+ *
+ * Number of bounding boxes read from the script.
+ *
+ */
+static int dynBBoxCount;
+
+/**
+ *
+ * Number of collision shapes read from the script.
+ *
+ */
+static int dynColCount;
+
+/**
+ *
+ * Rounds a byte count up to a number of 16-byte allocation blocks.
+ *
+ */
+static inline u_int align16_blocks(u_int size) {
+    if (size & 15) {
+        return (size >> 4) + 1;
+    }
+
+    return size >> 4;
+}
+
+/**
+ *
+ * Pulls two bound points toward their target separation.
+ *
  */
 static void BindPosition(float *a, float *b, float length, float rate) {
-    sceVu0FVECTOR  difference;
-    sceVu0FVECTOR  correction_a;
-    sceVu0FVECTOR  correction_b;
-    float          distance;
-    float          error;
+    float delta[4];
+    float pull_a[4];
+    float pull_b[4];
+    float distance;
+    float excess;
 
-    sceVu0SubVector(difference, a, b);
-    distance = mgDistVector(difference);
-    error = distance - length;
-    sceVu0ScaleVector(correction_a, difference, ((1.0f - rate) * error) / distance);
-    sceVu0ScaleVector(correction_b, difference, (rate * error) / distance);
-    mgSubVector(a, correction_a);
-    mgAddVector(b, correction_b);
+    sceVu0SubVector(delta, a, b);
+    distance = mgDistVector(delta);
+    excess = distance - length;
+    sceVu0ScaleVector(pull_a, delta, (1.0f - rate) * excess / distance);
+    sceVu0ScaleVector(pull_b, delta, rate * excess / distance);
+    mgSubVector(a, pull_a);
+    mgAddVector(b, pull_b);
 }
 
 void CDynamicAnime::ResetPosition() {
-    sceVu0FMATRIX  matrix;
-    int            i;
+    float matrix[4][4];
+    int   i;
 
     if (top_frame != NULL) {
         top_frame->GetLWMatrix(matrix);
         mgApplyMatrixN(now_vertex, matrix, init_vertex, vertex_num);
     }
+
     for (i = 0; i < vertex_num; i++) {
         mgZeroVector(velocity[i]);
-        *(u_long128 *)old_vertex[i] = *(u_long128 *)now_vertex[i];
+        *(u_long128 *) &old_vertex[i] = *(u_long128 *) &now_vertex[i];
     }
 }
 
-#ifdef NONMATCHING
+/**
+ *
+ * Advances the wind's random sequence and gives its next value, between -1.0 and 1.0.
+ *
+ */
+static inline float WindRand(int *seed) {
+    *seed = *seed * 0x10DCD + 1;
+    return (float) *seed / -2147483648.0f;
+}
+
 void CDynamicAnime::Step() {
     sceVu0FMATRIX   matrix;
     sceVu0FVECTOR   pull;
@@ -65,160 +143,188 @@ void CDynamicAnime::Step() {
     sceVu0FVECTOR   wind;
     DA_FIX_VERTEX  *fixed;
     DA_BIND_VERTEX *bound;
-    CDACollision   *volume;
     mgCFrame       *fixed_frame;
     float           stiffness;
     float           friction;
     int             hit;
+    CDACollision   *volume;
     int             i;
     int             j;
-    int             iteration;
 
     if (vertex_num <= 0) {
         return;
     }
+
     stiffness = k;
+
     if (top_frame != NULL) {
         top_frame->GetLWMatrix(matrix);
     } else {
         stiffness = 0.0f;
     }
+
     if (stiffness > 0.0f) {
         mgApplyMatrixN(world_init_vertex, matrix, init_vertex, vertex_num);
     }
+
     for (i = 0; i < vertex_num; i++) {
         mgAddVector(velocity[i], gravity);
         velocity[i][3] = 0.0f;
         mgAddVector(now_vertex[i], velocity[i]);
     }
-    for (iteration = 0; iteration < 6; iteration++) {
+
+    for (j = 0; j < 6; j++) {
         for (i = 0; i < bind_vertex_num; i++) {
             bound = &bind_vertex[i];
             BindPosition(now_vertex[bound->vertex_id[0]], now_vertex[bound->vertex_id[1]], bound->length, bound->rate);
         }
+
         for (i = 0; i < vertex_num; i++) {
             fixed = &fix_vertex[i];
+
             if (fixed->weight >= 1.0f) {
                 fixed_frame = GetFrame(fixed->frame_id);
+
                 if (fixed_frame == NULL) {
                     return;
                 }
+
                 fixed_frame->GetWorldPosition(now_vertex[i], fixed->position);
             }
         }
     }
+
     sceVu0CopyVector(max, now_vertex[0]);
     sceVu0CopyVector(min, now_vertex[0]);
     PreCollision();
-    for (i = 0; i < vertex_num; i++) {
-        sceVu0SubVector(velocity[i], now_vertex[i], old_vertex[i]);
-        *(u_long128 *)old_vertex[i] = *(u_long128 *)now_vertex[i];
-        fixed = &fix_vertex[i];
+
+    for (j = 0; j < vertex_num; j++) {
+        sceVu0SubVector(velocity[j], now_vertex[j], old_vertex[j]);
+        *(u_long128 *) old_vertex[j] = *(u_long128 *) now_vertex[j];
+        fixed = &fix_vertex[j];
+
         if (fixed->weight < 1.0f && fixed->weight > 0.0f) {
             fixed_frame = GetFrame(fixed->frame_id);
+
             if (fixed_frame != NULL) {
                 fixed_frame->GetWorldPosition(pull, fixed->position);
-                mgSubVector(pull, now_vertex[i]);
+                mgSubVector(pull, now_vertex[j]);
                 sceVu0ScaleVector(pull, pull, fixed->weight);
-                mgAddVector(now_vertex[i], pull);
+                mgAddVector(now_vertex[j], pull);
                 sceVu0ScaleVector(pull, pull, fixed->velocity_rate);
-                mgSubVector(velocity[i], pull);
+                mgSubVector(velocity[j], pull);
             }
         }
+
         friction = 1.0f;
-        hit = 0;
+        hit = false;
+
         if (fixed->weight < 1.0f) {
-            for (j = 0; j < collision_num; j++) {
-                volume = collision[j];
+            for (i = 0; i < collision_num; i++) {
+                volume = collision[i];
+
                 if (volume != NULL) {
-                    hit |= volume->CheckHit(now_vertex[i]);
+                    hit |= volume->CheckHit(now_vertex[j]);
+
                     if (friction > volume->friction) {
                         friction = volume->friction;
                     }
                 }
             }
-            if (hit != 0) {
-                sceVu0ScaleVector(velocity[i], velocity[i], friction);
+
+            if (hit) {
+                sceVu0ScaleVector(velocity[j], velocity[j], friction);
             }
         }
-        if (floor_enable != 0) {
-            if (now_vertex[i][1] < floor_y) {
-                now_vertex[i][1] = floor_y;
-                sceVu0ScaleVector(velocity[i], velocity[i], 0.3f);
+
+        if (floor_enable) {
+            if (now_vertex[j][1] < floor_y) {
+                now_vertex[j][1] = floor_y;
+                sceVu0ScaleVector(velocity[j], velocity[j], 0.3f);
             }
         }
+
         if (wind_power != 0.0f) {
-            wind_seed = wind_seed * 0x10DCD + 1;
-            wind_gust += 0.5f * ((float)wind_seed / -2147483648.0f - 0.5f);
+            wind_gust += 0.5f * (WindRand(&wind_seed) - 0.5f);
+
             if (wind_gust > 1.0f) {
                 wind_gust = 1.0f;
             }
+
             if (wind_gust < 0.0f) {
                 wind_gust = 0.0f;
             }
+
             sceVu0ScaleVector(wind, wind_dir, wind_scale * (wind_power * wind_gust));
-            mgAddVector(velocity[i], wind);
+            mgAddVector(velocity[j], wind);
         }
-        mgVectorMaxMin(max, min, max, min, now_vertex[i]);
+
+        mgVectorMaxMin(max, min, max, min, now_vertex[j]);
     }
+
     for (i = 0; i < frame_num; i++) {
         FramePose(frame[i], &frame_pose[i]);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", Step__13CDynamicAnimeFv);
-#endif
 
-int CDACollision::CheckHit(float *position) { return 0; }
+int CDACollision::CheckHit(float *position) { return false; }
+
 void CDynamicAnime::SetWind(float power, float *direction) {
     wind_power = power;
     sceVu0Normalize(wind_dir, direction);
 }
-void CDynamicAnime::ResetWind(void) {
+
+void CDynamicAnime::ResetWind() {
     wind_power = 0.0f;
 }
+
 void CDynamicAnime::SetFloor(float height) {
-    floor_enable = 1;
+    floor_enable = true;
     floor_y = height;
 }
-void CDynamicAnime::ResetFloor(void) {
-    floor_enable = 0;
+
+void CDynamicAnime::ResetFloor() {
+    floor_enable = false;
 }
-#ifdef NONMATCHING
+
 void CDynamicAnime::FramePose(mgCFrame *frame, DA_FRAME_POSE *pose) {
-    sceVu0FMATRIX  matrix;
-    sceVu0FMATRIX  bone_parent_matrix;
-    sceVu0FMATRIX  corner_parent_matrix;
-    sceVu0FVECTOR  origin;
-    sceVu0FVECTOR  end;
-    sceVu0FVECTOR  across;
-    sceVu0FVECTOR  along;
-    float         *v0;
-    float         *v1;
-    float         *v2;
-    float         *v3;
-    int            cross_axis;
-    int            along_axis;
-    int            across_axis;
-    int            first_axis;
-    int            second_axis;
+    int           across_axis;
+    sceVu0FMATRIX matrix;
+    float        *v2;
+    int           cross_axis;
+    int           along_axis;
+    int           first_axis;
+    int           second_axis;
+    float        *v3;
+    float        *v0;
+    float        *v1;
 
     if (frame == NULL) {
         return;
     }
+
     across_axis = 0;
     cross_axis = 1;
     along_axis = 2;
     first_axis = 2;
     second_axis = 0;
-    switch (pose->type) {
-    case DA_FRAME_POSE_BONE_YX:
+
+    if (pose->type == DA_FRAME_POSE_BONE) {
+        goto bone;
+    }
+
+    if (pose->type == DA_FRAME_POSE_BONE_YX) {
         cross_axis = 2;
         first_axis = 0;
         along_axis = 1;
         second_axis = 1;
-        // The same construction with the long axis along y.
-    case DA_FRAME_POSE_BONE:
+        across_axis = 0;
+    bone:
+        sceVu0FVECTOR origin;
+        sceVu0FVECTOR end;
+        sceVu0FVECTOR across;
+        sceVu0FVECTOR along;
+
         v0 = now_vertex[pose->vertex_id[0]];
         v1 = now_vertex[pose->vertex_id[1]];
         v2 = now_vertex[pose->vertex_id[2]];
@@ -239,18 +345,31 @@ void CDynamicAnime::FramePose(mgCFrame *frame, DA_FRAME_POSE *pose) {
         sceVu0Normalize(matrix[first_axis], matrix[first_axis]);
         sceVu0CopyVector(matrix[3], origin);
         matrix[3][3] = 1.0f;
-        if (pose->local != 0 && frame->parent != NULL) {
-            frame->parent->GetLWMatrix(bone_parent_matrix);
-            mgInversMatrix(bone_parent_matrix, bone_parent_matrix);
-            mgMulMatrix(matrix, bone_parent_matrix, matrix);
+
+        switch (pose->local) {
+            case 0:
+                break;
+            default:
+                if (frame->parent != NULL) {
+                    sceVu0FMATRIX parent_matrix;
+
+                    frame->parent->GetLWMatrix(parent_matrix);
+                    mgInversMatrix(parent_matrix, parent_matrix);
+                    mgMulMatrix(matrix, parent_matrix, matrix);
+                }
         }
+
         frame->SetTransMatrix(matrix);
         return;
-    case DA_FRAME_POSE_B_CDLR:
+    }
+
+    if (pose->type == DA_FRAME_POSE_B_CDLR) {
+        sceVu0FVECTOR along;
+
         v0 = now_vertex[pose->vertex_id[0]];
-        v1 = now_vertex[pose->vertex_id[1]];
         v2 = now_vertex[pose->vertex_id[2]];
         v3 = now_vertex[pose->vertex_id[3]];
+        v1 = now_vertex[pose->vertex_id[1]];
         sceVu0SubVector(matrix[0], v1, v0);
         matrix[0][3] = 0.0f;
         sceVu0Normalize(matrix[0], matrix[0]);
@@ -261,38 +380,36 @@ void CDynamicAnime::FramePose(mgCFrame *frame, DA_FRAME_POSE *pose) {
         matrix[1][3] = 0.0f;
         sceVu0CopyVector(matrix[3], v0);
         matrix[3][3] = 1.0f;
-        if (pose->local != 0 && frame->parent != NULL) {
-            frame->parent->GetLWMatrix(corner_parent_matrix);
-            mgInversMatrix(corner_parent_matrix, corner_parent_matrix);
-            mgMulMatrix(matrix, corner_parent_matrix, matrix);
+
+        if (pose->local && frame->parent != NULL) {
+            sceVu0FMATRIX parent_matrix;
+
+            frame->parent->GetLWMatrix(parent_matrix);
+            mgInversMatrix(parent_matrix, parent_matrix);
+            mgMulMatrix(matrix, parent_matrix, matrix);
         }
+
         frame->SetTransMatrix(matrix);
-        break;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", FramePose__13CDynamicAnimeFP8mgCFrameP13DA_FRAME_POSE);
-#endif
 
-#ifdef NONMATCHING
 void CDynamicAnime::PreCollision() {
-    CDACollision *volume;
     int           i;
+    CDACollision *col;
 
     for (i = 0; i < collision_num; i++) {
-        volume = collision[i];
-        if (volume != NULL) {
-            volume->frame = GetFrame(volume->frame_id);
-            if (volume->frame != NULL) {
-                volume->frame->GetLWMatrix(volume->lw_matrix);
-                mgInversMatrix(volume->inverse_matrix, volume->lw_matrix);
+        col = collision[i];
+
+        if (col != NULL) {
+            col->frame = GetFrame(col->frame_id);
+
+            if (col->frame != NULL) {
+                col->frame->GetLWMatrix(col->lw_matrix);
+                mgInversMatrix(col->inverse_matrix, col->lw_matrix);
             }
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", PreCollision__13CDynamicAnimeFv);
-#endif
 
 void CDynamicAnime::Initialize() {
     top_frame = NULL;
@@ -322,203 +439,100 @@ void CDynamicAnime::Initialize() {
     wind_seed = 0x1E69D;
     wind_gust = 0.0f;
     wind_scale = 1.0f;
-    floor_enable = 0;
+    floor_enable = false;
     floor_y = -100000.0f;
 }
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewFrameTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewFrameTable(int count, mgCMemory *memory) {
+    frame_num = count;
+    frame = (mgCFrame **) memory->Alloc(align16_blocks(frame_num * sizeof(mgCFrame *)));
+    frame_pose = (DA_FRAME_POSE *) memory->Alloc(align16_blocks(frame_num * sizeof(DA_FRAME_POSE)));
 
-    frame_num = num;
-    size = frame_num * sizeof(mgCFrame *);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    frame = (mgCFrame **)stack->Alloc(blocks);
-    size = frame_num * sizeof(DA_FRAME_POSE);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    frame_pose = (DA_FRAME_POSE *)stack->Alloc(blocks);
-    for (i = 0; i < frame_num; i++) {
+    for (int i = 0; i < frame_num; i++) {
         frame[i] = NULL;
         memset(&frame_pose[i], 0, sizeof(DA_FRAME_POSE));
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewFrameTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewVertexTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewVertexTable(int count, mgCMemory *memory) {
+    vertex_num = count;
+    init_vertex = (sceVu0FVECTOR *) memory->Alloc(align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)));
+    now_vertex = (sceVu0FVECTOR *) memory->Alloc(align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)));
+    old_vertex = (sceVu0FVECTOR *) memory->Alloc(align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)));
+    velocity = (sceVu0FVECTOR *) memory->Alloc(align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)));
+    world_init_vertex = (sceVu0FVECTOR *) memory->Alloc(align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)));
 
-    vertex_num = num;
-    size = vertex_num * sizeof(sceVu0FVECTOR);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    init_vertex = (sceVu0FVECTOR *)stack->Alloc(blocks);
-    size = vertex_num * sizeof(sceVu0FVECTOR);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    now_vertex = (sceVu0FVECTOR *)stack->Alloc(blocks);
-    size = vertex_num * sizeof(sceVu0FVECTOR);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    old_vertex = (sceVu0FVECTOR *)stack->Alloc(blocks);
-    size = vertex_num * sizeof(sceVu0FVECTOR);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    velocity = (sceVu0FVECTOR *)stack->Alloc(blocks);
-    size = vertex_num * sizeof(sceVu0FVECTOR);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    world_init_vertex = (sceVu0FVECTOR *)stack->Alloc(blocks);
-    for (i = 0; i < vertex_num; i++) {
+    for (int i = 0; i < vertex_num; i++) {
         mgZeroVector(init_vertex[i]);
         mgZeroVector(now_vertex[i]);
         mgZeroVector(old_vertex[i]);
         mgZeroVector(velocity[i]);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewVertexTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewFixVertexTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewFixVertexTable(int count, mgCMemory *memory) {
+    fix_vertex_num = count;
+    fix_vertex = (DA_FIX_VERTEX *) memory->Alloc(
+        align16_blocks(fix_vertex_num * sizeof(DA_FIX_VERTEX)));
 
-    fix_vertex_num = num;
-    size = fix_vertex_num * sizeof(DA_FIX_VERTEX);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    fix_vertex = (DA_FIX_VERTEX *)stack->Alloc(blocks);
-    for (i = 0; i < vertex_num; i++) {
+    for (int i = 0; i < vertex_num; i++) {
         memset(&fix_vertex[i], 0, sizeof(DA_FIX_VERTEX));
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewFixVertexTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewDrawFrameTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewDrawFrameTable(int count, mgCMemory *memory) {
+    draw_frame_num = count;
+    draw_frame = (int *) memory->Alloc(align16_blocks(draw_frame_num * sizeof(int)));
 
-    draw_frame_num = num;
-    size = draw_frame_num * sizeof(int);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    draw_frame = (int *)stack->Alloc(blocks);
-    for (i = 0; i < draw_frame_num; i++) {
+    for (int i = 0; i < draw_frame_num; i++) {
         draw_frame[i] = -1;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewDrawFrameTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewBindVertexTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewBindVertexTable(int count, mgCMemory *memory) {
+    bind_vertex_num = count;
+    bind_vertex = (DA_BIND_VERTEX *) memory->Alloc(
+        align16_blocks(bind_vertex_num * sizeof(DA_BIND_VERTEX)));
 
-    bind_vertex_num = num;
-    size = bind_vertex_num * sizeof(DA_BIND_VERTEX);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    bind_vertex = (DA_BIND_VERTEX *)stack->Alloc(blocks);
-    for (i = 0; i < bind_vertex_num; i++) {
+    for (int i = 0; i < bind_vertex_num; i++) {
         memset(&bind_vertex[i], 0, sizeof(DA_BIND_VERTEX));
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewBindVertexTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewBoundingBoxTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewBoundingBoxTable(int count, mgCMemory *memory) {
+    bbox_num = count;
+    bbox = (DA_BOUNDING_BOX *) memory->Alloc(
+        align16_blocks(bbox_num * sizeof(DA_BOUNDING_BOX)));
 
-    bbox_num = num;
-    size = bbox_num * sizeof(DA_BOUNDING_BOX);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    bbox = (DA_BOUNDING_BOX *)stack->Alloc(blocks);
-    for (i = 0; i < bind_vertex_num; i++) {
+    for (int i = 0; i < bind_vertex_num; i++) {
         memset(&bbox[i], 0, sizeof(DA_BOUNDING_BOX));
         bbox[i].frame_id = -1;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewBoundingBoxTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-void CDynamicAnime::NewCollisionTable(int num, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::NewCollisionTable(int count, mgCMemory *memory) {
+    collision_num = count;
+    collision = (CDACollision **) memory->Alloc(
+        align16_blocks(collision_num * sizeof(CDACollision *)));
 
-    collision_num = num;
-    size = collision_num * sizeof(CDACollision *);
-    blocks = size >> 4;
-    if (size & 0xF) {
-        blocks++;
-    }
-    collision = (CDACollision **)stack->Alloc(blocks);
-    for (i = 0; i < collision_num; i++) {
+    for (int i = 0; i < collision_num; i++) {
         collision[i] = NULL;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", NewCollisionTable__13CDynamicAnimeFiP9mgCMemory);
-#endif
 
-void CDynamicAnime::SetFrame(int index, mgCFrame *frame) {
+void CDynamicAnime::SetFrame(int index, mgCFrame *new_frame) {
     if (index < 0 || index >= frame_num) {
         return;
     }
-    this->frame[index] = frame;
+
+    frame[index] = new_frame;
 }
 
 mgCFrame *CDynamicAnime::GetFrame(int index) {
     if (index < 0 || index >= frame_num) {
         return NULL;
     }
+
     return frame[index];
 }
 
@@ -526,38 +540,39 @@ DA_FRAME_POSE *CDynamicAnime::pGetFramePose(int index) {
     if (index < 0 || index >= frame_num) {
         return NULL;
     }
-    return &frame_pose[index];
+
+    return frame_pose + index;
 }
 
-#ifdef NONMATCHING
 int CDynamicAnime::CheckVertexID(int index) {
-    return index >= 0 && index < vertex_num;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", CheckVertexID__13CDynamicAnimeFi);
-#endif
+    if (index < 0 || index >= vertex_num) {
+        return false;
+    }
 
-void CDynamicAnime::SetInitVertex(int index, float *position) {
-    if (CheckVertexID(index) != 0) {
-        *(u_long128 *)init_vertex[index] = *(u_long128 *)position;
+    return true;
+}
+
+void CDynamicAnime::SetInitVertex(int index, float *pos) {
+    if (CheckVertexID(index)) {
+        *(u_long128 *) &init_vertex[index] = *(u_long128 *) pos;
     }
 }
 
-void CDynamicAnime::GetInitVertex(int index, float *out_position) {
-    if (CheckVertexID(index) != 0) {
-        *(u_long128 *)out_position = *(u_long128 *)init_vertex[index];
+void CDynamicAnime::GetInitVertex(int index, float *pos) {
+    if (CheckVertexID(index)) {
+        *(u_long128 *) pos = *(u_long128 *) &init_vertex[index];
     }
 }
 
-void CDynamicAnime::SetNowVertex(int index, float *position) {
-    if (CheckVertexID(index) != 0) {
-        *(u_long128 *)now_vertex[index] = *(u_long128 *)position;
+void CDynamicAnime::SetNowVertex(int index, float *pos) {
+    if (CheckVertexID(index)) {
+        *(u_long128 *) &now_vertex[index] = *(u_long128 *) pos;
     }
 }
 
-void CDynamicAnime::SetOldVertex(int index, float *position) {
-    if (CheckVertexID(index) != 0) {
-        *(u_long128 *)old_vertex[index] = *(u_long128 *)position;
+void CDynamicAnime::SetOldVertex(int index, float *pos) {
+    if (CheckVertexID(index)) {
+        *(u_long128 *) &old_vertex[index] = *(u_long128 *) pos;
     }
 }
 
@@ -565,20 +580,23 @@ DA_FIX_VERTEX *CDynamicAnime::pGetFixVertex(int index) {
     if (index < 0 || index >= fix_vertex_num) {
         return NULL;
     }
-    return &fix_vertex[index];
+
+    return fix_vertex + index;
 }
 
-void CDynamicAnime::SetDrawFrame(int index, int frame_id) {
+void CDynamicAnime::SetDrawFrame(int index, int frame) {
     if (index < 0 || index >= draw_frame_num) {
         return;
     }
-    this->draw_frame[index] = frame_id;
+
+    draw_frame[index] = frame;
 }
 
 mgCFrame *CDynamicAnime::GetDrawFrame(int index) {
     if (index < 0 || index >= draw_frame_num) {
         return NULL;
     }
+
     return GetFrame(draw_frame[index]);
 }
 
@@ -586,649 +604,638 @@ DA_BIND_VERTEX *CDynamicAnime::pGetBindVertex(int index) {
     if (index < 0 || index >= bind_vertex_num) {
         return NULL;
     }
-    return &bind_vertex[index];
+
+    return bind_vertex + index;
 }
 
 DA_BOUNDING_BOX *CDynamicAnime::pGetBoundingBox(int index) {
     if (index < 0 || index >= bbox_num) {
         return NULL;
     }
-    return &bbox[index];
+
+    return bbox + index;
 }
 
-void CDynamicAnime::SetCollision(int index, CDACollision *collision) {
+void CDynamicAnime::SetCollision(int index, CDACollision *new_collision) {
     if (index < 0 || index >= collision_num) {
         return;
     }
-    this->collision[index] = collision;
+
+    collision[index] = new_collision;
 }
 
 int CDynamicAnime::DrawSub(int direct) {
-    int  total;
-    int  i;
+    int sum = 0;
 
-    total = 0;
-    for (i = 0; i < draw_frame_num; i++) {
-        if (direct != 0) {
-            total += mgDrawDirect(GetDrawFrame(i));
+    for (int i = 0; i < draw_frame_num; i++) {
+        if (direct) {
+            sum += mgDrawDirect(GetDrawFrame(i));
         } else {
-            total += mgDraw(GetDrawFrame(i));
+            sum += mgDraw(GetDrawFrame(i));
         }
     }
-    return total;
+
+    return sum;
 }
 
-#ifdef NONMATCHING
-void CDynamicAnime::Copy(CDynamicAnime &dest, mgCFrame *top_frame, mgCMemory *stack) {
-    u_int  size;
-    u_int  blocks;
-    int    i;
+void CDynamicAnime::Copy(CDynamicAnime &destination, mgCFrame *root, mgCMemory *memory) {
+    int index;
+    destination = *this;
+    destination.top_frame = root;
 
-    dest = *this;
-    dest.top_frame = top_frame;
-    if (top_frame == NULL) {
+    if (root == NULL) {
         return;
     }
+
     if (frame_num > 0 && frame != NULL) {
-        size = frame_num * sizeof(mgCFrame *);
-        blocks = size >> 4;
-        if (size & 0xF) {
-            blocks++;
-        }
-        dest.frame = new (stack->Alloc(blocks + 2)) mgCFrame *[frame_num];
-        if (dest.frame == NULL) {
+        destination.frame = new (memory->Alloc(
+            align16_blocks(frame_num * sizeof(mgCFrame *)) + 2)) mgCFrame *[frame_num];
+
+        if (destination.frame == NULL) {
             return;
         }
-        for (i = 0; i < frame_num; i++) {
-            dest.frame[i] = NULL;
-            if (frame[i] != NULL) {
-                dest.frame[i] = top_frame->GetFrame(top_frame->SearchFrameID(frame[i]->name));
+
+        for (index = 0; index < frame_num; index++) {
+            destination.frame[index] = NULL;
+
+            if (frame[index] != NULL) {
+                destination.frame[index] = root->GetFrame(root->SearchFrameID(frame[index]->name));
             }
         }
     }
+
     if (vertex_num > 0) {
-        size = vertex_num * sizeof(sceVu0FVECTOR);
-        blocks = size >> 4;
-        if (size & 0xF) {
-            blocks++;
-        }
-        dest.init_vertex = new (stack->Alloc(blocks + 2)) sceVu0FVECTOR[vertex_num];
-        size = vertex_num * sizeof(sceVu0FVECTOR);
-        blocks = size >> 4;
-        if (size & 0xF) {
-            blocks++;
-        }
-        dest.now_vertex = new (stack->Alloc(blocks + 2)) sceVu0FVECTOR[vertex_num];
-        size = vertex_num * sizeof(sceVu0FVECTOR);
-        blocks = size >> 4;
-        if (size & 0xF) {
-            blocks++;
-        }
-        dest.old_vertex = new (stack->Alloc(blocks + 2)) sceVu0FVECTOR[vertex_num];
-        size = vertex_num * sizeof(sceVu0FVECTOR);
-        blocks = size >> 4;
-        if (size & 0xF) {
-            blocks++;
-        }
-        dest.velocity = new (stack->Alloc(blocks + 2)) sceVu0FVECTOR[vertex_num];
-        size = vertex_num * sizeof(sceVu0FVECTOR);
-        blocks = size >> 4;
-        if (size & 0xF) {
-            blocks++;
-        }
-        dest.world_init_vertex = new (stack->Alloc(blocks + 2)) sceVu0FVECTOR[vertex_num];
-        for (i = 0; i < vertex_num; i++) {
-            *(u_long128 *)dest.init_vertex[i] = *(u_long128 *)init_vertex[i];
-            *(u_long128 *)dest.now_vertex[i] = *(u_long128 *)now_vertex[i];
-            *(u_long128 *)dest.old_vertex[i] = *(u_long128 *)old_vertex[i];
-            *(u_long128 *)dest.velocity[i] = *(u_long128 *)velocity[i];
-            *(u_long128 *)dest.world_init_vertex[i] = *(u_long128 *)world_init_vertex[i];
+        destination.init_vertex = new (memory->Alloc(
+            align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)) + 2)) sceVu0FVECTOR[vertex_num];
+        destination.now_vertex = new (memory->Alloc(
+            align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)) + 2)) sceVu0FVECTOR[vertex_num];
+        destination.old_vertex = new (memory->Alloc(
+            align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)) + 2)) sceVu0FVECTOR[vertex_num];
+        destination.velocity = new (memory->Alloc(
+            align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)) + 2)) sceVu0FVECTOR[vertex_num];
+        destination.world_init_vertex = new (memory->Alloc(
+            align16_blocks(vertex_num * sizeof(sceVu0FVECTOR)) + 2)) sceVu0FVECTOR[vertex_num];
+
+        for (index = 0; index < vertex_num; index++) {
+            *(u_long128 *) destination.init_vertex[index] = *(u_long128 *) init_vertex[index];
+            *(u_long128 *) destination.now_vertex[index] = *(u_long128 *) now_vertex[index];
+            *(u_long128 *) destination.old_vertex[index] = *(u_long128 *) old_vertex[index];
+            *(u_long128 *) destination.velocity[index] = *(u_long128 *) velocity[index];
+            *(u_long128 *) destination.world_init_vertex[index] = *(u_long128 *) world_init_vertex[index];
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", Copy__13CDynamicAnimeFR13CDynamicAnimeP8mgCFrameP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Allocates the script frame and pose tables.
+ *
+ * Allocates the frame reference table for a dynamic animation.
+ *
  */
-static int dynFRAME_START(SPI_STACK *stack, int count) {
+static int dynFRAME_START(SPI_STACK *stack, int argc) {
     dynNowDA->NewFrameTable(spiGetStackInt(stack), dynStack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFRAME_START__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Adds the named model frame to the animation frame table.
+ *
+ * Adds a named model frame to the dynamic animation.
+ *
  */
-static int dynFRAME(SPI_STACK *stack, int count) {
+static int dynFRAME(SPI_STACK *stack, int argc) {
     char     *name;
     mgCFrame *frame;
 
     name = spiGetStackString(stack);
+
     if (name == NULL) {
-        return 0;
+        return false;
     }
+
     frame = dynTopFrame->SearchFrame(name);
+
     if (frame == NULL) {
         printf("not found %s\n", name);
     }
+
     dynNowDA->SetFrame(dynFrameCount++, frame);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFRAME__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Finishes the frame table.
+ *
+ * Accepts the end of the dynamic animation frame table.
+ *
  */
-static int dynFRAME_END(SPI_STACK *stack, int count) {
-    return 1;
+static int dynFRAME_END(SPI_STACK *stack, int argc) {
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFRAME_END__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Allocates the simulated vertex tables.
+ *
+ * Allocates the initial vertex table for a dynamic animation.
+ *
  */
-static int dynVERTEX_START(SPI_STACK *stack, int count) {
+static int dynVERTEX_START(SPI_STACK *stack, int argc) {
     dynNowDA->NewVertexTable(spiGetStackInt(stack), dynStack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynVERTEX_START__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Loads a vertex offset from a frame world position.
+ *
+ * Adds an initial vertex offset from a frame world position.
+ *
  */
-static int dynVERTEX(SPI_STACK *stack, int count) {
-    sceVu0FVECTOR  offset;
-    sceVu0FVECTOR  position;
-    mgCFrame      *frame;
-    int            frame_id;
+static int dynVERTEX(SPI_STACK *stack, int argc) {
+    float     offset[4];
+    float     world[4];
+    mgCFrame *frame;
+    int       frame_id;
 
-    frame_id = spiGetStackInt(stack);
-    spiGetStackVector(offset, stack + 1);
+    frame_id = spiGetStackInt(stack++);
+    spiGetStackVector(offset, stack);
     frame = dynNowDA->GetFrame(frame_id);
+
     if (frame != NULL) {
-        frame->GetWorldPosition0(position);
-        position[0] += offset[0];
-        position[1] += offset[1];
-        position[2] += offset[2];
-        position[3] = 1.0f;
-        dynNowDA->SetInitVertex(dynVertexCount++, position);
+        frame->GetWorldPosition0(world);
+        world[3] = 1.0f;
+        world[0] += offset[0];
+        world[1] += offset[1];
+        world[2] += offset[2];
+        dynNowDA->SetInitVertex(dynVertexCount++, world);
     }
-    return 1;
+
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynVERTEX__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Loads a vertex given in the space of a frame.
+ *
+ * Adds an initial vertex transformed from frame local coordinates.
+ *
  */
-static int dynVERTEX_L(SPI_STACK *stack, int count) {
-    sceVu0FVECTOR  local;
-    sceVu0FVECTOR  position;
-    mgCFrame      *frame;
-    int            frame_id;
+static int dynVERTEX_L(SPI_STACK *stack, int argc) {
+    float     local[4];
+    float     world[4];
+    int       frame_id;
+    mgCFrame *frame;
+    int       vertex_index;
 
-    frame_id = spiGetStackInt(stack);
-    spiGetStackVector(local, stack + 1);
+    frame_id = spiGetStackInt(stack++);
+    spiGetStackVector(local, stack);
     frame = dynNowDA->GetFrame(frame_id);
+
     if (frame != NULL) {
         local[3] = 1.0f;
-        frame->GetWorldPosition(position, local);
-        position[3] = 1.0f;
-        dynNowDA->SetInitVertex(dynVertexCount++, position);
+        frame->GetWorldPosition(world, local);
+        vertex_index = dynVertexCount;
+        world[3] = 1.0f;
+        dynVertexCount = vertex_index + 1;
+        dynNowDA->SetInitVertex(vertex_index, world);
     }
-    return 1;
+
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynVERTEX_L__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts the current and previous positions at the loaded vertices.
+ *
+ * Copies initial vertices into the current and previous positions.
+ *
  */
-static int dynVERTEX_END(SPI_STACK *stack, int count) {
-    sceVu0FVECTOR  position;
-    int            vertex_num;
-    int            i;
+static int dynVERTEX_END(SPI_STACK *stack, int argc) {
+    float vertex[4];
+    int   i;
+    int   count;
 
-    vertex_num = dynNowDA->vertex_num;
-    for (i = 0; i < vertex_num; i++) {
-        dynNowDA->GetInitVertex(i, position);
-        dynNowDA->SetOldVertex(i, position);
-        dynNowDA->SetNowVertex(i, position);
+    count = dynNowDA->vertex_num;
+
+    for (i = 0; i < count; i++) {
+        dynNowDA->GetInitVertex(i, vertex);
+        dynNowDA->SetOldVertex(i, vertex);
+        dynNowDA->SetNowVertex(i, vertex);
     }
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynVERTEX_END__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
+    return true;
+}
+
 /**
- * Allocates a fix record for every simulated vertex.
+ *
+ * Allocates the fixed vertex table for a dynamic animation.
+ *
  */
-static int dynFIX_VERTEX_START(SPI_STACK *stack, int count) {
+static int dynFIX_VERTEX_START(SPI_STACK *stack, int argc) {
     spiGetStackInt(stack);
     dynNowDA->NewFixVertexTable(dynNowDA->vertex_num, dynStack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFIX_VERTEX_START__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Builds the frame-local attachment point for a fixed vertex.
+ *
+ * Finds and initializes a fixed vertex relative to its frame.
+ *
  */
-static DA_FIX_VERTEX *dynFixVertex(SPI_STACK *stack, int count) {
-    sceVu0FMATRIX  matrix;
-    sceVu0FVECTOR  position;
-    DA_FIX_VERTEX *fixed;
-    mgCFrame      *frame;
+static DA_FIX_VERTEX *dynFixVertex(SPI_STACK *stack, int argc) {
     int            frame_id;
-    int            vertex_id;
+    int            vertex_index;
+    DA_FIX_VERTEX *fix;
+    mgCFrame      *frame;
+    float          matrix[4][4];
+    float          init[4];
 
-    frame_id = spiGetStackInt(stack);
-    vertex_id = spiGetStackInt(stack + 1);
-    fixed = dynNowDA->pGetFixVertex(vertex_id);
-    fixed->frame_id = frame_id;
-    if (fixed == NULL) {
+    frame_id = spiGetStackInt(stack++);
+    vertex_index = spiGetStackInt(stack);
+    fix = dynNowDA->pGetFixVertex(vertex_index);
+
+    fix->frame_id = frame_id;
+
+    if (fix == NULL) {
         return NULL;
     }
-    frame = dynNowDA->GetFrame(fixed->frame_id);
-    if (frame != NULL && dynNowDA->CheckVertexID(vertex_id) != 0) {
-        dynNowDA->GetInitVertex(vertex_id, position);
-        position[3] = 1.0f;
-        frame->GetInverseMatrix(matrix);
-        sceVu0ApplyMatrix(fixed->position, matrix, position);
-        fixed->position[3] = 1.0f;
-        fixed->weight = 1.0f;
-        fixed->velocity_rate = 0.0f;
-        fixed->unk_1c = 1.0f;
-        return fixed;
+
+    frame = dynNowDA->GetFrame(fix->frame_id);
+
+    if (frame == NULL || !dynNowDA->CheckVertexID(vertex_index)) {
+        fix->frame_id = -1;
+        return NULL;
     }
-    fixed->frame_id = -1;
-    return NULL;
+
+    dynNowDA->GetInitVertex(vertex_index, init);
+    init[3] = 1.0f;
+    frame->GetInverseMatrix(matrix);
+    sceVu0ApplyMatrix(fix->position, matrix, init);
+    fix->position[3] = 1.0f;
+    fix->weight = 1.0f;
+    fix->velocity_rate = 0.0f;
+    fix->unk_1c = 1.0f;
+    return fix;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFixVertex__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the attachment weight and response of a fixed vertex.
+ *
+ * Configures a fixed vertex without velocity transfer.
+ *
  */
-static int dynFIX_VERTEX(SPI_STACK *stack, int count) {
-    DA_FIX_VERTEX *fixed;
-    SPI_STACK     *parameter;
+static int dynFIX_VERTEX(SPI_STACK *stack, int argc) {
+    DA_FIX_VERTEX *fix;
 
-    fixed = dynFixVertex(stack, count);
-    parameter = stack + 2;
-    if (fixed == NULL) {
-        return 0;
+    fix = dynFixVertex(stack, argc);
+    stack += 2;
+
+    if (fix == NULL) {
+        return false;
     }
-    if (count >= 3) {
-        fixed->weight = spiGetStackFloat(parameter++);
+
+    if (argc >= 3) {
+        fix->weight = spiGetStackFloat(stack++);
     }
-    if (count >= 4) {
-        fixed->unk_1c = spiGetStackFloat(parameter);
+
+    if (argc >= 4) {
+        fix->unk_1c = spiGetStackFloat(stack);
     }
-    fixed->velocity_rate = 0.0f;
-    return 1;
+
+    fix->velocity_rate = 0.0f;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFIX_VERTEX__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the attachment weight and response of a fixed vertex.
+ *
+ * Configures a fixed vertex with positive velocity transfer.
+ *
  */
-static int dynFIX_VERTEX_C(SPI_STACK *stack, int count) {
-    DA_FIX_VERTEX *fixed;
-    SPI_STACK     *parameter;
+static int dynFIX_VERTEX_C(SPI_STACK *stack, int argc) {
+    DA_FIX_VERTEX *fix;
 
-    fixed = dynFixVertex(stack, count);
-    parameter = stack + 2;
-    if (fixed == NULL) {
-        return 0;
+    fix = dynFixVertex(stack, argc);
+    stack += 2;
+
+    if (fix == NULL) {
+        return false;
     }
-    if (count >= 3) {
-        fixed->weight = spiGetStackFloat(parameter++);
+
+    if (argc >= 3) {
+        fix->weight = spiGetStackFloat(stack++);
     }
-    if (count >= 4) {
-        fixed->unk_1c = spiGetStackFloat(parameter);
+
+    if (argc >= 4) {
+        fix->unk_1c = spiGetStackFloat(stack);
     }
-    fixed->velocity_rate = 1.0f;
-    return 1;
+
+    fix->velocity_rate = 1.0f;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFIX_VERTEX_C__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the attachment weight and response of a fixed vertex.
+ *
+ * Configures a fixed vertex with negative velocity transfer.
+ *
  */
-static int dynFIX_VERTEX_S(SPI_STACK *stack, int count) {
-    DA_FIX_VERTEX *fixed;
-    SPI_STACK     *parameter;
+static int dynFIX_VERTEX_S(SPI_STACK *stack, int argc) {
+    DA_FIX_VERTEX *fix;
 
-    fixed = dynFixVertex(stack, count);
-    parameter = stack + 2;
-    if (fixed == NULL) {
-        return 0;
+    fix = dynFixVertex(stack, argc);
+    stack += 2;
+
+    if (fix == NULL) {
+        return false;
     }
-    if (count >= 3) {
-        fixed->weight = spiGetStackFloat(parameter++);
+
+    if (argc >= 3) {
+        fix->weight = spiGetStackFloat(stack++);
     }
-    if (count >= 4) {
-        fixed->unk_1c = spiGetStackFloat(parameter);
+
+    if (argc >= 4) {
+        fix->unk_1c = spiGetStackFloat(stack);
     }
-    fixed->velocity_rate = -1.0f;
-    return 1;
+
+    fix->velocity_rate = -1.0f;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFIX_VERTEX_S__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Finishes the fixed vertex table.
+ *
+ * Accepts the end of the fixed vertex table.
+ *
  */
-static int dynFIX_VERTEX_END(SPI_STACK *stack, int count) {
-    return 1;
+static int dynFIX_VERTEX_END(SPI_STACK *stack, int argc) {
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFIX_VERTEX_END__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reads a frame pose kind and the four vertices that determine its transform.
+ *
+ * Creates a frame pose from a type and four vertex references.
+ *
  */
-static DA_FRAME_POSE *FRAME_POSE_Sub(SPI_STACK *stack, int count) {
+static DA_FRAME_POSE *FRAME_POSE_Sub(SPI_STACK *stack, int argc) {
     DA_FRAME_POSE *pose;
     char          *kind;
-    SPI_STACK     *vertex;
     int            i;
 
-    pose = dynNowDA->pGetFramePose(spiGetStackInt(stack));
-    kind = spiGetStackString(stack + 1);
-    vertex = stack + 2;
+    pose = dynNowDA->pGetFramePose(spiGetStackInt(stack++));
+    kind = spiGetStackString(stack++);
+
     if (pose == NULL || kind == NULL) {
         return NULL;
     }
+
     pose->type = DA_FRAME_POSE_NONE;
+
     if (strcmp(kind, "bone") == 0) {
-        if (count < 6) {
+        if (argc < 6) {
             return NULL;
         }
+
         pose->type = DA_FRAME_POSE_BONE;
         pose->vertex_num = 4;
     } else if (strcmp(kind, "bone_yx") == 0) {
-        if (count < 6) {
+        if (argc < 6) {
             return NULL;
         }
+
         pose->type = DA_FRAME_POSE_BONE_YX;
         pose->vertex_num = 4;
     } else if (strcmp(kind, "b_cdlr") == 0) {
-        if (count < 6) {
+        if (argc < 6) {
             return NULL;
         }
+
         pose->type = DA_FRAME_POSE_B_CDLR;
         pose->vertex_num = 4;
     } else {
         return NULL;
     }
-    pose->vertex_id = (int *)dynStack->Alloc(1);
+
+    pose->vertex_id = (int *) dynStack->Alloc(1);
+
     for (i = 0; i < pose->vertex_num; i++) {
-        pose->vertex_id[i] = spiGetStackInt(vertex++);
-        if (dynNowDA->CheckVertexID(pose->vertex_id[i]) == 0) {
+        pose->vertex_id[i] = spiGetStackInt(stack++);
+
+        if (!dynNowDA->CheckVertexID(pose->vertex_id[i])) {
             printf("error vertex no %d!!\n", pose->vertex_id[i]);
             pose->type = DA_FRAME_POSE_NONE;
             return NULL;
         }
     }
+
     return pose;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", FRAME_POSE_Sub__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets whether the frame pose is relative to its parent.
+ *
+ * Marks a scripted frame pose as local to its frame.
+ *
  */
-static int dynFRAME_POSE_L(SPI_STACK *stack, int count) {
+static int dynFRAME_POSE_L(SPI_STACK *stack, int argc) {
     DA_FRAME_POSE *pose;
     mgCFrame      *frame;
 
-    pose = FRAME_POSE_Sub(stack, count);
+    pose = FRAME_POSE_Sub(stack, argc);
     frame = dynNowDA->GetFrame(spiGetStackInt(stack));
+
     if (pose == NULL || frame == NULL) {
-        return 0;
+        return false;
     }
-    pose->local = 1;
-    return 1;
+
+    pose->local = true;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFRAME_POSE_L__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets whether the frame pose is relative to its parent.
+ *
+ * Marks a scripted frame pose as world-relative and detaches its frame.
+ *
  */
-static int dynFRAME_POSE(SPI_STACK *stack, int count) {
-    DA_FRAME_POSE *pose;
+static int dynFRAME_POSE(SPI_STACK *stack, int argc) {
     mgCFrame      *frame;
+    DA_FRAME_POSE *pose;
 
-    pose = FRAME_POSE_Sub(stack, count);
+    pose = FRAME_POSE_Sub(stack, argc);
     frame = dynNowDA->GetFrame(spiGetStackInt(stack));
+
     if (pose == NULL || frame == NULL) {
-        return 0;
+        return false;
     }
-    pose->local = 0;
+
+    pose->local = false;
     frame->DeleteParent();
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynFRAME_POSE__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reads the list of frames drawn by the animation.
+ *
+ * Sets the frames drawn by the dynamic animation.
+ *
  */
-static int dynDRAW_FRAME(SPI_STACK *stack, int count) {
-    int  i;
+static int dynDRAW_FRAME(SPI_STACK *stack, int argc) {
+    int i;
 
-    dynNowDA->NewDrawFrameTable(count, dynStack);
-    for (i = 0; i < count; i++) {
+    dynNowDA->NewDrawFrameTable(argc, dynStack);
+
+    for (i = 0; i < argc; i++) {
         dynNowDA->SetDrawFrame(i, spiGetStackInt(stack++));
     }
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynDRAW_FRAME__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
+    return true;
+}
+
 /**
- * Allocates the bindvertex table.
+ *
+ * Allocates the vertex distance constraint table.
+ *
  */
-static int dynBIND_VERTEX_START(SPI_STACK *stack, int count) {
+static int dynBIND_VERTEX_START(SPI_STACK *stack, int argc) {
     dynNowDA->NewBindVertexTable(spiGetStackInt(stack), dynStack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynBIND_VERTEX_START__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Binds a pair of vertices at their loaded separation.
+ *
+ * Connects two vertices with a weighted distance constraint.
+ *
  */
-static int dynBIND_VERTEX(SPI_STACK *stack, int count) {
-    sceVu0FVECTOR   a;
-    sceVu0FVECTOR   b;
-    DA_BIND_VERTEX *bound;
-    int             vertex_a;
-    int             vertex_b;
+static int dynBIND_VERTEX(SPI_STACK *stack, int argc) {
+    DA_BIND_VERTEX *bind;
+    int             vertex1;
+    int             vertex2;
+    float           pos1[4];
+    float           pos2[4];
+    float           weight;
 
-    bound = dynNowDA->pGetBindVertex(dynBindVertexCount++);
-    if (bound == NULL) {
-        return 0;
+    bind = dynNowDA->pGetBindVertex(dynBindVertexCount++);
+
+    if (bind == NULL) {
+        return false;
     }
-    vertex_a = spiGetStackInt(stack);
-    vertex_b = spiGetStackInt(stack + 1);
-    if (dynNowDA->CheckVertexID(vertex_a) == 0 || dynNowDA->CheckVertexID(vertex_b) == 0) {
-        printf("error vertex no %d-%d!!!\n", vertex_a, vertex_b);
-        return 0;
+
+    vertex1 = spiGetStackInt(stack++);
+    vertex2 = spiGetStackInt(stack++);
+
+    if (!dynNowDA->CheckVertexID(vertex1) || !dynNowDA->CheckVertexID(vertex2)) {
+        printf("error vertex no %d-%d!!!\n", vertex1, vertex2);
+        return false;
     }
-    bound->rate = 0.5f;
-    if (count >= 3) {
-        bound->rate = spiGetStackFloat(stack + 2);
-        if (bound->rate > 1.0f || bound->rate < 0.0f) {
-            bound->rate = 0.5f;
+
+    bind->rate = 0.5f;
+
+    if (argc >= 3) {
+        weight = spiGetStackFloat(stack);
+        bind->rate = weight;
+
+        if (!(weight <= 1.0f) || weight < 0.0f) {
+            bind->rate = 0.5f;
         }
     }
-    bound->vertex_id[0] = vertex_a;
-    bound->vertex_id[1] = vertex_b;
-    dynNowDA->GetInitVertex(vertex_a, a);
-    dynNowDA->GetInitVertex(vertex_b, b);
-    bound->length = mgDistVector(a, b);
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynBIND_VERTEX__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
-/**
- * Finishes the bindvertex table.
- */
-static int dynBIND_VERTEX_END(SPI_STACK *stack, int count) {
-    return 1;
+    bind->vertex_id[0] = vertex1;
+    bind->vertex_id[1] = vertex2;
+    dynNowDA->GetInitVertex(vertex1, pos1);
+    dynNowDA->GetInitVertex(vertex2, pos2);
+    bind->length = mgDistVector(pos1, pos2);
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynBIND_VERTEX_END__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Allocates the boundingbox table.
+ *
+ * Accepts the end of the vertex constraint table.
+ *
  */
-static int dynBOUNDING_BOX_START(SPI_STACK *stack, int count) {
+static int dynBIND_VERTEX_END(SPI_STACK *stack, int argc) {
+    return true;
+}
+
+/**
+ *
+ * Allocates the dynamic animation bounding box table.
+ *
+ */
+static int dynBOUNDING_BOX_START(SPI_STACK *stack, int argc) {
     dynNowDA->NewBoundingBoxTable(spiGetStackInt(stack), dynStack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynBOUNDING_BOX_START__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reads a frame index and the vectors of a bounding box.
+ *
+ * Adds a frame-bound box with optional coordinate bounds.
+ *
  */
-static int dynBOUNDING_BOX(SPI_STACK *stack, int count) {
+static int dynBOUNDING_BOX(SPI_STACK *stack, int argc) {
     DA_BOUNDING_BOX *box;
-    SPI_STACK       *parameter;
 
     box = dynNowDA->pGetBoundingBox(dynBBoxCount++);
+
     if (box == NULL) {
-        return 0;
+        return false;
     }
-    parameter = stack + 1;
-    box->frame_id = spiGetStackInt(stack);
-    if (count >= 4) {
-        spiGetStackVector(box->unk_0, parameter);
-        parameter += 3;
-        *(u_long128 *)box->unk_10 = *(u_long128 *)box->unk_0;
-    }
-    if (count >= 7) {
-        spiGetStackVector(box->unk_10, parameter);
-    }
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynBOUNDING_BOX__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
-/**
- * Finishes the boundingbox table.
- */
-static int dynBOUNDING_BOX_END(SPI_STACK *stack, int count) {
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynBOUNDING_BOX_END__FP9SPI_STACKi);
-#endif
+    box->frame_id = spiGetStackInt(stack++);
 
-#ifdef NONMATCHING
+    if (argc >= 4) {
+        spiGetStackVector(box->min, stack);
+        stack += 3;
+        *(u_long128 *) box->max = *(u_long128 *) box->min;
+    }
+
+    if (argc >= 7) {
+        spiGetStackVector(box->max, stack);
+    }
+
+    return true;
+}
+
 /**
- * Allocates the collision table.
+ *
+ * Accepts the end of the bounding box table.
+ *
  */
-static int dynCOLLISION_START(SPI_STACK *stack, int count) {
+static int dynBOUNDING_BOX_END(SPI_STACK *stack, int argc) {
+    return true;
+}
+
+/**
+ *
+ * Allocates the dynamic animation collision table.
+ *
+ */
+static int dynCOLLISION_START(SPI_STACK *stack, int argc) {
     dynNowDA->NewCollisionTable(spiGetStackInt(stack), dynStack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynCOLLISION_START__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Creates the pipe collision volume described by a script tag.
+ *
+ * Constructs and registers a scripted pipe collision volume.
+ *
  */
 static int dynCOLLISION(SPI_STACK *stack, int count) {
     char       *kind;
     CDAColPipe *pipe;
 
-    kind = spiGetStackString(stack);
+    kind = spiGetStackString(stack++);
+
     if (kind == NULL) {
-        return 0;
+        return false;
     }
+
     if (strcmp(kind, "pipe") == 0) {
         pipe = new (dynStack->Alloc(16)) CDAColPipe;
+
         if (pipe == NULL) {
-            return 0;
+            return false;
         }
-        pipe->frame_id = spiGetStackInt(stack + 1);
-        spiGetStackVector(pipe->center, stack + 2);
-        spiGetStackVector(pipe->radius, stack + 5);
-        pipe->axis = spiGetStackInt(stack + 8);
+
+        pipe->frame_id = spiGetStackInt(stack++);
+        spiGetStackVector(pipe->center, stack);
+        spiGetStackVector(pipe->radius, stack + 3);
+        stack += 6;
+        pipe->axis = spiGetStackInt(stack++);
+
         if (count >= 10) {
-            pipe->friction = spiGetStackFloat(stack + 9);
+            pipe->friction = spiGetStackFloat(stack);
         }
+
         dynNowDA->SetCollision(dynColCount++, pipe);
-        return 1;
+        return true;
     }
-    return 0;
+
+    return false;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynCOLLISION__FP9SPI_STACKi);
-#endif
 
 void CDAColPipe::Initialize() {
     axis = 0;
@@ -1243,215 +1250,150 @@ void CDACollision::Initialize() {
     friction = 0.8f;
 }
 
-#ifdef NONMATCHING
 /**
- * Finishes the collision table.
+ *
+ * Accepts the end of the dynamic animation collision table.
+ *
  */
-static int dynCOLLISION_END(SPI_STACK *stack, int count) {
-    return 1;
+static int dynCOLLISION_END(SPI_STACK *stack, int argc) {
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynCOLLISION_END__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the velocity added to the vertices each step.
+ *
+ * Sets the gravity vector for the dynamic animation.
+ *
  */
-static int dynGRAVITY(SPI_STACK *stack, int count) {
+static int dynGRAVITY(SPI_STACK *stack, int argc) {
     spiGetStackVector(dynNowDA->gravity, stack);
     dynNowDA->gravity[3] = 0.0f;
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynGRAVITY__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the stiffness parameter of the animation.
+ *
+ * Sets the dynamic animation stiffness coefficient.
+ *
  */
-static int dynK(SPI_STACK *stack, int count) {
+static int dynK(SPI_STACK *stack, int argc) {
     dynNowDA->k = spiGetStackFloat(stack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynK__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the scale applied to the animation wind.
+ *
+ * Sets the wind response scale for the dynamic animation.
+ *
  */
-static int dynWind(SPI_STACK *stack, int count) {
+static int dynWind(SPI_STACK *stack, int argc) {
     dynNowDA->wind_scale = spiGetStackFloat(stack);
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", dynWind__FP9SPI_STACKi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Tags understood by the dynamic animation script loader.
+ *
+ * Script tags that define dynamic-animation geometry and forces.
+ *
  */
 static SPI_TAG_PARAM dynmc_tag[] = {
-    { "FRAME_START", dynFRAME_START },
-    { "FRAME", dynFRAME },
-    { "FRAME_END", dynFRAME_END },
-    { "VERTEX_START", dynVERTEX_START },
-    { "VERTEX", dynVERTEX },
-    { "VERTEX_L", dynVERTEX_L },
-    { "VERTEX_END", dynVERTEX_END },
-    { "FIX_VERTEX_START", dynFIX_VERTEX_START },
-    { "FIX_VERTEX", dynFIX_VERTEX },
-    { "FIX_VERTEX_C", dynFIX_VERTEX_C },
-    { "FIX_VERTEX_S", dynFIX_VERTEX_S },
-    { "FIX_VERTEX_END", dynFIX_VERTEX_END },
-    { "FRAME_POSE", dynFRAME_POSE },
-    { "FRAME_POSE_L", dynFRAME_POSE_L },
-    { "DRAW_FRAME", dynDRAW_FRAME },
-    { "BIND_VERTEX_START", dynBIND_VERTEX_START },
-    { "BIND_VERTEX", dynBIND_VERTEX },
-    { "BIND_VERTEX_END", dynBIND_VERTEX_END },
-    { "BOUNDING_BOX_START", dynBOUNDING_BOX_START },
-    { "BOUNDING_BOX", dynBOUNDING_BOX },
-    { "BOUNDING_BOX_END", dynBOUNDING_BOX_END },
-    { "COLLISION_START", dynCOLLISION_START },
-    { "COLLISION", dynCOLLISION },
-    { "COLLISION_END", dynCOLLISION_END },
-    { "GRAVITY", dynGRAVITY },
-    { "K", dynK },
-    { "WIND", dynWind },
-    { NULL, NULL },
+    {"FRAME_START",        dynFRAME_START       },
+    {"FRAME",              dynFRAME             },
+    {"FRAME_END",          dynFRAME_END         },
+    {"VERTEX_START",       dynVERTEX_START      },
+    {"VERTEX",             dynVERTEX            },
+    {"VERTEX_L",           dynVERTEX_L          },
+    {"VERTEX_END",         dynVERTEX_END        },
+    {"FIX_VERTEX_START",   dynFIX_VERTEX_START  },
+    {"FIX_VERTEX",         dynFIX_VERTEX        },
+    {"FIX_VERTEX_C",       dynFIX_VERTEX_C      },
+    {"FIX_VERTEX_S",       dynFIX_VERTEX_S      },
+    {"FIX_VERTEX_END",     dynFIX_VERTEX_END    },
+    {"FRAME_POSE",         dynFRAME_POSE        },
+    {"FRAME_POSE_L",       dynFRAME_POSE_L      },
+    {"DRAW_FRAME",         dynDRAW_FRAME        },
+    {"BIND_VERTEX_START",  dynBIND_VERTEX_START },
+    {"BIND_VERTEX",        dynBIND_VERTEX       },
+    {"BIND_VERTEX_END",    dynBIND_VERTEX_END   },
+    {"BOUNDING_BOX_START", dynBOUNDING_BOX_START},
+    {"BOUNDING_BOX",       dynBOUNDING_BOX      },
+    {"BOUNDING_BOX_END",   dynBOUNDING_BOX_END  },
+    {"COLLISION_START",    dynCOLLISION_START   },
+    {"COLLISION",          dynCOLLISION         },
+    {"COLLISION_END",      dynCOLLISION_END     },
+    {"GRAVITY",            dynGRAVITY           },
+    {"K",                  dynK                 },
+    {"WIND",               dynWind              },
+    {NULL,                 NULL                 }
 };
 
-void CDynamicAnime::Load(char *script, int size, mgCFrame *top_frame, mgCMemory *stack) {
-    sceVu0FVECTOR  position;
-    sceVu0FVECTOR  rotation;
-    sceVu0FVECTOR  scale;
+void CDynamicAnime::Load(char *name, int size, mgCFrame *frame, mgCMemory *memory) {
+    float position[4];
+    float rotation[4];
+    float scale[4];
 
     Initialize();
-    dynStack = stack;
+    dynStack = memory;
     dynNowDA = this;
-    dynTopFrame = top_frame;
+    dynTopFrame = frame;
     dynFrameCount = 0;
     dynVertexCount = 0;
     dynFixVertexCount = 0;
     dynBindVertexCount = 0;
     dynBBoxCount = 0;
     dynColCount = 0;
-    if (top_frame != NULL) {
-        this->top_frame = top_frame;
+
+    if (frame != NULL) {
+        top_frame = frame;
         dynTopFrame->GetPosition(position);
         dynTopFrame->GetRotation(rotation);
         dynTopFrame->GetScale(scale);
         dynTopFrame->SetPosition(0.0f, 0.0f, 0.0f);
         dynTopFrame->SetRotation(0.0f, 0.0f, 0.0f);
         dynTopFrame->SetScale(1.0f, 1.0f, 1.0f);
-
-        CScriptInterpreter interpreter;
-
-        interpreter.SetTag(dynmc_tag);
-        interpreter.SetScript(script, size);
-        interpreter.Run();
+        CScriptInterpreter interp;
+        interp.SetTag(dynmc_tag);
+        interp.SetScript(name, size);
+        interp.Run();
         dynTopFrame->SetPosition(position);
         dynTopFrame->SetRotation(rotation);
         dynTopFrame->SetScale(scale);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", Load__13CDynamicAnimeFPciP8mgCFrameP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-int CDAColPipe::CheckHit(float *position) {
-    sceVu0FVECTOR  displacement;
-    sceVu0FVECTOR  local;
-    float          axial_position;
+int CDAColPipe::CheckHit(float *point) {
+    float offset[4];
+    float local[4];
+    float saved;
 
-    position[3] = 1.0f;
-    sceVu0ApplyMatrix(local, inverse_matrix, position);
-    sceVu0SubVector(displacement, local, center);
-    displacement[0] /= radius[0];
-    displacement[1] /= radius[1];
-    displacement[2] /= radius[2];
-    if (displacement[axis] > 1.0f) {
-        return 0;
+    point[3] = 1.0f;
+    sceVu0ApplyMatrix(local, inverse_matrix, point);
+    sceVu0SubVector(offset, local, center);
+    offset[0] /= radius[0];
+    offset[1] /= radius[1];
+    offset[2] /= radius[2];
+
+    if (1.0f < offset[axis]) {
+        return false;
     }
-    if (displacement[axis] >= -1.0f) {
-        displacement[axis] = 0.0f;
-        if (mgDistVector(displacement) < 1.0f) {
-            sceVu0Normalize(displacement, displacement);
-            displacement[0] *= radius[0];
-            displacement[1] *= radius[1];
-            displacement[2] *= radius[2];
-            axial_position = local[axis];
-            sceVu0AddVector(local, center, displacement);
-            local[axis] = axial_position;
-            local[3] = 1.0f;
-            sceVu0ApplyMatrix(position, lw_matrix, local);
-            return 1;
-        }
+
+    if (!(-1.0f <= offset[axis])) {
+        return false;
     }
-    return 0;
+
+    offset[axis] = 0.0f;
+
+    if (!(mgDistVector(offset) < 1.0f)) {
+        return false;
+    }
+
+    sceVu0Normalize(offset, offset);
+    offset[0] *= radius[0];
+    offset[1] *= radius[1];
+    offset[2] *= radius[2];
+    saved = local[axis];
+    sceVu0AddVector(local, center, offset);
+    local[axis] = saved;
+    local[3] = 1.0f;
+    sceVu0ApplyMatrix(point, lw_matrix, local);
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dynamicanime", CheckHit__10CDAColPipeFPf);
-#endif
-
-
-
-// Initialised data (.data)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", dynmc_tag__DATA);
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_816__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_817__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_818__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_819__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_820__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_821__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_822__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_823__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_824__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_825__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_826__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_827__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_828__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_829__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_830__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_831__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_832__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_833__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_834__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_835__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_836__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_837__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_838__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_839__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_840__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_841__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_842__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_855__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_976__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_977__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_978__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_979__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_1025__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", at_1074__DATA);
-
-// Virtual tables (.vtables)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", __vt__10CDAColPipe__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dynamicanime", __vt__12CDACollision__DATA);
-
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(dynNowDA, 0x4);
-INCLUDE_BSS(dynStack, 0x4);
-INCLUDE_BSS(dynTopFrame, 0x4);
-INCLUDE_BSS(dynFrameCount, 0x4);
-INCLUDE_BSS(dynVertexCount, 0x4);
-INCLUDE_BSS(dynFixVertexCount, 0x4);
-INCLUDE_BSS(dynBindVertexCount, 0x4);
-INCLUDE_BSS(dynBBoxCount, 0x4);
-INCLUDE_BSS(dynColCount, 0x4);

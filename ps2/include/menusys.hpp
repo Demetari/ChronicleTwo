@@ -4,9 +4,14 @@
 
 #include <libvu0.h>
 
+#include "actionchara.hpp"
+#include "character.hpp"
 #include "gamedata.hpp"
+#include "menucls1.hpp"
+#include "menudraw.hpp"
 #include "mg_memory.hpp"
 #include "mg_tanime.hpp"
+#include "mg_texture.hpp"
 #include "userdata.hpp"
 
 /**
@@ -14,15 +19,126 @@
  * Declares the base class of the menus, the shared key and cursor handling of the menu system, the item menu and the
  * item choice that an event asks for.
  */
+/**
+ *
+ * Kind of place an item is moved from or to, as MENU_SWAPITEM_INFO::type holds it.
+ *
+ */
+// clang-format off
+enum MENU_SWAP_TYPE {
+    MENU_SWAP_TYPE_NONE        = -1, /**< No slot. */
+    MENU_SWAP_TYPE_ACTIVE_ITEM = 0,  /**< One of a character's active item slots. */
+    MENU_SWAP_TYPE_EQUIP       = 1,  /**< One of a character's equipment slots. */
+    MENU_SWAP_TYPE_ROBO_PART   = 2,  /**< One of the ridepod's part slots. */
+    MENU_SWAP_TYPE_ITEM_BOARD  = 3,  /**< A place on the inventory board. */
+    MENU_SWAP_TYPE_INVENT_ITEM = 4,  /**< A place of the inventory listed by the invention menu. */
+    MENU_SWAP_TYPE_VIEW_WEAPON = 7,  /**< The weapon shown on the weapon page. */
+    MENU_SWAP_TYPE_UNK_9       = 9,
+    MENU_SWAP_TYPE_ACTIVE_ESA  = 10, /**< The bait on the fishing rod. */
+};
 
-class CActionChara;
-class CCharacter2;
-class CDC2Mes;
-class CMenuEffect;
-class CMenuPosDataForm;
-class CRepairManager;
-class mgCTexture;
-struct MENUFORMPARTS_TYPE;
+// clang-format on
+/**
+ *
+ * Weapon ability bits displayed by the item-menu status icons and debug labels.
+ *
+ */
+// clang-format off
+enum MENU_WEAPON_ABILITY {
+    MENU_WEAPON_ABILITY_RICH        = 0x001, /**< Rich ability flag. */
+    MENU_WEAPON_ABILITY_POOR        = 0x002, /**< Poor ability flag. */
+    MENU_WEAPON_ABILITY_POISON      = 0x004, /**< Poison ability flag. */
+    MENU_WEAPON_ABILITY_STOP        = 0x008, /**< Stop ability flag. */
+    MENU_WEAPON_ABILITY_STEAL       = 0x010, /**< Steal ability flag. */
+    MENU_WEAPON_ABILITY_BREAK_EASY  = 0x020, /**< Break easy ability flag. */
+    MENU_WEAPON_ABILITY_BREAK_HARD  = 0x040, /**< Break hard ability flag. */
+    MENU_WEAPON_ABILITY_DRAIN       = 0x080, /**< Drain ability flag. */
+    MENU_WEAPON_ABILITY_HEAL        = 0x100, /**< Heal ability flag. */
+    MENU_WEAPON_ABILITY_DARK        = 0x200, /**< Dark ability flag. */
+    MENU_WEAPON_ABILITY_CRITICAL    = 0x400, /**< Critical ability flag. */
+    MENU_WEAPON_ABILITY_ABS2        = 0x800, /**< ABS2 ability flag. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Cursor layouts of the item menu, as CBaseMenuClass::key_arg_no holds them for CMenuItemInfo.
+ *
+ */
+// clang-format off
+enum ITEM_MENU_PANEL {
+    ITEM_MENU_PANEL_ACTIVE_ITEMS      = 0,  /**< Active items of the shown character. */
+    ITEM_MENU_PANEL_EQUIPMENT         = 1,  /**< Equipment of the shown character. */
+    ITEM_MENU_PANEL_BAG               = 2,  /**< The inventory board. */
+    ITEM_MENU_PANEL_CHARA             = 3,  /**< The character of a character page, to use the carried item on. */
+    ITEM_MENU_PANEL_WEAPON            = 4,  /**< The weapon of the weapon page. */
+    ITEM_MENU_PANEL_WEAPON_STATS      = 5,  /**< Parameters of the weapon page. */
+    ITEM_MENU_PANEL_RIDEPOD           = 6,  /**< The ridepod of the ridepod page, to use the carried item on. */
+    ITEM_MENU_PANEL_RIDEPOD_PARTS     = 7,  /**< Parts of the ridepod page. */
+    ITEM_MENU_PANEL_MONSTER           = 8,  /**< The monster of the monster page, to use the carried item on. */
+    ITEM_MENU_PANEL_FISHING_ROD       = 9,  /**< The fishing rod of the fishing rod page. */
+    ITEM_MENU_PANEL_FISHING_ROD_STATS = 10, /**< Parameters of the fishing rod page. */
+    ITEM_MENU_PANEL_FISHING_BAIT      = 11, /**< The bait on Max's fishing rod. */
+    ITEM_MENU_PANEL_NUM               = 12, /**< Number of cursor layouts. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Commands offered for an item, numbered from ITEM_MENU_COMMAND_MSG_BASE as their messages are.
+ *
+ */
+// clang-format off
+enum ITEM_MENU_COMMAND {
+    ITEM_MENU_COMMAND_NONE                    = 0,    /**< No command. */
+    ITEM_MENU_COMMAND_THROW_AWAY              = 1,    /**< Throws the item away. */
+    ITEM_MENU_COMMAND_EQUIP                   = 2,    /**< Equips the item on its character. */
+    ITEM_MENU_COMMAND_STATUS                  = 3,    /**< Shows the status page of the item. */
+    ITEM_MENU_COMMAND_REPAIR                  = 4,    /**< Repairs the item with the repair powder it needs. */
+    ITEM_MENU_COMMAND_SET_ACTIVE_ITEM         = 5,    /**< Puts the item into an active item slot. */
+    ITEM_MENU_COMMAND_UNEQUIP                 = 6,    /**< Moves the equipment back into the inventory. */
+    ITEM_MENU_COMMAND_REMOVE_ACTIVE_ITEM      = 7,    /**< Moves the active item back into the inventory. */
+    ITEM_MENU_COMMAND_INFO                    = 8,    /**< Shows the status page of the item, as ITEM_MENU_COMMAND_STATUS does. */
+    ITEM_MENU_COMMAND_SPECTRUMIZE             = 9,    /**< Turns the item into a synth sphere. */
+    ITEM_MENU_COMMAND_EQUIP_RIDEPOD_PART      = 10,   /**< Fits the part to the ridepod. */
+    ITEM_MENU_COMMAND_OPEN_AQUARIUM           = 11,   /**< Opens the aquarium. */
+    ITEM_MENU_COMMAND_OPEN_MONSTER_BOX        = 12,   /**< Opens the monster badge box. */
+    ITEM_MENU_COMMAND_GIFT_BOX_CONTENTS       = 13,   /**< Takes an item out of the gift box. */
+    ITEM_MENU_COMMAND_PUT_IN_AQUARIUM         = 14,   /**< Puts the fish into the aquarium. */
+    ITEM_MENU_COMMAND_USE_ON_MAX              = 15,   /**< Uses the item on Max. */
+    ITEM_MENU_COMMAND_USE_ON_MONICA           = 16,   /**< Uses the item on Monica. */
+    ITEM_MENU_COMMAND_USE_ON_RIDEPOD          = 17,   /**< Offered on the ridepod page in place of the character commands; does nothing. */
+    ITEM_MENU_COMMAND_USE_ON_MONSTER          = 18,   /**< Uses the item on Monica's monster form. */
+    ITEM_MENU_COMMAND_USE_ON_PRIMARY_WEAPON   = 19,   /**< Uses the item on the character's first weapon. */
+    ITEM_MENU_COMMAND_USE_ON_SECONDARY_WEAPON = 20,   /**< Uses the item on the character's second weapon. */
+    ITEM_MENU_COMMAND_REPAIR_RIDEPOD          = 21,   /**< Repairs the ridepod with the item. */
+    ITEM_MENU_COMMAND_RECHARGE_RIDEPOD        = 22,   /**< Refills the ridepod's energy with ridepod fuel. */
+    ITEM_MENU_COMMAND_VIEW_BUILD_UP           = 23,   /**< Shows what the weapon can be built up into. */
+    ITEM_MENU_COMMAND_SET_BAIT                = 24,   /**< Puts the item on the fishing rod as bait. */
+    ITEM_MENU_COMMAND_SET_LURE                = 25,   /**< Puts the item on the lure rod as a lure. */
+    ITEM_MENU_COMMAND_RENAME                  = 26,   /**< Gives the item or the ridepod a new name. */
+    ITEM_MENU_COMMAND_REMOVE_BAIT             = 27,   /**< Takes the bait off the fishing rod. */
+    ITEM_MENU_COMMAND_REMOVE_LURE             = 28,   /**< Takes the lure off the lure rod. */
+    ITEM_MENU_COMMAND_VIEW_QUESTS             = 29,   /**< Opens the quest list. */
+    ITEM_MENU_COMMAND_TAKE_ONE                = 30,   /**< Picks up one of the item onto the cursor. */
+    ITEM_MENU_COMMAND_TAKE_BAIT               = 32,   /**< Takes the bait off the fishing rod, as ITEM_MENU_COMMAND_REMOVE_BAIT does. */
+    ITEM_MENU_COMMAND_TAKE_LURE               = 33,   /**< Takes the lure off the lure rod, as ITEM_MENU_COMMAND_REMOVE_LURE does. */
+    ITEM_MENU_COMMAND_ENABLE_RIDEPOD_VOICE    = 34,   /**< Turns the ridepod's voice unit on. */
+    ITEM_MENU_COMMAND_DISABLE_RIDEPOD_VOICE   = 35,   /**< Turns the ridepod's voice unit off. */
+    ITEM_MENU_COMMAND_USE_ON_CORE             = 37,   /**< Uses the item on the ridepod's core. */
+    ITEM_MENU_COMMAND_VIEW_SCOOP_MEMO         = 38,   /**< Opens the scoop memo. */
+    ITEM_MENU_COMMAND_BOIL_FISH               = 42,   /**< Boils the fish. */
+    ITEM_MENU_COMMAND_ESCAPE_DUNGEON          = 43,   /**< Uses the item up to leave the dungeon, after asking. */
+    ITEM_MENU_COMMAND_BREAK_SEAL              = 44,   /**< Uses the item up to break the seals of the dungeon floor. */
+    ITEM_MENU_COMMAND_SHOW_FISH_CODE          = 45,   /**< Shows the fish's password for Finny Frenzy. */
+    ITEM_MENU_COMMAND_VIEW_FISHING_ROD        = 46,   /**< Opens the page that spends the fishing rod's points. */
+    ITEM_MENU_COMMAND_OPEN_MONSTER_BOOK       = 47,   /**< Opens the monster book. */
+    ITEM_MENU_COMMAND_MSG_BASE                = 5000, /**< Message number of command 0; each command's message is this plus the command. */
+};
+
+// clang-format on
 
 /**
  *
@@ -44,7 +160,10 @@ enum MENU_ASK_MODE {
     MENU_ASK_MODE_ITEM_USE_NUM = 10, /**< Using up an item. */
     MENU_ASK_MODE_GIFT_BOX     = 11, /**< Taking an item out of a gift box. */
     MENU_ASK_MODE_EXTEND       = 12, /**< A question of the derived menu; runs IsAskExtend. */
+    MENU_ASK_MODE_ITEM_OVER    = 13, /**< The item menu is telling the player to throw away items over the limit. */
+    MENU_ASK_MODE_ROD_POINTS   = 15, /**< The item menu is spending a fishing rod's points on its parameters. */
 };
+
 // clang-format on
 
 /**
@@ -63,6 +182,7 @@ enum MENU_SELECT_KEY {
     MENU_SELECT_KEY_L2    = 0x40, /**< The L2 button. */
     MENU_SELECT_KEY_R2    = 0x80, /**< The R2 button. */
 };
+
 // clang-format on
 
 /**
@@ -76,13 +196,43 @@ enum MENU_PUSH_BUTTON {
     MENU_PUSH_BUTTON_CANCEL   = 0x2,  /**< The button that cancels, which depends on the language. */
     MENU_PUSH_BUTTON_TRIANGLE = 0x4,  /**< The triangle button. */
     MENU_PUSH_BUTTON_SQUARE   = 0x8,  /**< The square button. */
-    MENU_PUSH_BUTTON_SELECT   = 0x10, /**< The select button. */
-    MENU_PUSH_BUTTON_START    = 0x20, /**< The start button. */
+    MENU_PUSH_BUTTON_START    = 0x10, /**< The start button. */
+    MENU_PUSH_BUTTON_SELECT   = 0x20, /**< The select button. */
     MENU_PUSH_BUTTON_R3       = 0x40, /**< The right stick button. */
     MENU_PUSH_BUTTON_L3       = 0x80, /**< The left stick button. */
 };
+
 // clang-format on
 
+/**
+ *
+ * What a cursor does when a move passes the end of its range, as MenuKeySelectCheck takes it.
+ *
+ */
+// clang-format off
+enum MENU_CURSOR_LIMIT {
+    MENU_CURSOR_LIMIT_CLAMP  = 0, /**< Stops at the end. */
+    MENU_CURSOR_LIMIT_WRAP   = 1, /**< Wraps round to the other end. */
+    MENU_CURSOR_LIMIT_EXIT   = 2, /**< Stops at the end and reports that the cursor leaves the layout. */
+    MENU_CURSOR_LIMIT_REJECT = 3, /**< Undoes the move and reports it as blocked. */
+};
+
+// clang-format on
+
+/**
+ *
+ * How a cursor move ended, as MenuKeySelectCheck returns it.
+ *
+ */
+// clang-format off
+enum MENU_CURSOR_RESULT {
+    MENU_CURSOR_UNCHANGED = 0, /**< The cursor did not move. */
+    MENU_CURSOR_MOVED     = 1, /**< The cursor moved. */
+    MENU_CURSOR_EXIT      = 3, /**< The move passed the end of a range that exits. */
+    MENU_CURSOR_BLOCKED   = 4, /**< The move was undone at the end of a range that rejects it. */
+};
+
+// clang-format on
 /**
  *
  * How the cursor of a key layout moves, as MENU_INPUTKEY_ARG::type holds it.
@@ -93,7 +243,130 @@ enum MENU_INPUTKEY_TYPE {
     MENU_INPUTKEY_TYPE_LINE = 0, /**< The cursor moves along one list. */
     MENU_INPUTKEY_TYPE_GLID = 1, /**< The cursor moves over a grid of rows and columns. */
 };
+
 // clang-format on
+
+/**
+ *
+ * Question of the item menu while CBaseMenuClass::mode is MENU_ASK_MODE_EXTEND, as MENU_ASKMODE_PARA::ask_mode holds it.
+ *
+ */
+// clang-format off
+enum MENU_ITEM_EXTEND_KIND {
+    MENU_ITEM_EXTEND_NONE     = 0, /**< No question is open. */
+    MENU_ITEM_EXTEND_REPAIR   = 1, /**< The repair effect is running. */
+    MENU_ITEM_EXTEND_BUILD_UP = 2, /**< A weapon build-up is being chosen or shown. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Screens opened from the item menu, as CMenuItemInfo::sub_menu holds them.
+ *
+ */
+// clang-format off
+enum MENU_ITEM_SUB_MENU {
+    MENU_ITEM_SUB_MENU_NONE         = -1, /**< The item menu itself. */
+    MENU_ITEM_SUB_MENU_AQUARIUM     = 0,  /**< The aquarium. */
+    MENU_ITEM_SUB_MENU_MONSTER_BOX  = 1,  /**< The monster badge box. */
+    MENU_ITEM_SUB_MENU_NAME_REGIST  = 2,  /**< Naming an item or the ridepod. */
+    MENU_ITEM_SUB_MENU_QUEST_LIST   = 3,  /**< The quest list. */
+    MENU_ITEM_SUB_MENU_SCOOP_MEMO   = 4,  /**< The scoop memo. */
+    MENU_ITEM_SUB_MENU_MONSTER_BOOK = 5,  /**< The monster book. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Kind of place in a row of an item move table, as the first entry of each row passed to CommonSetMoveItemClass holds it.
+ *
+ */
+// clang-format off
+enum MENU_MOVE_PLACE {
+    MENU_MOVE_PLACE_CHARA    = 0, /**< A slot of a character or the ridepod; the row gives the character, MENU_MOVE_LIST and slot. */
+    MENU_MOVE_PLACE_BAG      = 1, /**< A place on the inventory board, given by the row's last entry. */
+    MENU_MOVE_PLACE_CURSOR   = 2, /**< The item the cursor carries. */
+    MENU_MOVE_PLACE_TEMP     = 3, /**< The split-off copy of a stack, moved as if from the inventory board. */
+    MENU_MOVE_PLACE_OVERFLOW = 4, /**< A place of the overflow board, given by the row's last entry. */
+    MENU_MOVE_PLACE_BAIT     = 5, /**< The bait on the fishing rod. */
+};
+
+// clang-format on
+
+/**
+ *
+ * List of a character that a MENU_MOVE_PLACE_CHARA row names in its third entry.
+ *
+ */
+// clang-format off
+enum MENU_MOVE_LIST {
+    MENU_MOVE_LIST_ACTIVE_ITEM = 0, /**< The character's active items. */
+    MENU_MOVE_LIST_EQUIP       = 1, /**< The character's equipment, or the ridepod's parts. */
+    MENU_MOVE_LIST_BAIT        = 2, /**< The bait slot. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Whether the carried item may be put down at the cursor, as CMenuKeyFunc::EnableSwapNowPos returns it.
+ *
+ */
+// clang-format off
+enum MENU_SWAP_CHECK {
+    MENU_SWAP_CHECK_OK          = 0, /**< The carried item can be put down here. */
+    MENU_SWAP_CHECK_WRONG_ITEM  = 1, /**< The carried item does not belong here. */
+    MENU_SWAP_CHECK_REFUSED     = 2, /**< Refused; EnableSwapNowPos does not return it. */
+    MENU_SWAP_CHECK_NO_CAPACITY = 3, /**< The ridepod part does not fit the ridepod's capacity. */
+    MENU_SWAP_CHECK_HOW_MUCH    = 4, /**< The player is asked how many of the stack to take. */
+    MENU_SWAP_CHECK_USE_ITEM    = 5, /**< The carried item is used on the item here. */
+    MENU_SWAP_CHECK_STATUS      = 8, /**< The character's status prevents changing equipment. */
+    MENU_SWAP_CHECK_INVALID     = 9, /**< The place cannot take the item. */
+};
+
+// clang-format on
+
+/**
+ *
+ * How an exchange of items went, as MenuDataSwap and CMenuKeyFunc::MenuSwapItem return it.
+ *
+ */
+// clang-format off
+enum MENU_SWAP_RESULT {
+    MENU_SWAP_RESULT_FAILED = 0,               /**< The requested exchange cannot run. */
+    MENU_SWAP_RESULT_NORMAL = 1,               /**< The exchange uses the ordinary completion path. */
+    MENU_SWAP_RESULT_DESTINATION_OCCUPIED = 2, /**< The general exchange starts with an occupied destination. */
+    MENU_SWAP_RESULT_DESTINATION_EMPTY = 3,    /**< The general exchange places an item in an empty destination. */
+    MENU_SWAP_RESULT_GIFT_BOX = 4,             /**< The destination handles gift-box insertion. */
+    MENU_SWAP_RESULT_STACK = 5,                /**< Matching stackable items handle the exchange. */
+    MENU_SWAP_RESULT_AQUARIUM = 7,             /**< The aquarium handles the source fish. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Shape of the inventory board.
+ *
+ */
+// clang-format off
+enum MENU_ITEM_BOARD {
+    MENU_ITEM_BOARD_COLUMNS = 6, /**< Places in each row of the inventory board. */
+    MENU_ITEM_BOARD_ROWS    = 5, /**< Rows of the inventory board shown at once. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Size of the inventory as the item menus walk it.
+ *
+ */
+enum MENU_BAG {
+    MENU_BAG_PLACE_MAX = 150, /**< Places of the inventory: the item board followed by its overflow places. */
+};
 
 /**
  *
@@ -102,7 +375,7 @@ enum MENU_INPUTKEY_TYPE {
  */
 struct MENU_SWAPITEM_INFO {
     s16 flag;  /**< Non-zero once the source has been recorded. */
-    s16 type;  /**< Kind of place the item came from; -1 for none. */
+    s16 type;  /**< Kind of place the item came from. @see MENU_SWAP_TYPE */
     s16 no;    /**< Slot within that place. */
     s16 chara; /**< Character owning that place; -1 for none. */
 
@@ -112,10 +385,11 @@ struct MENU_SWAPITEM_INFO {
      *
      * @mangled Set__18MENU_SWAPITEM_INFOFiiii
      * @address 0x23CAE0
-     * @size 0x20
+     * @size 0x14
      */
     void Set(int type, int no, int chara, int flag);
 };
+
 STATIC_ASSERT(sizeof(MENU_SWAPITEM_INFO) == 0x8);
 
 /**
@@ -123,28 +397,51 @@ STATIC_ASSERT(sizeof(MENU_SWAPITEM_INFO) == 0x8);
  * Contents of the question box a menu opens: the commands on offer and what they act on.
  *
  */
+#pragma cpp_extensions on
+
 struct MENU_ASKMODE_PARA {
     s16 unk_0;
-    s16 mes_no;                 /**< Message window that shows the commands. */
-    s16 cmd_num;                /**< Number of commands on offer. */
+    s16 mes_no;  /**< Message window that shows the commands. */
+    s16 cmd_num; /**< Number of commands on offer. */
     s16 unk_6;
-    int cmd_msg[8];             /**< Message number of each command. */
-    u32 cmd_color[8];           /**< Colour each command is drawn in; 0x80202020 marks one that cannot be chosen. */
-    s16 unk_48[8];
-    s16 unk_58[8];
-    s16 arg0;                   /**< Value that depends on the question, such as the character an item belongs to. */
-    s16 arg1;                   /**< Second value that depends on the question. */
-    s16 unk_6C;
-    s16 unk_6E;
-    s16 unk_70;
-    s32 unk_74;
-    CMenuPosDataForm *form;     /**< Form the question was opened from. */
-    CGameDataUsed *item;        /**< Item the question acts on. */
-    CGameDataUsed *item2;       /**< Second item the question acts on, such as the weapon to fuse into. */
-    s32 unk_84;
-    s32 unk_88;
-    s32 unk_8C;
-    s32 unk_90;
+
+    union {
+        struct {
+            int cmd_msg[8];   /**< Message number of each command. */
+            u32 cmd_color[8]; /**< Colour each command is drawn in; 0x80202020 marks one that cannot be chosen. */
+            s16 cmd_shade[8]; /**< Shading values passed to the item command text builder. */
+            s16 cmd_mark[8];  /**< Non-zero for a command the list marks as ready, such as a weapon that can be built up. */
+        };
+
+        struct {
+            u32 cmd_message_and_color_words[16]; /**< Message and colour words copied together when a question opens. */
+            u8  unk_48_to_68[0x20];
+        };
+
+        struct {
+            u8  unk_08_to_28[0x20];
+            u32 cmd_color_and_mark_words[16]; /**< Colour and mark words copied together when a question opens. */
+        };
+
+        struct {
+            u8  unk_08_to_48[0x40];
+            s16 cmd_mark_words[16]; /**< Command mark shorts copied together when a question opens. */
+        };
+    };
+
+    s16               arg0; /**< Value that depends on the question, such as the character an item belongs to. */
+    s16               arg1; /**< Second value that depends on the question. */
+    s16               unk_6C;
+    s16               unk_6E;
+    s16               ask_mode; /**< Question of the derived menu while mode is MENU_ASK_MODE_EXTEND. @see MENU_ITEM_EXTEND_KIND */
+    s32               unk_74;
+    CMenuPosDataForm *form;  /**< Form the question was opened from. */
+    CGameDataUsed    *item;  /**< Item the question acts on. */
+    CGameDataUsed    *item2; /**< Second item the question acts on, such as the weapon to fuse into. */
+    s32               unk_84;
+    s32               unk_88;
+    s32               unk_8C;
+    s32               unk_90;
 
     /**
      *
@@ -162,10 +459,13 @@ struct MENU_ASKMODE_PARA {
      *
      * @mangled Initialize__17MENU_ASKMODE_PARAFv
      * @address 0x23CAA0
-     * @size 0x10
+     * @size 0xC
      */
     void Initialize();
 };
+
+#pragma cpp_extensions reset
+
 STATIC_ASSERT(sizeof(MENU_ASKMODE_PARA) == 0x94);
 
 /**
@@ -174,16 +474,17 @@ STATIC_ASSERT(sizeof(MENU_ASKMODE_PARA) == 0x94);
  *
  */
 struct ITEMCMD_RET_PARA {
-    s16 cmd;              /**< Command that was run, or -1 for none. */
-    s8 unk_2;
-    s8 chara;             /**< Character the item is equipped on. */
-    s16 result;           /**< Value the command returned, such as what using the item did. */
-    s16 item_no;          /**< Item number of the item the command acted on. */
-    s16 unk_8;
-    s16 unk_A;
+    s16            se_no;      /**< Sound effect played once the command has run, or -1 for none. @see SYSTEM_SE */
+    s8             menu_cmd; /**< Item command that was chosen, or -1 / -2 when none was. @see ITEM_MENU_COMMAND */
+    s8             chara;    /**< Character the item is equipped on. */
+    s16            result;   /**< Value the command returned, such as what using the item did. */
+    s16            detail;  /**< Further outcome of the command, such as the item number used or why equipping failed. */
+    s16            no_equipped_rod; /**< Non-zero when a bait command acted on a fishing rod that is not equipped. */
+    s16            num;   /**< Number of items used by the returned command. */
     CGameDataUsed *item;  /**< Item the command acted on. */
     CGameDataUsed *item2; /**< Second item the command acted on. */
 };
+
 STATIC_ASSERT(sizeof(ITEMCMD_RET_PARA) == 0x14);
 
 /**
@@ -193,11 +494,11 @@ STATIC_ASSERT(sizeof(ITEMCMD_RET_PARA) == 0x14);
  */
 class CMENU_USERPARAM {
 public:
-    CHARA_DATA *chara[2];       /**< Data of the two main characters. */
-    ROBO_DATA *robo;            /**< Data of the ridepod. */
-    MOS_CHANGE_PARAM *monster;  /**< Monster badge data of the monster form in use. */
-    CGameDataUsed *used_data;   /**< The player's inventory. */
-    MOS_CHANGE_PARAM *monster1; /**< Monster badge data of the second monster badge slot. */
+    CHARA_DATA       *chara[2];  /**< Data of the two main characters. */
+    ROBO_DATA        *robo;      /**< Data of the ridepod. */
+    MOS_CHANGE_PARAM *monster;   /**< Monster badge data of the monster form in use. */
+    CGameDataUsed    *used_data; /**< The player's inventory. */
+    MOS_CHANGE_PARAM *monster1;  /**< Monster badge data of the second monster badge slot. */
 
     /**
      *
@@ -212,7 +513,7 @@ public:
      *
      * @mangled Initialize__15CMENU_USERPARAMFv
      * @address 0x23C9F0
-     * @size 0x20
+     * @size 0x1C
      */
     void Initialize();
 
@@ -222,10 +523,11 @@ public:
      *
      * @mangled AttachInfo__15CMENU_USERPARAMFv
      * @address 0x23CA10
-     * @size 0x90
+     * @size 0x88
      */
     void AttachInfo();
 };
+
 STATIC_ASSERT(sizeof(CMENU_USERPARAM) == 0x18);
 
 /**
@@ -238,13 +540,14 @@ struct MENU_INPUTKEY_ARG {
     int type;         /**< How the cursor moves. @see MENU_INPUTKEY_TYPE */
     s16 min;          /**< Lowest cursor position. */
     s16 max;          /**< Position one past the highest in a list. */
-    u8 disp_lines;    /**< Number of rows on screen at once. */
-    u8 disp_columns;  /**< Number of columns on screen at once. */
-    u8 rows;          /**< Number of rows of a grid. */
-    u8 columns;       /**< Number of columns of a grid. */
-    s16 limit[4];     /**< What each direction does at an edge, as MenuKeySelectCheck takes it. */
-    s16 exit_no[4];   /**< Layout each direction leaves to when it passes an edge, or -1. */
+    u8  disp_lines;   /**< Number of rows on screen at once. */
+    u8  disp_columns; /**< Number of columns on screen at once. */
+    u8  rows;         /**< Number of rows of a grid. */
+    u8  columns;      /**< Number of columns of a grid. */
+    s16 limit[4];     /**< What each direction does at an edge, as MenuKeySelectCheck takes it. @see MENU_CURSOR_LIMIT */
+    s16 exit_no[4];   /**< Layout each direction leaves to when it passes an edge, or -1. @see ITEM_MENU_PANEL */
 };
+
 STATIC_ASSERT(sizeof(MENU_INPUTKEY_ARG) == 0x24);
 
 /**
@@ -254,24 +557,24 @@ STATIC_ASSERT(sizeof(MENU_INPUTKEY_ARG) == 0x24);
  */
 class CBaseMenuClass {
 public:
-    s16 mode;                     /**< Question that is open. @see MENU_ASK_MODE */
-    s16 step;                     /**< Step within the open question. */
-    u8 opened;                    /**< Non-zero once the menu has run its opening script. */
-    s16 unk_6;
-    char *script;                 /**< Menu command script of the screen. */
-    int script_size;              /**< Size of the menu command script in bytes. */
-    s32 unk_10;
-    s16 key_arg_no;               /**< Cursor layout in use, as an index into the screen's layout table. */
-    int tex_block[16];            /**< Texture blocks the screen uses, ending at the first negative one. */
-    MENU_ASKMODE_PARA ask_para;   /**< Contents of the open question. */
-    MENU_SWAPITEM_INFO swap_info; /**< Where the item being moved came from. */
-    s16 cmd_arg_pos;              /**< Position of the item that the command list was opened for. */
-    s32 unk_F8;
-    s32 unk_FC;
-    int make_num;                 /**< Number of objects chosen to make. */
-    s32 unk_104;
-    u8 make_cursor;               /**< Row the cursor is on in the make question; 0 is the number. */
-    s16 make_num_max;             /**< Number of objects that can be made at most. */
+    s16                mode;         /**< Question that is open. @see MENU_ASK_MODE */
+    s16                step;         /**< Step within the open question. */
+    u8                 opened;       /**< Non-zero once the menu has run its opening script. */
+    s16                message_type; /**< Message type used by the open question. */
+    char              *script;       /**< Menu command script of the screen. */
+    int                script_size;  /**< Size of the menu command script in bytes. */
+    s32                fade_alpha;    /**< Alpha the screen fades with; 0x80 while it is fully shown. */
+    s16                key_arg_no;    /**< Cursor layout in use, as an index into the screen's layout table. @see ITEM_MENU_PANEL */
+    int                tex_block[16]; /**< Texture blocks the screen uses, ending at the first negative one. */
+    MENU_ASKMODE_PARA  ask_para;      /**< Contents of the open question. */
+    MENU_SWAPITEM_INFO swap_info;     /**< Where the item being moved came from. */
+    s16                cmd_arg_pos;   /**< Kind of place of the item the command list was opened for. @see MENU_SWAP_TYPE */
+    s32                unk_F8;
+    s32                make_item_no;  /**< Identifier of the item selected for creation. */
+    int                make_num;      /**< Number of objects chosen to make. */
+    s32                make_space_no; /**< Free inventory slot for the item being created. */
+    s8                 make_cursor;   /**< Row the cursor is on in the make question; 0 is the number. */
+    s16                make_num_max;  /**< Number of objects that can be made at most. */
 
     /**
      *
@@ -289,7 +592,7 @@ public:
      *
      * @mangled IsCreateObject__14CBaseMenuClassFii
      * @address 0x1F3D00
-     * @size 0x10
+     * @size 0x8
      */
     virtual int IsCreateObject(int select_key, int push_button) { return 1; }
 
@@ -299,7 +602,7 @@ public:
      *
      * @mangled IsMakeObject__14CBaseMenuClassFii
      * @address 0x1F3D10
-     * @size 0x10
+     * @size 0x8
      */
     virtual int IsMakeObject(int select_key, int push_button) { return 0; }
 
@@ -309,7 +612,7 @@ public:
      *
      * @mangled IsAskExtend__14CBaseMenuClassFii
      * @address 0x1F3D20
-     * @size 0x10
+     * @size 0x8
      */
     virtual int IsAskExtend(int select_key, int push_button) { return 0; }
 
@@ -319,7 +622,7 @@ public:
      *
      * @mangled ItemCmdAfter__14CBaseMenuClassFiP16ITEMCMD_RET_PARA
      * @address 0x1F3D30
-     * @size 0x10
+     * @size 0x8
      */
     virtual int ItemCmdAfter(int cmd_ret, ITEMCMD_RET_PARA *ret) { return 0; }
 
@@ -329,7 +632,7 @@ public:
      *
      * @mangled InitEnd__14CBaseMenuClassFv
      * @address 0x1FF8D0
-     * @size 0x10
+     * @size 0x8
      */
     virtual void InitEnd() {}
 
@@ -339,7 +642,7 @@ public:
      *
      * @mangled ExitEnd__14CBaseMenuClassFv
      * @address 0x1F3D40
-     * @size 0x10
+     * @size 0x8
      */
     virtual void ExitEnd() {}
 
@@ -359,7 +662,7 @@ public:
      *
      * @mangled DeleteTexBlock__14CBaseMenuClassFv
      * @address 0x239640
-     * @size 0x10
+     * @size 0x8
      */
     void DeleteTexBlock();
 
@@ -369,9 +672,9 @@ public:
      *
      * @mangled MenuItemCommnadSelectPrepare__14CBaseMenuClassFP13CGameDataUsedii
      * @address 0x239650
-     * @size 0x80
+     * @size 0x7C
      */
-    int MenuItemCommnadSelectPrepare(CGameDataUsed *item, int arg_pos, int chara);
+    int MenuItemCommnadSelectPrepare(CGameDataUsed *item, int place, int chara);
 
     /**
      *
@@ -379,9 +682,9 @@ public:
      *
      * @mangled MenuItemMoveItemCommand__14CBaseMenuClassFP13CGameDataUsediiP16CMenuPosDataFormi
      * @address 0x2396D0
-     * @size 0x230
+     * @size 0x22C
      */
-    int MenuItemMoveItemCommand(CGameDataUsed *item, int arg_pos, int mes_no, CMenuPosDataForm *form, int chara);
+    int MenuItemMoveItemCommand(CGameDataUsed *item, int place, int mes_no, CMenuPosDataForm *form, int chara);
 
     /**
      *
@@ -389,7 +692,7 @@ public:
      *
      * @mangled MenuItemCommandSelect__14CBaseMenuClassFii
      * @address 0x239900
-     * @size 0x1000
+     * @size 0xFF4
      */
     int MenuItemCommandSelect(int select_key, int push_button);
 
@@ -409,7 +712,7 @@ public:
      *
      * @mangled MenuItemAskMode_HowMuch__14CBaseMenuClassFii
      * @address 0x23AEF0
-     * @size 0x100
+     * @size 0xF8
      */
     void MenuItemAskMode_HowMuch(int select_key, int push_button);
 
@@ -419,9 +722,9 @@ public:
      *
      * @mangled CheckSpectolFusion__14CBaseMenuClassFP13CGameDataUsediP16CMenuPosDataForm
      * @address 0x23B0A0
-     * @size 0x280
+     * @size 0x278
      */
-    int CheckSpectolFusion(CGameDataUsed *item, int mes_no, CMenuPosDataForm *form);
+    int CheckSpectolFusion(CGameDataUsed *item, int panel, CMenuPosDataForm *form);
 
     /**
      *
@@ -439,7 +742,7 @@ public:
      *
      * @mangled IsSpectolFusion__14CBaseMenuClassFii
      * @address 0x23B850
-     * @size 0x2D0
+     * @size 0x2C4
      */
     int IsSpectolFusion(int select_key, int push_button);
 
@@ -449,7 +752,7 @@ public:
      *
      * @mangled IsTrush__14CBaseMenuClassFii
      * @address 0x23BC10
-     * @size 0x200
+     * @size 0x1F8
      */
     int IsTrush(int select_key, int push_button);
 
@@ -459,7 +762,7 @@ public:
      *
      * @mangled IsItemUseNum__14CBaseMenuClassFiiiP13CGameDataUsedP14CItemUseTarget
      * @address 0x23BE10
-     * @size 0xB0
+     * @size 0xA4
      */
     int IsItemUseNum(int mes_no, int select_key, int push_button, CGameDataUsed *item, CItemUseTarget *target);
 
@@ -479,9 +782,9 @@ public:
      *
      * @mangled SetAskHowMuchItemNum__14CBaseMenuClassFP18MENU_SWAPITEM_INFOP13CGameDataUsed
      * @address 0x23C130
-     * @size 0xB0
+     * @size 0xAC
      */
-    void SetAskHowMuchItemNum(MENU_SWAPITEM_INFO *swap, CGameDataUsed *item);
+    void SetAskHowMuchItemNum(MENU_SWAPITEM_INFO *info, CGameDataUsed *item);
 
     /**
      *
@@ -489,7 +792,7 @@ public:
      *
      * @mangled SetAskParam__14CBaseMenuClassFP17MENU_ASKMODE_PARA
      * @address 0x23C1E0
-     * @size 0x190
+     * @size 0x188
      */
     void SetAskParam(MENU_ASKMODE_PARA *para);
 
@@ -499,9 +802,9 @@ public:
      *
      * @mangled ExeScript__14CBaseMenuClassFPc
      * @address 0x23C370
-     * @size 0x20
+     * @size 0x14
      */
-    void ExeScript(char *command_name);
+    void ExeScript(char *script);
 
     /**
      *
@@ -509,7 +812,7 @@ public:
      *
      * @mangled ExtendCommand__14CBaseMenuClassFii
      * @address 0x23C390
-     * @size 0x180
+     * @size 0x178
      */
     int ExtendCommand(int select_key, int push_button);
 
@@ -519,7 +822,7 @@ public:
      *
      * @mangled SelectMakeObject__14CBaseMenuClassFi
      * @address 0x23C510
-     * @size 0x120
+     * @size 0x118
      */
     int SelectMakeObject(int select_key);
 
@@ -529,7 +832,7 @@ public:
      *
      * @mangled IsAskEnd__14CBaseMenuClassFiP16CMenuPosDataForm
      * @address 0x23C630
-     * @size 0x40
+     * @size 0x3C
      */
     void IsAskEnd(int se_no, CMenuPosDataForm *form);
 
@@ -539,7 +842,7 @@ public:
      *
      * @mangled FadeInMenu__14CBaseMenuClassFif
      * @address 0x23C670
-     * @size 0x30
+     * @size 0x2C
      */
     void FadeInMenu(int frames, float unused);
 
@@ -549,7 +852,7 @@ public:
      *
      * @mangled FadeOutMenu__14CBaseMenuClassFif
      * @address 0x23C6A0
-     * @size 0x40
+     * @size 0x38
      */
     void FadeOutMenu(int frames, float unused);
 
@@ -559,9 +862,9 @@ public:
      *
      * @mangled FadeCheckMenu__14CBaseMenuClassFv
      * @address 0x23C6E0
-     * @size 0x10
+     * @size 0xC
      */
-    void FadeCheckMenu();
+    int FadeCheckMenu();
 
     /**
      *
@@ -569,66 +872,77 @@ public:
      *
      * @mangled EffectDrawCheck__14CBaseMenuClassFP16CMenuPosDataForm
      * @address 0x247620
-     * @size 0x220
+     * @size 0x218
      */
     void EffectDrawCheck(CMenuPosDataForm *form);
 };
+
 STATIC_ASSERT(sizeof(CBaseMenuClass) == 0x110);
+
+#pragma push
+#pragma cpp_extensions on
 
 /**
  *
- * Shared state of the menu system: key input, the cursor and its frame, the item held by the cursor and the
- * background music volume.
+ * Holds the menu's key input, cursor, held item and music state.
  *
  */
 class CMenuKeyFunc {
 public:
-    u8 unk_0;
-    u8 key_enable;                     /**< Non-zero while the menu takes key input. */
-    u8 key_input;                      /**< Non-zero once a direction key has been pressed. */
-    u32 select_key;                    /**< Direction keys pressed this frame. @see MENU_SELECT_KEY */
-    int push_button;                   /**< Buttons pressed this frame. @see MENU_PUSH_BUTTON */
-    int tex_block[16];                 /**< Texture blocks the menu system may use. */
-    s32 unk_4C;
-    s16 open_type;                     /**< What the menu was opened as. @see MenuOpenType */
-    int now_mode;                      /**< Menu mode that is running. @see MenuModeID */
-    int next_mode;                     /**< Menu mode waiting to start, or -1. @see MenuModeID */
-    s16 up_arrow_cnt;                  /**< Frames the up arrow of the how-many board stays lit. */
-    s16 down_arrow_cnt;                /**< Frames the down arrow of the how-many board stays lit. */
-    u_int *pack;                       /**< Pack file of menu data. */
-    int pack_size;                     /**< Size of the pack file in bytes. */
-    s16 waku_type;                     /**< Frame drawn around the cursor, or negative for none. */
-    s32 unk_6C;
-    int cursor;                        /**< Cursor position within the current layout. */
-    int top_line;                      /**< First row shown of the current layout. */
-    int save_cursor;                   /**< Cursor position saved by SelDataInit. */
-    int save_top_line;                 /**< First row shown saved by SelDataInit. */
-    u8 return_item;                    /**< Set once the held item has been put back. */
-    u8 unk_81[0xF];
-    mgRect<int> rect;                  /**< Rectangle of the menu system. */
-    CUserDataManager *user_data;       /**< Player data the menu acts on. */
-    u8 unk_A4[0x1C];
-    CGameDataUsed have_item;           /**< Item the cursor is carrying. */
-    MENU_SWAPITEM_INFO have_swap;      /**< Where the carried item came from. */
-    MENU_INPUTKEY_ARG *key_arg;        /**< Cursor layout in use. */
-    CMenuPosDataForm *cursor_form;     /**< Form of the cursor. */
-    CMenuPosDataForm *waku_form;       /**< Form of the frame around the cursor. */
-    CMenuPosDataForm *how_much_form;   /**< Form of the how-many board. */
+    u8     frame_parity;  /**< Alternates each menu frame to pace updates. */
+    u8     key_enable;    /**< Non-zero while the menu takes key input. */
+    u8     key_input;     /**< Non-zero once a direction key has been pressed. */
+    u32    select_key;    /**< Direction keys pressed this frame. @see MENU_SELECT_KEY */
+    int    push_button;   /**< Buttons pressed this frame. @see MENU_PUSH_BUTTON */
+    int    tex_block[16]; /**< Texture blocks the menu system may use. */
+    s32    tex_block_end; /**< Always -1, ending the list of texture blocks. */
+    s16    open_type;      /**< What the menu was opened as. @see MenuOpenType */
+    int    now_mode;       /**< Menu mode that is running. @see MenuModeID */
+    int    next_mode;      /**< Menu mode waiting to start, or -1. @see MenuModeID */
+    s16    up_arrow_cnt;   /**< Frames the up arrow of the how-many board stays lit. */
+    s16    down_arrow_cnt; /**< Frames the down arrow of the how-many board stays lit. */
+    u_int *pack;           /**< Pack file of menu data. */
+    int    pack_size;      /**< Size of the pack file in bytes. */
+    s16    waku_type;      /**< Frame drawn around the cursor, or negative for none. */
+    s32    unk_6C;
+
+    union {
+        struct {
+            int cursor;   /**< Selected row in the current menu. */
+            int top_line; /**< First visible row in the current menu. */
+        };
+
+        int select_pos[2]; /**< Cursor and first visible row as a pair. */
+    };
+
+    int                 save_cursor;   /**< Cursor position saved by SelDataInit. */
+    int                 save_top_line; /**< First row shown saved by SelDataInit. */
+    u8                  return_item;   /**< Set once the held item has been put back. */
+    u8                  unk_81[0xF];
+    mgRect<int>         rect;      /**< Rectangle of the menu system. */
+    CUserDataManager   *user_data; /**< Player data the menu acts on. */
+    u8                  unk_A4[0x1C];
+    CGameDataUsed       have_item;     /**< Item the cursor is carrying. */
+    MENU_SWAPITEM_INFO  have_swap;     /**< Where the carried item came from. */
+    MENU_INPUTKEY_ARG  *key_arg;       /**< Cursor layout in use. */
+    CMenuPosDataForm   *cursor_form;   /**< Form of the cursor. */
+    CMenuPosDataForm   *waku_form;     /**< Form of the frame around the cursor. */
+    CMenuPosDataForm   *how_much_form; /**< Form of the how-many board. */
     MENUFORMPARTS_TYPE *have_icon;     /**< Icon of the carried item on the cursor. */
     MENUFORMPARTS_TYPE *have_shadow;   /**< Shadow of the carried item's icon. */
     MENUFORMPARTS_TYPE *have_num;      /**< Count of the carried item. */
-    int bgm_vol;                       /**< Background music volume before the menu faded it. */
-    int bgm_step;                      /**< Amount the volume changes each frame. */
-    s16 bgm_target;                    /**< Volume the fade ends at. */
-    s16 bgm_fading;                    /**< Non-zero while the volume is fading. */
-    s32 unk_15C;
+    int                 bgm_vol;       /**< Background music volume before the menu faded it. */
+    int                 bgm_step;      /**< Amount the volume changes each frame. */
+    s16                 bgm_target;    /**< Volume the fade ends at. */
+    s16                 bgm_fading;    /**< Non-zero while the volume is fading. */
+    s32                 unk_15C;
 
     /**
      *
      * Creates the menu system state cleared.
      *
      */
-    CMenuKeyFunc() {
+    CMenuKeyFunc() : rect(0, 0, 0, 0) {
         have_swap.Set(-1, 0, -1, 0);
         Initialize();
     }
@@ -649,7 +963,7 @@ public:
      *
      * @mangled AttachFuncData__12CMenuKeyFuncFv
      * @address 0x23E1E0
-     * @size 0xB0
+     * @size 0xA8
      */
     void AttachFuncData();
 
@@ -659,7 +973,7 @@ public:
      *
      * @mangled GetActiveCharaNo__12CMenuKeyFuncFv
      * @address 0x23E290
-     * @size 0x10
+     * @size 0xC
      */
     int GetActiveCharaNo();
 
@@ -669,7 +983,7 @@ public:
      *
      * @mangled MenuPosStep__12CMenuKeyFuncFPiPi
      * @address 0x23E2A0
-     * @size 0x1E0
+     * @size 0x1DC
      */
     int MenuPosStep(int *pos, int *offset);
 
@@ -689,7 +1003,7 @@ public:
      *
      * @mangled MenuPosStop__12CMenuKeyFuncFv
      * @address 0x23E4B0
-     * @size 0x20
+     * @size 0x18
      */
     void MenuPosStop();
 
@@ -699,7 +1013,7 @@ public:
      *
      * @mangled MenuPosPlay__12CMenuKeyFuncFv
      * @address 0x23E4D0
-     * @size 0x20
+     * @size 0x14
      */
     void MenuPosPlay();
 
@@ -709,7 +1023,7 @@ public:
      *
      * @mangled SetMoveMethod__12CMenuKeyFuncFi
      * @address 0x23E4F0
-     * @size 0x10
+     * @size 0xC
      */
     void SetMoveMethod(int method);
 
@@ -719,7 +1033,7 @@ public:
      *
      * @mangled SetWakuMoveMethod__12CMenuKeyFuncFi
      * @address 0x23E500
-     * @size 0x10
+     * @size 0xC
      */
     void SetWakuMoveMethod(int method);
 
@@ -729,7 +1043,7 @@ public:
      *
      * @mangled GetItemPos__12CMenuKeyFuncFPi
      * @address 0x23E510
-     * @size 0x20
+     * @size 0x18
      */
     void GetItemPos(int *pos);
 
@@ -739,7 +1053,7 @@ public:
      *
      * @mangled SetWakuType__12CMenuKeyFuncFi
      * @address 0x23E530
-     * @size 0xB0
+     * @size 0xA4
      */
     void SetWakuType(int type);
 
@@ -749,9 +1063,9 @@ public:
      *
      * @mangled SetWakuWH__12CMenuKeyFuncFiii
      * @address 0x23E5E0
-     * @size 0x80
+     * @size 0x7C
      */
-    void SetWakuWH(int no, int width, int height);
+    void SetWakuWH(int part, int width, int height);
 
     /**
      *
@@ -759,9 +1073,9 @@ public:
      *
      * @mangled SetVibeCnt__12CMenuKeyFuncFii
      * @address 0x23E660
-     * @size 0x50
+     * @size 0x44
      */
-    void SetVibeCnt(int count0, int count1);
+    void SetVibeCnt(int count0, int rate);
 
     /**
      *
@@ -771,7 +1085,7 @@ public:
      * @address 0x23E6B0
      * @size 0x90
      */
-    void SetVibeR(int range0, int range1);
+    void SetVibeR(int strength, int speed);
 
     /**
      *
@@ -779,9 +1093,16 @@ public:
      *
      * @mangled GetCursorPos__12CMenuKeyFuncFPi
      * @address 0x23E740
-     * @size 0x20
+     * @size 0x18
      */
     void GetCursorPos(int *pos);
+
+    /**
+     *
+     * Gives the first row of the list that is shown.
+     *
+     */
+    int GetTopLine() { return top_line; }
 
     /**
      *
@@ -789,9 +1110,9 @@ public:
      *
      * @mangled CursorFadeIn__12CMenuKeyFuncFfi
      * @address 0x23E760
-     * @size 0x90
+     * @size 0x84
      */
-    void CursorFadeIn(float frames, int alpha);
+    void CursorFadeIn(float speed, int steps);
 
     /**
      *
@@ -799,9 +1120,9 @@ public:
      *
      * @mangled CursorFadeOut__12CMenuKeyFuncFfi
      * @address 0x23E7F0
-     * @size 0x90
+     * @size 0x84
      */
-    void CursorFadeOut(float frames, int alpha);
+    void CursorFadeOut(float speed, int steps);
 
     /**
      *
@@ -809,7 +1130,7 @@ public:
      *
      * @mangled EnableSwapNowPos__12CMenuKeyFuncFP18MENU_SWAPITEM_INFO
      * @address 0x23E880
-     * @size 0x630
+     * @size 0x628
      */
     int EnableSwapNowPos(MENU_SWAPITEM_INFO *swap);
 
@@ -819,9 +1140,9 @@ public:
      *
      * @mangled GetItemAll__12CMenuKeyFuncFP13CGameDataUsedP18MENU_SWAPITEM_INFO
      * @address 0x23EEB0
-     * @size 0x90
+     * @size 0x88
      */
-    int GetItemAll(CGameDataUsed *item, MENU_SWAPITEM_INFO *swap);
+    int GetItemAll(CGameDataUsed *item, MENU_SWAPITEM_INFO *info);
 
     /**
      *
@@ -839,7 +1160,7 @@ public:
      *
      * @mangled CheckSelectKey__12CMenuKeyFuncFv
      * @address 0x2405D0
-     * @size 0xD0
+     * @size 0xC4
      */
     int CheckSelectKey();
 
@@ -859,7 +1180,7 @@ public:
      *
      * @mangled CheckPushButton__12CMenuKeyFuncFv
      * @address 0x2408C0
-     * @size 0x40
+     * @size 0x3C
      */
     int CheckPushButton();
 
@@ -869,7 +1190,7 @@ public:
      *
      * @mangled CheckAnalogKey__12CMenuKeyFuncFiPf
      * @address 0x240900
-     * @size 0x110
+     * @size 0x10C
      */
     float CheckAnalogKey(int stick, float *dir);
 
@@ -879,7 +1200,7 @@ public:
      *
      * @mangled CheckKeyInput__12CMenuKeyFuncFv
      * @address 0x240A10
-     * @size 0x30
+     * @size 0x2C
      */
     u8 CheckKeyInput();
 
@@ -889,9 +1210,9 @@ public:
      *
      * @mangled GetDebugInputKey__12CMenuKeyFuncFRiRi
      * @address 0x240A40
-     * @size 0x210
+     * @size 0x204
      */
-    int GetDebugInputKey(int &x, int &y);
+    int GetDebugInputKey(int &held, int &pressed);
 
     /**
      *
@@ -899,9 +1220,9 @@ public:
      *
      * @mangled MenuSwapItem__12CMenuKeyFuncFP13CGameDataUsedP18MENU_SWAPITEM_INFOib
      * @address 0x240C50
-     * @size 0xE0
+     * @size 0xDC
      */
-    int MenuSwapItem(CGameDataUsed *item, MENU_SWAPITEM_INFO *swap, int num, bool flag);
+    int MenuSwapItem(CGameDataUsed *item, MENU_SWAPITEM_INFO *swap, int quantity, bool flag);
 
     /**
      *
@@ -929,9 +1250,9 @@ public:
      *
      * @mangled SetHaveItemInfo__12CMenuKeyFuncFii
      * @address 0x240FF0
-     * @size 0x1B0
+     * @size 0x1A8
      */
-    void SetHaveItemInfo(int visible, int update);
+    void SetHaveItemInfo(int visible, int detail);
 
     /**
      *
@@ -941,7 +1262,7 @@ public:
      * @address 0x2411A0
      * @size 0xF0
      */
-    s16 menu_inputkey_limmit_check_line(int select_key);
+    int menu_inputkey_limmit_check_line(int select_key);
 
     /**
      *
@@ -949,9 +1270,9 @@ public:
      *
      * @mangled menu_inputkey_limmit_check_glid__12CMenuKeyFuncFi
      * @address 0x241290
-     * @size 0x180
+     * @size 0x174
      */
-    s16 menu_inputkey_limmit_check_glid(int select_key);
+    int menu_inputkey_limmit_check_glid(int select_key);
 
     /**
      *
@@ -959,7 +1280,7 @@ public:
      *
      * @mangled CheckMoveSelect__12CMenuKeyFuncFi
      * @address 0x241410
-     * @size 0x60
+     * @size 0x5C
      */
     int CheckMoveSelect(int select_key);
 
@@ -969,9 +1290,9 @@ public:
      *
      * @mangled FadeOutMenuBGMVol__12CMenuKeyFuncFii
      * @address 0x241470
-     * @size 0x70
+     * @size 0x68
      */
-    void FadeOutMenuBGMVol(int step, int target);
+    void FadeOutMenuBGMVol(int step, int volume);
 
     /**
      *
@@ -979,7 +1300,7 @@ public:
      *
      * @mangled FadeInMenuBGMVol__12CMenuKeyFuncFi
      * @address 0x2414E0
-     * @size 0x20
+     * @size 0x18
      */
     void FadeInMenuBGMVol(int step);
 
@@ -989,11 +1310,30 @@ public:
      *
      * @mangled StepMenuBGM__12CMenuKeyFuncFv
      * @address 0x241500
-     * @size 0xA0
+     * @size 0x9C
      */
     s16 StepMenuBGM();
 };
+
 STATIC_ASSERT(sizeof(CMenuKeyFunc) == 0x160);
+#pragma pop
+
+/**
+ *
+ * Pages of the item menu, as CMenuItemInfo::view_mode holds them.
+ *
+ */
+// clang-format off
+enum MENU_ITEM_VIEW {
+    MENU_ITEM_VIEW_MAX = 0,         /**< Max's equipment. */
+    MENU_ITEM_VIEW_MONICA = 1,      /**< Monica's equipment. */
+    MENU_ITEM_VIEW_WEAPON = 2,      /**< The weapon being viewed. */
+    MENU_ITEM_VIEW_ROBO = 3,        /**< The ridepod's parts. */
+    MENU_ITEM_VIEW_MONSTER = 4,     /**< The monster Monica has transformed into. */
+    MENU_ITEM_VIEW_FISHING_ROD = 5, /**< The fishing rod being viewed. */
+};
+
+// clang-format on
 
 /**
  *
@@ -1002,63 +1342,52 @@ STATIC_ASSERT(sizeof(CMenuKeyFunc) == 0x160);
  */
 class CMenuItemInfo : public CBaseMenuClass {
 public:
-    s16 view_mode;                       /**< Page that is shown: a character, the ridepod or a monster form. */
-    s16 unk_112;
-    s16 sub_view;                        /**< Sub-page that is shown within the page. */
-    s16 view_chara;                      /**< Character whose model is shown. */
-    s16 load_item_no;                    /**< Item list the menu loads models for. */
-    s16 mos_id;                          /**< Monster form in use when the menu opened. */
-    s32 unk_11C;
-    s16 equip_list[8];                   /**< Item numbers of the equipment of the shown character. */
-    u8 equip_flag[8];                    /**< Flags of the equipment of the shown character. */
-    s16 load_weapon_no;                  /**< Item number of the weapon whose model is loaded. */
-    u8 unk_13A;
-    sceVu0FVECTOR camera_ref;            /**< Point the menu camera looks at. */
-    sceVu0FVECTOR camera_pos;            /**< Position of the menu camera. */
-    u8 unk_160;
-    u8 unk_161[0xB];
-    u8 unk_16C;
-    u8 effect_pos;                       /**< Non-zero once the place of the item effect is known. */
-    u8 sound_loaded;                     /**< Non-zero once the shown character's voices are loaded. */
-    u8 sound_load;                       /**< Non-zero when the shown character's voices must be loaded. */
-    u8 unk_170;
-    s16 unk_172;
-    s16 unk_174;
-    s16 unk_176;
-    s16 unk_178;
-    CGameDataUsed *view_weapon;          /**< Weapon whose status is shown. */
-    CMenuPosDataForm *view_form[6];      /**< Forms of the pages. */
-    s16 unk_198;
-    CMenuPosDataForm *item_board_form;   /**< Form of the inventory board. */
-    s32 unk_1A0;
-    CMenuPosDataForm *money_form;        /**< Form of the money board. */
-    CMenuPosDataForm *chara_poly_form[2];/**< Forms behind the two character models. */
-    CMenuPosDataForm *fill_form;         /**< Form that fills the main page. */
-    MENUFORMPARTS_TYPE *item_board_icon; /**< Icon part of the inventory board. */
-    u8 unk_1B8[0x10];
-    MENUFORMPARTS_TYPE *wep_parts[2][16];/**< Parts of the two weapon slots of each character page. */
-    u8 unk_248[0x58];
-    MENUFORMPARTS_TYPE *robo_parts[6];   /**< Parts of the ridepod page. */
-    MENUFORMPARTS_TYPE *hp_bar[2];       /**< Life bar of each character page. */
-    MENUFORMPARTS_TYPE *item_parts[2][3];/**< Item icons of each character page. */
-    MENUFORMPARTS_TYPE *item_num[2][3];  /**< Item counts of each character page. */
-    MENUFORMPARTS_TYPE *voice_part;      /**< Voice part of the ridepod page. */
-    int *model_tex_block;                /**< Texture blocks the shown models use. */
-    s32 unk_2F8;
-    s16 unk_2FC;
-    s16 debug_item_no;                   /**< Item number the debug controls show. */
-    u8 unk_300;
-    CGameDataUsed debug_item;            /**< Item the debug controls show. */
-
-    /**
-     *
-     * Opens the question of an item command that the item menu adds.
-     *
-     * @mangled IsAskExtend__13CMenuItemInfoFii
-     * @address 0x2444C0
-     * @size 0xA70
-     */
-    virtual int IsAskExtend(int select_key, int push_button);
+    s16                 view_mode; /**< Page that is shown. @see MENU_ITEM_VIEW */
+    s16                 active_chara_view_mode; /**< Page of the active character, which the menu turns back to. @see MENU_ITEM_VIEW */
+    s16                 sub_view;     /**< Sub-page that is shown within the page. */
+    s16                 view_chara;   /**< Character whose model is shown. */
+    s16                 load_item_no; /**< Item list the menu loads models for. */
+    s16                 mos_id;       /**< Monster form in use when the menu opened. */
+    s32                 unk_11C;
+    s16                 equip_list[8];    /**< Item numbers of the equipment of the shown character. */
+    u8                  equip_flag[8];    /**< Flags of the equipment of the shown character. */
+    s16                 load_weapon_no;   /**< Item number of the weapon whose model is loaded. */
+    u8                  reset_cursor_pos; /**< Non-zero when the item menu cursor must return to its initial position. */
+    sceVu0FVECTOR       camera_ref;       /**< Point the menu camera looks at. */
+    sceVu0FVECTOR       camera_pos;       /**< Position of the menu camera. */
+    u8                  viewing_weapon;   /**< Non-zero while the menu shows a weapon model. */
+    u8                  unk_161[0xB];
+    u8                  repair_running;     /**< Non-zero while the weapon repair effect runs. */
+    u8                  effect_pos;         /**< Non-zero once the place of the item effect is known. */
+    u8                  sound_loaded;       /**< Non-zero once the shown character's voices are loaded. */
+    u8                  sound_load;         /**< Non-zero when the shown character's voices must be loaded. */
+    u8                  item_consumed;      /**< Non-zero after the current item has been consumed. */
+    s16                 equipped_model_no;  /**< Model number of the equipped item shown by the menu. */
+    s16                 chara_reload;       /**< Non-zero when the displayed character must be reloaded. */
+    s16                 sub_menu;           /**< Screen opened from the item menu that is running, or -1 for the item menu itself. @see MENU_ITEM_SUB_MENU */
+    s16                 next_sub_menu;      /**< Screen to open from the item menu, or -1 for none. @see MENU_ITEM_SUB_MENU */
+    CGameDataUsed      *view_weapon;        /**< Weapon whose status is shown. */
+    CMenuPosDataForm   *view_form[6];       /**< Forms of the pages. */
+    s16                 status_check_ready; /**< Non-zero when the special status check can be accepted. */
+    CMenuPosDataForm   *item_board_form;    /**< Form of the inventory board. */
+    s32                 unk_1A0;
+    CMenuPosDataForm   *money_form;         /**< Form of the money board. */
+    CMenuPosDataForm   *chara_poly_form[2]; /**< Forms behind the two character models. */
+    CMenuPosDataForm   *fill_form;          /**< Form that fills the main page. */
+    MENUFORMPARTS_TYPE *item_board_icon;    /**< Icon part of the inventory board. */
+    MENUFORMPARTS_TYPE *wep_parts[2][16];   /**< Parts of the two weapon slots of each character page, from index 4. */
+    u8                  unk_238[0x68];
+    MENUFORMPARTS_TYPE *robo_parts[6];    /**< Parts of the ridepod page. */
+    MENUFORMPARTS_TYPE *hp_bar[2];        /**< Life bar of each character page. */
+    MENUFORMPARTS_TYPE *item_parts[2][3]; /**< Item icons of each character page. */
+    MENUFORMPARTS_TYPE *item_num[2][3];   /**< Item counts of each character page. */
+    MENUFORMPARTS_TYPE *voice_part;       /**< Voice part of the ridepod page. */
+    CActionChara       *build_up_chara;   /**< Model of the weapon being built up. */
+    s32                 build_loading;    /**< Non-zero while a build-up item model is loading. */
+    s16                 unk_2FC;
+    s16                 debug_item_no;    /**< Item number the debug controls show. */
+    u8                  debug_item_count; /**< Number of items selected by the debug item controls. */
+    CGameDataUsed       debug_item;       /**< Item the debug controls show. */
 
     /**
      *
@@ -1066,9 +1395,19 @@ public:
      *
      * @mangled ItemCmdAfter__13CMenuItemInfoFiP16ITEMCMD_RET_PARA
      * @address 0x2432E0
-     * @size 0x11E0
+     * @size 0x11D8
      */
     virtual int ItemCmdAfter(int cmd_ret, ITEMCMD_RET_PARA *ret);
+
+    /**
+     *
+     * Opens the question of an item command that the item menu adds.
+     *
+     * @mangled IsAskExtend__13CMenuItemInfoFii
+     * @address 0x2444C0
+     * @size 0xA68
+     */
+    virtual int IsAskExtend(int select_key, int push_button);
 
     /**
      *
@@ -1076,7 +1415,7 @@ public:
      *
      * @mangled ExitEnd__13CMenuItemInfoFv
      * @address 0x245730
-     * @size 0x340
+     * @size 0x334
      */
     virtual void ExitEnd();
 
@@ -1086,7 +1425,7 @@ public:
      *
      * @mangled Initialize__13CMenuItemInfoFv
      * @address 0x2421A0
-     * @size 0xF0
+     * @size 0xEC
      */
     void Initialize();
 
@@ -1096,7 +1435,7 @@ public:
      *
      * @mangled SetEquipListNo__13CMenuItemInfoFi
      * @address 0x242290
-     * @size 0xD0
+     * @size 0xCC
      */
     void SetEquipListNo(int list_no);
 
@@ -1126,7 +1465,7 @@ public:
      *
      * @mangled SearchNowPosItemExist__13CMenuItemInfoFv
      * @address 0x2425C0
-     * @size 0x160
+     * @size 0x154
      */
     CGameDataUsed *SearchNowPosItemExist();
 
@@ -1136,7 +1475,7 @@ public:
      *
      * @mangled IsCancelNoneLoadItem__13CMenuItemInfoFv
      * @address 0x242720
-     * @size 0x180
+     * @size 0x17C
      */
     void IsCancelNoneLoadItem();
 
@@ -1166,9 +1505,9 @@ public:
      *
      * @mangled CheckViewWeaponStatus__13CMenuItemInfoFi
      * @address 0x242BC0
-     * @size 0x60
+     * @size 0x5C
      */
-    void CheckViewWeaponStatus(int returned);
+    void CheckViewWeaponStatus(int revert);
 
     /**
      *
@@ -1176,7 +1515,7 @@ public:
      *
      * @mangled ReturnActiveCharaViewMode__13CMenuItemInfoFi
      * @address 0x242C20
-     * @size 0x160
+     * @size 0x154
      */
     int ReturnActiveCharaViewMode(int mode);
 
@@ -1186,7 +1525,7 @@ public:
      *
      * @mangled NextModeBuildUpInfo__13CMenuItemInfoFP13CGameDataUsed
      * @address 0x242D80
-     * @size 0x1D0
+     * @size 0x1CC
      */
     void NextModeBuildUpInfo(CGameDataUsed *weapon);
 
@@ -1196,7 +1535,7 @@ public:
      *
      * @mangled EquipDirect__13CMenuItemInfoFiP13CGameDataUsedRi
      * @address 0x242F50
-     * @size 0x2D0
+     * @size 0x2CC
      */
     int EquipDirect(int chara, CGameDataUsed *item, int &slot);
 
@@ -1206,7 +1545,7 @@ public:
      *
      * @mangled CheckLoadInfo__13CMenuItemInfoFi
      * @address 0x243220
-     * @size 0xC0
+     * @size 0xB8
      */
     void CheckLoadInfo(int chara);
 
@@ -1216,7 +1555,7 @@ public:
      *
      * @mangled EnterDataMenu__13CMenuItemInfoFPUi
      * @address 0x2454E0
-     * @size 0x180
+     * @size 0x174
      */
     void EnterDataMenu(unsigned int *pack);
 
@@ -1226,9 +1565,9 @@ public:
      *
      * @mangled GetActiveCharaIDForItemCmd__13CMenuItemInfoFv
      * @address 0x245660
-     * @size 0x80
+     * @size 0x78
      */
-    s16 GetActiveCharaIDForItemCmd();
+    int GetActiveCharaIDForItemCmd();
 
     /**
      *
@@ -1236,7 +1575,7 @@ public:
      *
      * @mangled GetActiveCharaNo__13CMenuItemInfoFv
      * @address 0x2456E0
-     * @size 0x50
+     * @size 0x4C
      */
     int GetActiveCharaNo();
 
@@ -1246,7 +1585,7 @@ public:
      *
      * @mangled AttachFormInfo__13CMenuItemInfoFv
      * @address 0x245A70
-     * @size 0x450
+     * @size 0x444
      */
     void AttachFormInfo();
 
@@ -1256,7 +1595,7 @@ public:
      *
      * @mangled MenuModeMalloc__13CMenuItemInfoFP9mgCMemory
      * @address 0x245EC0
-     * @size 0x3C0
+     * @size 0x3B8
      */
     void MenuModeMalloc(mgCMemory *stack);
 
@@ -1266,7 +1605,7 @@ public:
      *
      * @mangled CalcTex__13CMenuItemInfoFv
      * @address 0x246280
-     * @size 0xD00
+     * @size 0xCF8
      */
     void CalcTex();
 
@@ -1276,7 +1615,7 @@ public:
      *
      * @mangled CalcCursorPosition__13CMenuItemInfoFv
      * @address 0x246F80
-     * @size 0x6A0
+     * @size 0x698
      */
     void CalcCursorPosition();
 
@@ -1286,9 +1625,9 @@ public:
      *
      * @mangled PushKey__13CMenuItemInfoFii
      * @address 0x24A890
-     * @size 0x1BA0
+     * @size 0x1B94
      */
-    int PushKey(int select_key, int push_button);
+    int PushKey(int pad, int trigger);
 
     /**
      *
@@ -1296,7 +1635,7 @@ public:
      *
      * @mangled CheckLoadItemNo__13CMenuItemInfoFv
      * @address 0x24EA00
-     * @size 0x80
+     * @size 0x7C
      */
     void CheckLoadItemNo();
 
@@ -1306,9 +1645,9 @@ public:
      *
      * @mangled ModelReadStart__13CMenuItemInfoFiii
      * @address 0x24EA80
-     * @size 0x440
+     * @size 0x434
      */
-    int ModelReadStart(int mode, int chara, int flag);
+    int ModelReadStart(int mode, int check_item, int restart_read);
 
     /**
      *
@@ -1316,9 +1655,9 @@ public:
      *
      * @mangled WeaponBuildCheck__13CMenuItemInfoFP12CActionCharaii
      * @address 0x24EEC0
-     * @size 0x210
+     * @size 0x204
      */
-    void WeaponBuildCheck(CActionChara *chara, int chara_no, int flag);
+    void WeaponBuildCheck(CActionChara *chara, int chara_no, int tex_block);
 
     /**
      *
@@ -1326,7 +1665,7 @@ public:
      *
      * @mangled ModelReadEndCheck__13CMenuItemInfoFv
      * @address 0x24F0D0
-     * @size 0x4D0
+     * @size 0x4CC
      */
     int ModelReadEndCheck();
 
@@ -1346,13 +1685,13 @@ public:
      *
      * @mangled SetItemEffect__13CMenuItemInfoFv
      * @address 0x24F740
-     * @size 0x410
+     * @size 0x40C
      */
     void SetItemEffect();
 
     /**
      *
-     * Turns the page on a shoulder button; returns non-zero when it turned.
+     * Turns the page on a shoulder button and returns zero.
      *
      * @mangled LRCheck__13CMenuItemInfoFi
      * @address 0x24FB50
@@ -1376,11 +1715,21 @@ public:
      *
      * @mangled KeyStep__13CMenuItemInfoFv
      * @address 0x2509E0
-     * @size 0x5D0
+     * @size 0x5CC
      */
     int KeyStep();
 };
+
 STATIC_ASSERT(sizeof(CMenuItemInfo) == 0x370);
+
+/**
+ *
+ * Shape of the grid of the item choice.
+ *
+ */
+enum ITEM_SELECT_GRID {
+    ITEM_SELECT_COLUMNS = 5, /**< Items in each row of the item choice. */
+};
 
 /**
  *
@@ -1389,23 +1738,30 @@ STATIC_ASSERT(sizeof(CMenuItemInfo) == 0x370);
  */
 class CItemSelect : public CBaseMenuClass {
 public:
-    int item_num;                 /**< Number of items in the list. */
-    CGameDataUsed *item_list[150];/**< Items that can be chosen. */
-    u8 limit_disp[150];           /**< Non-zero for each listed item that is shown as unavailable. */
-    s16 alpha_step;               /**< Amount the alpha changes each frame. */
-    int alpha;                    /**< Alpha the list is drawn with. */
-    int bg_alpha;                 /**< Alpha the background is drawn with. */
-    s32 unk_40C;
-    mgRect<float> list_rect;      /**< Rectangle of the list. */
-    mgRect<float> item_rect;      /**< Rectangle of one item in the list. */
-    float cursor_x;               /**< Drawn position of the cursor, which eases towards the item it is on. */
-    float cursor_y;               /**< Drawn position of the cursor, which eases towards the item it is on. */
-    float scroll;                 /**< Drawn scroll of the list, which eases towards the first row shown. */
-    mgCTexture *texture;          /**< Texture the list is drawn with. */
-    int cursor;                   /**< Item the cursor is on. */
-    int top_line;                 /**< First row shown. */
-    float line_num;               /**< Number of rows of the list. */
-    s32 unk_44C;
+    int            item_num;        /**< Number of items in the list. */
+    CGameDataUsed *item_list[MENU_BAG_PLACE_MAX];  /**< Items that can be chosen. */
+    s8             limit_disp[MENU_BAG_PLACE_MAX]; /**< Non-zero for each listed item that is shown as unavailable. */
+    s16            alpha_step;      /**< Amount the alpha changes each frame. */
+    int            alpha;           /**< Alpha the list is drawn with. */
+    int            bg_alpha;        /**< Alpha the background is drawn with. */
+    s32            unk_40C;
+    mgRect<float>  list_rect; /**< Rectangle of the list. */
+    mgRect<float>  item_rect; /**< Rectangle of one item in the list. */
+    float          cursor_x;  /**< Drawn position of the cursor, which eases towards the item it is on. */
+    float          cursor_y;  /**< Drawn position of the cursor, which eases towards the item it is on. */
+    float          scroll;    /**< Drawn scroll of the list, which eases towards the first row shown. */
+    mgCTexture    *texture;   /**< Texture the list is drawn with. */
+    int            cursor;    /**< Item the cursor is on. */
+    int            top_line;  /**< First row shown. */
+    float          line_num;  /**< Number of rows of the list. */
+    s32            unk_44C;
+
+    /**
+     *
+     * Creates the list of the items that can be chosen, placed at the bottom of the screen.
+     *
+     */
+    CItemSelect();
 
     /**
      *
@@ -1413,7 +1769,7 @@ public:
      *
      * @mangled SetPtrList__11CItemSelectFv
      * @address 0x251780
-     * @size 0x160
+     * @size 0x15C
      */
     void SetPtrList();
 
@@ -1423,7 +1779,7 @@ public:
      *
      * @mangled GetExistThisPosData__11CItemSelectFi
      * @address 0x2518E0
-     * @size 0x40
+     * @size 0x38
      */
     CGameDataUsed *GetExistThisPosData(int pos);
 
@@ -1433,7 +1789,7 @@ public:
      *
      * @mangled CheckUse__11CItemSelectFP13CGameDataUsed
      * @address 0x251920
-     * @size 0x80
+     * @size 0x7C
      */
     void CheckUse(CGameDataUsed *item);
 
@@ -1443,7 +1799,7 @@ public:
      *
      * @mangled KeyStep__11CItemSelectFv
      * @address 0x2519A0
-     * @size 0x530
+     * @size 0x524
      */
     int KeyStep();
 
@@ -1453,10 +1809,11 @@ public:
      *
      * @mangled Draw__11CItemSelectFv
      * @address 0x251ED0
-     * @size 0xA10
+     * @size 0xA04
      */
     void Draw();
 };
+
 STATIC_ASSERT(sizeof(CItemSelect) == 0x450);
 
 /**
@@ -1465,12 +1822,13 @@ STATIC_ASSERT(sizeof(CItemSelect) == 0x450);
  *
  */
 struct MENU_ITEM_CURSOR_INFO {
-    u8 enable;      /**< Non-zero while the marks are drawn. */
-    u8 arrow[5];    /**< Non-zero for each arrow that is drawn. */
-    u8 chara_mark;  /**< Non-zero when the mark on the character is drawn. */
-    u8 unk_7;
-    int counter;    /**< Frame counter that makes the marks bob. */
+    u8  enable;     /**< Non-zero while the marks are drawn. */
+    u8  arrow[5];   /**< Non-zero for each arrow that is drawn. */
+    u8  chara_mark; /**< Non-zero when the mark on the character is drawn. */
+    u8  unk_7;
+    int counter; /**< Frame counter that makes the marks bob. */
 };
+
 STATIC_ASSERT(sizeof(MENU_ITEM_CURSOR_INFO) == 0xC);
 
 /**
@@ -1479,13 +1837,20 @@ STATIC_ASSERT(sizeof(MENU_ITEM_CURSOR_INFO) == 0xC);
  *
  */
 struct BUILDUP_WEAPON_INFO {
-    s16 mode;       /**< Step of the build-up view; 0 when it is closed. */
-    s8 select;      /**< Non-zero while a build-up is being chosen. */
-    s8 select_no;   /**< Build-up the cursor is on. */
-    s32 unk_4;
-    int select_num; /**< Number of build-ups that can be chosen. */
-    u8 unk_C[0x38];
+    s16            monster_mode; /**< Selects the monster form build-up view. */
+    s8             mode;         /**< Phase of the build-up view. */
+    s8             select_no;    /**< Selected build-up choice. */
+    s16            build_up;     /**< Number of available build-up choices. */
+    s16            unk_6;
+    int            select_num;   /**< Number of choices returned by CheckBuildUp. */
+    int            weapon_no[3]; /**< Weapon IDs offered as build-up results. */
+    int            enable[3];    /**< Availability of each build-up result. */
+    CGameDataUsed *weapon;       /**< Weapon being built up. */
+    s32            unk_28;
+    CDataWeapon   *weapon_data[3]; /**< Data for the offered build-up weapons. */
+    s32            unk_38[3];
 };
+
 STATIC_ASSERT(sizeof(BUILDUP_WEAPON_INFO) == 0x44);
 
 /**
@@ -1495,7 +1860,7 @@ STATIC_ASSERT(sizeof(BUILDUP_WEAPON_INFO) == 0x44);
  *
  * @mangled CheckEquipFishRod__FP13CGameDataUsed
  * @address 0x23B3D0
- * @size 0x70
+ * @size 0x6C
  */
 int CheckEquipFishRod(CGameDataUsed *item);
 
@@ -1505,7 +1870,7 @@ int CheckEquipFishRod(CGameDataUsed *item);
  *
  * @mangled IsDispTrushCommand__FP13CGameDataUsed
  * @address 0x23BB20
- * @size 0xF0
+ * @size 0xE8
  */
 int IsDispTrushCommand(CGameDataUsed *item);
 
@@ -1515,9 +1880,9 @@ int IsDispTrushCommand(CGameDataUsed *item);
  *
  * @mangled SetPreCmdTrush__FP14CBaseMenuClassiP13CGameDataUsedP16CMenuPosDataForm
  * @address 0x23C6F0
- * @size 0x130
+ * @size 0x128
  */
-void SetPreCmdTrush(CBaseMenuClass *menu, int mes_no, CGameDataUsed *item, CMenuPosDataForm *form);
+void SetPreCmdTrush(CBaseMenuClass *menu, int panel, CGameDataUsed *item, CMenuPosDataForm *form);
 
 /**
  *
@@ -1525,10 +1890,10 @@ void SetPreCmdTrush(CBaseMenuClass *menu, int mes_no, CGameDataUsed *item, CMenu
  *
  * @mangled SetPreCmdSpectolBreak__FP14CBaseMenuClassiP16CMenuPosDataFormP13CGameDataUsedP13CGameDataUsed
  * @address 0x23C820
- * @size 0xE0
+ * @size 0xDC
  */
-void SetPreCmdSpectolBreak(CBaseMenuClass *menu, int mes_no, CMenuPosDataForm *form, CGameDataUsed *item,
-                           CGameDataUsed *item2);
+void SetPreCmdSpectolBreak(CBaseMenuClass *menu, int panel, CMenuPosDataForm *form, CGameDataUsed *item,
+                           CGameDataUsed *target);
 
 /**
  *
@@ -1536,9 +1901,9 @@ void SetPreCmdSpectolBreak(CBaseMenuClass *menu, int mes_no, CMenuPosDataForm *f
  *
  * @mangled SetPreCmdGiftBoxSelect__FP14CBaseMenuClassP13CGameDataUsed
  * @address 0x23C900
- * @size 0x60
+ * @size 0x58
  */
-void SetPreCmdGiftBoxSelect(CBaseMenuClass *menu, CGameDataUsed *gift_box);
+void SetPreCmdGiftBoxSelect(CBaseMenuClass *menu, CGameDataUsed *item);
 
 /**
  *
@@ -1546,7 +1911,7 @@ void SetPreCmdGiftBoxSelect(CBaseMenuClass *menu, CGameDataUsed *gift_box);
  *
  * @mangled IsEnableChangeRoboParts__FP13CGameDataUsed
  * @address 0x23CB00
- * @size 0x140
+ * @size 0x134
  */
 int IsEnableChangeRoboParts(CGameDataUsed *part);
 
@@ -1556,19 +1921,19 @@ int IsEnableChangeRoboParts(CGameDataUsed *part);
  *
  * @mangled SetSpectolInfo__FP13CGameDataUsedP13CGameDataUsed
  * @address 0x23CC40
- * @size 0x10
+ * @size 0xC
  */
-void SetSpectolInfo(CGameDataUsed *item, CGameDataUsed *weapon);
+void SetSpectolInfo(CGameDataUsed *item, CGameDataUsed *part);
 
 /**
  *
- * Gives the colour of the fusion effect.
+ * Steps the colour of the fusion effect and copies it into a colour when asked.
  *
  * @mangled FusionColor__FiiPf
  * @address 0x23CF40
- * @size 0x210
+ * @size 0x20C
  */
-void FusionColor(int type, int step, float *color);
+void FusionColor(int fusing, int apply, float *color);
 
 /**
  *
@@ -1576,7 +1941,7 @@ void FusionColor(int type, int step, float *color);
  *
  * @mangled CheckNowRoboUseCapacity__FPi
  * @address 0x23D460
- * @size 0x70
+ * @size 0x68
  */
 int CheckNowRoboUseCapacity(int *capacity);
 
@@ -1586,9 +1951,9 @@ int CheckNowRoboUseCapacity(int *capacity);
  *
  * @mangled ExchangeItemInfoMake__FP18MENU_SWAPITEM_INFOPA4_iii
  * @address 0x23D4D0
- * @size 0x110
+ * @size 0x10C
  */
-int ExchangeItemInfoMake(MENU_SWAPITEM_INFO *swap, int (*table)[4], int pos, int type);
+int ExchangeItemInfoMake(MENU_SWAPITEM_INFO *info, int (*row)[4], int mode, int is_equip);
 
 /**
  *
@@ -1598,7 +1963,7 @@ int ExchangeItemInfoMake(MENU_SWAPITEM_INFO *swap, int (*table)[4], int pos, int
  * @address 0x23D5E0
  * @size 0x50
  */
-void MenuCheckLine(int *top_line, int pos, int disp_lines);
+void MenuCheckLine(int *top_line, int cursor, int visible_rows);
 
 /**
  *
@@ -1606,9 +1971,9 @@ void MenuCheckLine(int *top_line, int pos, int disp_lines);
  *
  * @mangled MenuKeySelectCheck__FiPiPiiiii
  * @address 0x23D630
- * @size 0x180
+ * @size 0x178
  */
-int MenuKeySelectCheck(int step, int *pos, int *top_line, int min, int max, int disp_lines, int limit);
+int MenuKeySelectCheck(int step, int *cursor, int *scroll, int min, int max, int visible, int limit_mode);
 
 /**
  *
@@ -1616,9 +1981,9 @@ int MenuKeySelectCheck(int step, int *pos, int *top_line, int min, int max, int 
  *
  * @mangled MenuListKeyCheck__FiPiPiiiii
  * @address 0x23D7B0
- * @size 0x100
+ * @size 0xFC
  */
-int MenuListKeyCheck(int select_key, int *pos, int *top_line, int min, int max, int disp_lines, int limit);
+int MenuListKeyCheck(int keys, int *cursor, int *top_line, int count, int visible_rows, int key_pair, int wrap_kind);
 
 /**
  *
@@ -1626,9 +1991,9 @@ int MenuListKeyCheck(int select_key, int *pos, int *top_line, int min, int max, 
  *
  * @mangled MenuGlidKeyCheck__FiPiPiPiPiPii
  * @address 0x23D8B0
- * @size 0x300
+ * @size 0x2F4
  */
-int MenuGlidKeyCheck(int select_key, int *pos, int *top_line, int *columns, int *rows, int *disp_lines, int limit);
+int MenuGlidKeyCheck(int select_key, int *pos, int *top_line, int *size, int *disp, int *limit, int max);
 
 /**
  *
@@ -1638,7 +2003,7 @@ int MenuGlidKeyCheck(int select_key, int *pos, int *top_line, int *columns, int 
  * @address 0x23DBB0
  * @size 0x50
  */
-int MenuListSelectKeyCheck(int select_key, int page_lines);
+int MenuListSelectKeyCheck(int keys, int page_size);
 
 /**
  *
@@ -1648,7 +2013,7 @@ int MenuListSelectKeyCheck(int select_key, int page_lines);
  * @address 0x23DC00
  * @size 0x180
  */
-int MenuItemBrdKey(int select_key, int *pos, int *top_line, int limit);
+int MenuItemBrdKey(int keys, int *cursor, int *scroll, int board);
 
 /**
  *
@@ -1656,7 +2021,7 @@ int MenuItemBrdKey(int select_key, int *pos, int *top_line, int limit);
  *
  * @mangled MenuCheckPushButton__Fv
  * @address 0x240750
- * @size 0x130
+ * @size 0x124
  */
 int MenuCheckPushButton();
 
@@ -1666,9 +2031,9 @@ int MenuCheckPushButton();
  *
  * @mangled ConvertCheckPushButton__Fi
  * @address 0x240880
- * @size 0x40
+ * @size 0x34
  */
-int ConvertCheckPushButton(int push_button);
+int ConvertCheckPushButton(int buttons);
 
 /**
  *
@@ -1678,15 +2043,15 @@ int ConvertCheckPushButton(int push_button);
  * @address 0x240D30
  * @size 0x100
  */
-CGameDataUsed *GetGameDataUsedForSWAPINFO(MENU_SWAPITEM_INFO *swap);
+CGameDataUsed *GetGameDataUsedForSWAPINFO(MENU_SWAPITEM_INFO *info);
 
 /**
  *
- * Works out how many items the inventory may hold.
+ * Marks inventory and active items whose owned totals reach their item limits.
  *
  * @mangled CheckEnableHaveItemNum__Fv
  * @address 0x2415A0
- * @size 0x350
+ * @size 0x34C
  */
 void CheckEnableHaveItemNum();
 
@@ -1696,9 +2061,9 @@ void CheckEnableHaveItemNum();
  *
  * @mangled MenuMoveItemPos__FPiPii
  * @address 0x244F30
- * @size 0x1D0
+ * @size 0x1CC
  */
-void MenuMoveItemPos(int *pos, int *top_line, int select_key);
+void MenuMoveItemPos(int *row, int *pos, int phase);
 
 /**
  *
@@ -1706,7 +2071,7 @@ void MenuMoveItemPos(int *pos, int *top_line, int select_key);
  *
  * @mangled CommonSetMoveItemClass__FPA4_i
  * @address 0x245100
- * @size 0x3E0
+ * @size 0x3D8
  */
 void CommonSetMoveItemClass(int (*table)[4]);
 
@@ -1716,7 +2081,7 @@ void CommonSetMoveItemClass(int (*table)[4]);
  *
  * @mangled MenuItemInit__FP9mgCMemoryPii
  * @address 0x247840
- * @size 0x5D0
+ * @size 0x5C4
  */
 int MenuItemInit(mgCMemory *stack, int *tex_block, int mode);
 
@@ -1726,7 +2091,7 @@ int MenuItemInit(mgCMemory *stack, int *tex_block, int mode);
  *
  * @mangled CheckBuildUp__FP13CGameDataUsedPiPiPi
  * @address 0x24D1C0
- * @size 0x30
+ * @size 0x2C
  */
 int CheckBuildUp(CGameDataUsed *weapon, int *result0, int *result1, int *result2);
 
@@ -1738,7 +2103,7 @@ int CheckBuildUp(CGameDataUsed *weapon, int *result0, int *result1, int *result2
  * @address 0x24D1F0
  * @size 0x370
  */
-int BuildUpWeaponTrans(CGameDataUsed *weapon, int no);
+int BuildUpWeaponTrans(CGameDataUsed *item, int item_no);
 
 /**
  *
@@ -1756,7 +2121,7 @@ void MenuWeaponBuildUpDraw(int &tex_block);
  *
  * @mangled MenuCharaStatusDraw__FRi
  * @address 0x24FFF0
- * @size 0x290
+ * @size 0x28C
  */
 void MenuCharaStatusDraw(int &tex_block);
 
@@ -1766,7 +2131,7 @@ void MenuCharaStatusDraw(int &tex_block);
  *
  * @mangled MenuItemInfoCursorDraw__FRi
  * @address 0x250280
- * @size 0x530
+ * @size 0x524
  */
 void MenuItemInfoCursorDraw(int &tex_block);
 
@@ -1796,7 +2161,7 @@ void MenuItemDraw();
  *
  * @mangled MenuItemSelectInit__FP9mgCMemoryPii
  * @address 0x2528E0
- * @size 0x290
+ * @size 0x288
  */
 void MenuItemSelectInit(mgCMemory *stack, int *tex_block, int mode);
 
@@ -1806,7 +2171,7 @@ void MenuItemSelectInit(mgCMemory *stack, int *tex_block, int mode);
  *
  * @mangled MenuItemSelectKey__Fv
  * @address 0x252B70
- * @size 0x30
+ * @size 0x28
  */
 int MenuItemSelectKey();
 
@@ -1816,69 +2181,468 @@ int MenuItemSelectKey();
  *
  * @mangled MenuItemSelectDraw__Fv
  * @address 0x252BA0
- * @size 0x150
+ * @size 0x144
  */
 void MenuItemSelectDraw();
 
-/** Sound effect played after a swap, for each way a swap can go. */
+/**
+ *
+ * Checks whether fishing is available on the current map and battle state.
+ *
+ * @mangled CheckFishCondition__Fv
+ * @address 0x23C960
+ * @size 0x88
+ */
+int CheckFishCondition();
+
+/**
+ *
+ * Initializes the second spectol information panel when present.
+ *
+ * @mangled InitSpectol__Fv
+ * @address 0x23CC50
+ * @size 0x28
+ */
+void InitSpectol();
+
+/**
+ *
+ * Applies an attachment's spectol values to a weapon and counts raised stats.
+ *
+ * @mangled AfterSpectolFusion__FP13CGameDataUsedP13CGameDataUsed
+ * @address 0x23CC80
+ * @size 0x2B4
+ */
+int AfterSpectolFusion(CGameDataUsed *item, CGameDataUsed *part);
+
+/**
+ *
+ * Saves the source item state and consumes the amount converted to spectol.
+ *
+ * @mangled TransSpectolDataSave__FP13CGameDataUsedi
+ * @address 0x23D3E0
+ * @size 0x7C
+ */
+void TransSpectolDataSave(CGameDataUsed *item, int count);
+
+/**
+ *
+ * Fills an item's available command messages in an ask-mode parameter record.
+ *
+ * @mangled GetItemCommandMsg__FP13CGameDataUsedP17MENU_ASKMODE_PARAii
+ * @address 0x23EF40
+ * @size 0x20
+ */
+int GetItemCommandMsg(CGameDataUsed *item, MENU_ASKMODE_PARA *param, int place, int chara);
+
+/**
+ *
+ * Builds the commands, colors, values, and markers available for an item.
+ *
+ * @mangled GetItemCommandMsg__FP13CGameDataUsedPiPUiPsPsii
+ * @address 0x23EF60
+ * @size 0x1644
+ */
+int GetItemCommandMsg(CGameDataUsed *item, int *cmds, u32 *colors, short *values, short *marks, int place,
+                       int chara);
+
+/**
+ *
+ * Updates an attachment or weapon form with current and changed status values.
+ *
+ * @mangled MenuFormUpdataAttachInfo__FP16CMenuPosDataFormP13CGameDataUsediiPs
+ * @address 0x241D80
+ * @size 0x334
+ */
+void MenuFormUpdataAttachInfo(CMenuPosDataForm *form, CGameDataUsed *item, int item_no, int reset,
+                              s16 *before);
+
+/**
+ *
+ * Assigns an item's number to a visible information form part.
+ *
+ * @mangled local_item_infoview_set__FP18MENUFORMPARTS_TYPEP13CGameDataUsed
+ * @address 0x24C430
+ * @size 0x24
+ */
+void local_item_infoview_set(MENUFORMPARTS_TYPE *part, CGameDataUsed *item);
+
+/**
+ *
+ * Updates a character's equipped weapon indicators and warning colors.
+ *
+ * @mangled MenuItemCharaActWepInfoDraw__FP16CMenuPosDataFormP13CGameDataUsedii
+ * @address 0x24C460
+ * @size 0x45C
+ */
+void MenuItemCharaActWepInfoDraw(CMenuPosDataForm *form, CGameDataUsed *equip, int chara_no, int flag);
+
+/**
+ *
+ * Updates a character's visible health and equipment preview forms.
+ *
+ * @mangled MenuItemCharaViewCheck__FP10CHARA_DATAii
+ * @address 0x24C8C0
+ * @size 0x258
+ */
+void MenuItemCharaViewCheck(CHARA_DATA *chara, int chara_no, int flag);
+
+/**
+ *
+ * Updates monster transformation status and health on its menu form.
+ *
+ * @mangled MenuPosFormValueSetMonster__FP16MOS_CHANGE_PARAMP10CHARA_DATA
+ * @address 0x24CFC0
+ * @size 0x200
+ */
+void MenuPosFormValueSetMonster(MOS_CHANGE_PARAM *monster, CHARA_DATA *chara);
+
+/**
+ *
+ * Updates the weapon upgrade status form for a selected weapon.
+ *
+ * @mangled MenuWeaponStatusInfoFormSet__FP13CGameDataUsedP11CDataWeapon
+ * @address 0x24E500
+ * @size 0x290
+ */
+void MenuWeaponStatusInfoFormSet(CGameDataUsed *item, CDataWeapon *data);
+
+/**
+ *
+ * Looks up the destination cursor layout and row for a preview page selection.
+ *
+ * @mangled MenuItemSelectDiffer__Fi
+ * @address 0x24E790
+ * @size 0x268
+ */
+int MenuItemSelectDiffer(int select);
+
+/**
+ *
+ * Sets the item information cursor indicators for the active menu mode.
+ *
+ * @mangled MenuItemInfoCursorSet__Fi
+ * @address 0x24FEC0
+ * @size 0x128
+ */
+void MenuItemInfoCursorSet(int mode);
+
+/**
+ *
+ * Sound effect played after a swap, for each way a swap can go.
+ *
+ * @mangled menu_item_swap_sndtbl
+ * @address 0x355A60
+ * @size 0x10
+ */
 extern s16 menu_item_swap_sndtbl[8];
 
-/** Inventory place of the item being spectrumised, or -1. */
+/**
+ *
+ * Inventory place of the item being spectrumised, or -1.
+ *
+ * @mangled trans_spectol_pos
+ * @address 0x37CA64
+ * @size 0x4
+ */
 extern int trans_spectol_pos;
 
-/** Weapon repair effect of the item menu. */
+/**
+ *
+ * Weapon repair effect of the item menu.
+ *
+ * @mangled MenuRepairMan
+ * @address 0x37DC1C
+ * @size 0x4
+ */
 extern CRepairManager *MenuRepairMan;
 
-/** Data the code never refers to. */
-extern u8 menu_chara_activeItem_limmit_check[6];
+/**
+ *
+ * Flags, per character and active item slot, marking active items whose owned totals reach the item limit.
+ *
+ * @mangled menu_chara_activeItem_limmit_check
+ * @address 0x37DC28
+ * @size 0x6
+ */
+extern u8 menu_chara_activeItem_limmit_check[2][3];
 
-/** Non-zero while the character status texture is not drawn. */
-extern u8 MenuStatusMode;
+/**
+ *
+ * Non-zero while the character status texture is not drawn.
+ *
+ * @mangled MenuStatusMode
+ * @address 0x37DC44
+ * @size 0x1
+ */
+extern s8 MenuStatusMode;
 
-/** Texture of the character status. */
+/**
+ *
+ * Texture of the character status.
+ *
+ * @mangled MenuStatusTex
+ * @address 0x37DC48
+ * @size 0x4
+ */
 extern mgCTexture *MenuStatusTex;
 
-/** Target that an item command uses an item on. */
+/**
+ *
+ * Target that an item command uses an item on.
+ *
+ * @mangled MenuItemUseTarget
+ * @address 0x37DC50
+ * @size 0x8
+ */
 extern CItemUseTarget MenuItemUseTarget;
 
-/** Effects of a spectrumise or fusion in progress. */
-extern CMenuEffect *MenuEffect[2];
+/**
+ *
+ * Effects of a spectrumise or fusion in progress.
+ *
+ * @mangled MenuEffect
+ * @address 0x37DC60
+ * @size 0x8
+ */
+extern CMenuEffect *MenuEffect[];
 
-/** Attachment and weapon of a fusion in progress. */
+/**
+ *
+ * Attachment and weapon of a fusion in progress.
+ *
+ * @mangled SpectolInfo
+ * @address 0x37DC70
+ * @size 0x8
+ */
 extern CGameDataUsed *SpectolInfo[2];
 
-/** Character model the fusion effect plays on. */
+/**
+ *
+ * Character model the fusion effect plays on.
+ *
+ * @mangled SpectolFusionTargetChara
+ * @address 0x37DC7C
+ * @size 0x4
+ */
 extern CCharacter2 *SpectolFusionTargetChara;
 
-/** Position of the item that the command list was opened for. */
+/**
+ *
+ * Kind of place of the item that the command list was opened for.
+ *
+ * @mangled MenuItemCmdArgPos
+ * @address 0x37DC84
+ * @size 0x2
+ */
 extern s16 MenuItemCmdArgPos;
 
-/** Side the command list window opens on, or -1. */
+/**
+ *
+ * Side the command list window opens on, or -1.
+ *
+ * @mangled MenuItemCommandDir
+ * @address 0x37DC94
+ * @size 0x4
+ */
 extern int MenuItemCommandDir;
 
-/** Frame counter of the spectrumise effect. */
+/**
+ *
+ * Frame counter of the spectrumise effect.
+ *
+ * @mangled trans_spectol_cnt
+ * @address 0x37DCB4
+ * @size 0x4
+ */
 extern float trans_spectol_cnt;
 
-/** Non-zero while the shown character model turns. */
-extern u8 itemmenu_chr_rotflag;
+/**
+ *
+ * Non-zero while the shown character model turns.
+ *
+ * @mangled itemmenu_chr_rotflag
+ * @address 0x37DCC4
+ * @size 0x1
+ */
+extern s8 itemmenu_chr_rotflag;
 
-/** Texture of the weapon build-up board. */
+/**
+ *
+ * Texture of the weapon build-up board.
+ *
+ * @mangled Tex_BuildUpBoard
+ * @address 0x37DD50
+ * @size 0x4
+ */
 extern mgCTexture *Tex_BuildUpBoard;
 
-/** Pointers into the player's data that the item menu reads. */
+/**
+ *
+ * Pointers into the player's data that the item menu reads.
+ *
+ * @mangled MenuUserParam
+ * @address 0x1EFC8F0
+ * @size 0x18
+ */
 extern CMENU_USERPARAM MenuUserParam;
 
-/** Arrows and marks drawn around the cursor of the item menu. */
+/**
+ *
+ * Arrows and marks drawn around the cursor of the item menu.
+ *
+ * @mangled MenuItemCursorInfo
+ * @address 0x1EFCAE0
+ * @size 0xC
+ */
 extern MENU_ITEM_CURSOR_INFO MenuItemCursorInfo;
 
-/** Memory that character data shown by the item menu is loaded into. */
+/**
+ *
+ * Memory that character data shown by the item menu is loaded into.
+ *
+ * @mangled MenuCharaLoadStack
+ * @address 0x1EFCC20
+ * @size 0x30
+ */
 extern mgCMemory MenuCharaLoadStack;
 
-/** State of the weapon build-up view. */
+/**
+ *
+ * State of the weapon build-up view.
+ *
+ * @mangled BuildUpWeaponInfo
+ * @address 0x1EFCC50
+ * @size 0x44
+ */
 extern BUILDUP_WEAPON_INFO BuildUpWeaponInfo;
 
-/** Copy of a weapon before a fusion, to compare with afterwards. */
+/**
+ *
+ * Copy of a weapon before a fusion, to compare with afterwards.
+ *
+ * @mangled SepectolFusionBeforeAfterCheck
+ * @address 0x1EFCD10
+ * @size 0x6C
+ */
 extern CGameDataUsed SepectolFusionBeforeAfterCheck;
 
-/** Screen position of each build-up name in the weapon build-up view. */
+/**
+ *
+ * Screen position of each build-up name in the weapon build-up view.
+ *
+ * @mangled BuildUpNameXY
+ * @address 0x1EFCF58
+ * @size 0xC
+ */
 extern s16 BuildUpNameXY[3][2];
+
+/**
+ *
+ * Question contents handed to the menus that open a question.
+ *
+ * @mangled MenuAskParam
+ * @address 0x1EFC850
+ * @size 0x94
+ */
+extern MENU_ASKMODE_PARA MenuAskParam;
+
+/**
+ *
+ * Memory the active character's model, skin and outline are read into when the menu closes.
+ *
+ * @mangled MainCharaReadStack
+ * @address 0x1EFC910
+ * @size 0x30
+ */
+extern mgCMemory MainCharaReadStack;
+
+/**
+ *
+ * Work memory of the item menu.
+ *
+ * @mangled MenuItemMainMemory
+ * @address 0x1EFCB60
+ * @size 0x30
+ */
+extern mgCMemory MenuItemMainMemory;
+
+/**
+ *
+ * Memory holding the item menu's pack file.
+ *
+ * @mangled MenuItemBGDataMemory
+ * @address 0x1EFCB90
+ * @size 0x30
+ */
+extern mgCMemory MenuItemBGDataMemory;
+
+/**
+ *
+ * Memory of the screens opened from the item menu.
+ *
+ * @mangled MenuItemMemory
+ * @address 0x1EFCBC0
+ * @size 0x30
+ */
+extern mgCMemory MenuItemMemory;
+
+/**
+ *
+ * Memory of the item menu's models, effects and move animations.
+ *
+ * @mangled MenuItemMemory2
+ * @address 0x1EFCBF0
+ * @size 0x30
+ */
+extern mgCMemory MenuItemMemory2;
+
+/**
+ *
+ * Copy of the attachment of a fusion, or of the fishing rod before its points are spent.
+ *
+ * @mangled SpectolInfoStay
+ * @address 0x1EFCCA0
+ * @size 0x6C
+ */
+extern CGameDataUsed SpectolInfoStay;
+
+/**
+ *
+ * Copy of an item before it was spectrumised.
+ *
+ * @mangled SpectolTransBefore
+ * @address 0x1EFCDA0
+ * @size 0x6C
+ */
+extern CGameDataUsed SpectolTransBefore;
+
+/**
+ *
+ * Split-off part of a stack that is being moved.
+ *
+ * @mangled MenuMoveTempGameDataUsed
+ * @address 0x1EFCE90
+ * @size 0x6C
+ */
+extern CGameDataUsed MenuMoveTempGameDataUsed;
+
+/**
+ *
+ * The item menu.
+ *
+ * @mangled class_menu_item_info
+ * @address 0x1EFCFA0
+ * @size 0x370
+ */
+extern CMenuItemInfo class_menu_item_info;
+
+/**
+ *
+ * Memory of the item menu's debug model viewer.
+ *
+ * @mangled MenuDebugStack
+ * @address 0x1EFD310
+ * @size 0x30
+ */
+extern mgCMemory MenuDebugStack;

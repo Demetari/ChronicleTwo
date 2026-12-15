@@ -21,6 +21,26 @@ enum NpcModelPathType {
     NPC_MODEL_PATH_EVENT_TRAIN = 2, /**< Event model, "event/train/t<model>.chr". */
     NPC_MODEL_PATH_MENU        = 3, /**< Menu model, "menu/npc/t<model>.chr". */
 };
+
+// clang-format on
+
+/**
+ *
+ * Kinds of message GetPartyCharaMessage gives the number of, as its type argument holds them.
+ *
+ */
+// clang-format off
+enum PARTY_MESSAGE {
+    PARTY_MESSAGE_CMD_QUESTION     = 0,   /**< The question shown while the command menu is open. */
+    PARTY_MESSAGE_TALK             = 1,   /**< What the character says when the screen opens. */
+    PARTY_MESSAGE_CANCEL           = 3,   /**< What the character says when the menu is cancelled. */
+    PARTY_MESSAGE_FIRST_CMD        = 5,   /**< The first ability's command name; the next abilities follow it. */
+    PARTY_MESSAGE_ABILITY_QUESTION = 6,   /**< The question asked before an ability is used. */
+    PARTY_MESSAGE_ABILITY_DONE     = 7,   /**< What the character says once the ability was used. */
+    PARTY_MESSAGE_REFUSED          = 8,   /**< What the character says when the ability cannot be used, or fails. */
+    PARTY_MESSAGE_GIFT_OVER_LIMIT  = 0xB, /**< What the character says when a gift would pass the item limit. */
+};
+
 // clang-format on
 
 /**
@@ -29,15 +49,16 @@ enum NpcModelPathType {
  *
  */
 struct NPC_BASE_DATA {
-    s16  chara_no;        /**< Party character number the entry describes. */
-    s8   debug_flag;      /**< Non-zero when the debug party-character selector lists the character. */
-    char name[0x1C];      /**< Character's display name. */
-    char model[0x10];     /**< Base name of the character's model files. */
-    s8   max_npc_point;   /**< Points the character's abilities draw on, given on joining and the limit they recover to. */
-    s8   ability_num;     /**< Number of abilities the character has. */
+    s16  chara_no;      /**< Party character number the entry describes. */
+    s8   debug_flag;    /**< Non-zero when the debug party-character selector lists the character. */
+    char name[0x1C];    /**< Character's display name. */
+    char model[0x10];   /**< Base name of the character's model files. */
+    s8   max_npc_point; /**< Points the character's abilities draw on, given on joining and the limit they recover to. */
+    s8   ability_num;   /**< Number of abilities the character has. */
     s8   unk_31;
     u8   ability_cost[4]; /**< Points each ability uses. */
 };
+
 STATIC_ASSERT(sizeof(NPC_BASE_DATA) == 0x36);
 
 /**

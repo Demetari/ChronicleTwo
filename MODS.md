@@ -1,19 +1,22 @@
 # Mods
 
 Mod changes live in the decompiled source, guarded by `#ifdef CHRONICLETWO_MOD`,
-so the normal build still matches retail byte for byte.
+so `./build.sh ps2-pal` still matches retail byte for byte.
 
-    MOD=1 ./run.sh
+    ./run.sh ps2-pal-mod        (run.bat ps2-pal-mod on Windows)
 
 builds into `build/pal-mod`, masters `Dark Chronicle (PAL Build).iso` there with
 the modded executable, and boots it in PCSX2. The same ISO runs on a real PS2
 (burned, or through OPL).
 
+The PC port already has these debug controls behind `game.debug_mode`
+(docs/DEBUG.md); the mods here are for the PS2 build.
+
 ## Rules for a mod change
 
 - Only edit functions that are exact C++ matches (no `#ifdef NONMATCHING` /
   `INCLUDE_ASM` pair). Drafts under `NONMATCHING` are not proven correct.
-- Every unit sits at its retail address (see `scripts/build/lcf.py`), so a unit
+- Every unit sits at its retail address (the linker script in `ps2/config/pal/`), so a unit
   must not grow. Keep a change the same size or smaller.
 - Put each change in an `#ifdef CHRONICLETWO_MOD` block with a one-line comment
   saying what it does, and list it below.

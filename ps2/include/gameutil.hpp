@@ -6,18 +6,17 @@
 
 #include "collision.hpp"
 #include "font.hpp"
+#include "mg_camera.hpp"
+#include "mg_frame.hpp"
+#include "mg_memory.hpp"
+#include "mg_visual.hpp"
 
 /**
  * @file
  * Declares the motion data that drives a model's frames and skin, the queries that test lines,
- * pipes and spheres against collision polygons, and small geometry helpers.
+ * pipes and spheres against collision polygons and the hits they report, and small geometry
+ * helpers.
  */
-
-class mgCCamera;
-class mgCFrame;
-class mgCMemory;
-class mgCVisualMDT;
-struct MoveCheckInfo;
 
 /**
  *
@@ -39,7 +38,7 @@ enum MotionKeyType {
     MOTION_KEY_MATERIAL_ALPHA  = 40, /**< Transparency of one material of the frame's visual. */
     MOTION_KEY_MATERIAL_COLOR  = 41, /**< Colour of one material of the frame's visual. */
     MOTION_KEY_VISIBLE         = 50, /**< Visibility of the frame. */
-    MOTION_KEY_UNK_33          = 51, /**< Visibility of the frame, with the other pair of draw modes. */
+    MOTION_KEY_VISIBLE_TREE    = 51, /**< Visibility of the frame, with the other pair of draw modes. */
 };
 
 // clang-format on
@@ -71,6 +70,7 @@ struct FRAME_VECTOR_EX_DATA {
 };
 
 STATIC_ASSERT(sizeof(FRAME_VECTOR_EX_DATA) == 0x20);
+PORT_RECORD_ASSERT(sizeof(FRAME_VECTOR_EX_DATA) == 0x20);
 
 /**
  *
@@ -88,6 +88,7 @@ struct Mot_File_List {
 };
 
 STATIC_ASSERT(sizeof(Mot_File_List) == 0x20);
+PORT_RECORD_ASSERT(sizeof(Mot_File_List) == 0x20);
 
 /**
  *
@@ -95,17 +96,29 @@ STATIC_ASSERT(sizeof(Mot_File_List) == 0x20);
  *
  */
 struct Mot_List {
-    s32           frame;      /**< Frame of the model that the keys drive. */
-    s32           target;     /**< Part of the frame that the keys drive: a vertex (counted from 1), a material or a bone frame. */
-    s32           type;       /**< What the keys set. @see MotionKeyType. */
-    u32           key_count;  /**< Number of keys. */
-    sceVu0FVECTOR *values;    /**< Value of each key. */
+    s32            frame;      /**< Frame of the model that the keys drive. */
+    s32            target;     /**< Part of the frame that the keys drive: a vertex (counted from 1), a material or a bone frame. */
+    s32            type;       /**< What the keys set. @see MotionKeyType. */
+    u32            key_count;  /**< Number of keys. */
+    sceVu0FVECTOR *values;     /**< Value of each key. */
     u32           *key_frames; /**< Motion frame of each key, in ascending order; for a skin list, the vertex each key weights. */
-    Mot_List      *next;      /**< Next key list, or NULL after the last. */
-    u8            unk_1C[4];
+    Mot_List      *next;       /**< Next key list, or NULL after the last. */
+    u8             unk_1C[4];
 };
 
 STATIC_ASSERT(sizeof(Mot_List) == 0x20);
+
+/**
+ *
+ * Lists the normal indices associated with one of a visual's vertices.
+ *
+ */
+struct FrameLinkRecord {
+    s32 count;    /**< Number of entries of link in use. */
+    s32 link[11]; /**< Normal indices associated with this vertex. */
+};
+
+STATIC_ASSERT(sizeof(FrameLinkRecord) == 0x30);
 
 /**
  *
@@ -113,13 +126,13 @@ STATIC_ASSERT(sizeof(Mot_List) == 0x20);
  *
  */
 struct tagFRAME_INF {
-    s32            parent;          /**< Index of the frame's parent in the model's frame array. */
-    u32            vertex_count;    /**< Number of vertices of the frame's visual. */
-    u32            normal_count;    /**< Number of normals of the frame's visual. */
-    s32            (*vertex_refs)[12]; /**< Per vertex, a count then up to eleven indices that the visual's primitives list after it. */
-    sceVu0FVECTOR *base_vertices;   /**< Copy of the visual's undeformed vertices. */
-    sceVu0FVECTOR *base_normals;    /**< Copy of the visual's undeformed normals. */
-    u8             unk_18[8];
+    s32              parent;        /**< Parent frame index when a parent is present; unused for roots. */
+    u32              vertex_count;  /**< Number of vertices of the frame's visual. */
+    u32              normal_count;  /**< Number of normals of the frame's visual. */
+    FrameLinkRecord *vertex_refs;   /**< Per-vertex lists of the associated normal indices. */
+    sceVu0FVECTOR   *base_vertices; /**< Copy of the visual's undeformed vertices. */
+    sceVu0FVECTOR   *base_normals;  /**< Copy of the visual's undeformed normals. */
+    u8               unk_18[8];
 };
 
 STATIC_ASSERT(sizeof(tagFRAME_INF) == 0x20);
@@ -134,7 +147,7 @@ struct tagMOTION_TYPE {
     Mot_List      *motion_list;   /**< Key lists that pose the frames, applied by SetMotionTime and ChangeMotion. */
     Mot_List      *skin_list;     /**< Key lists that skin the visuals, applied by DeformMesh. */
     u32            unk_0C;
-    tagFRAME_INF  *frame_info;    /**< Skinning data of each frame of the model. */
+    tagFRAME_INF  *frame_info; /**< Skinning data of each frame of the model. */
 };
 
 STATIC_ASSERT(sizeof(tagMOTION_TYPE) == 0x14);
@@ -165,6 +178,50 @@ struct CollisionInfo {
 };
 
 STATIC_ASSERT(sizeof(CollisionInfo) == 0x10);
+
+/**
+ *
+ * Holds the ground and special-area hits found while moving a character.
+ *
+ */
+struct MoveCheckInfo {
+    float         radius;          /**< Radius used by the movement query. */
+    int           skip_ground;     /**< Skips the ground search when set. */
+    int           landed;          /**< Indicates a ground contact. */
+    CCPoly        ground_poly;     /**< Ground polygon under the character. */
+    int           ground_found;    /**< Indicates that a ground polygon was found. */
+    CCPoly        second_poly;     /**< Other polygon retained by the movement query. */
+    sceVu0FVECTOR ground_point;    /**< Ground contact point. */
+    int           width_result;    /**< Result of the width check. */
+    int           in_water;        /**< Indicates a water-area contact. */
+    sceVu0FVECTOR water_surface;   /**< Water surface contact point. */
+    int           crossed_area;    /**< Indicates a special-area crossing. */
+    float         signed_distance; /**< Signed distance to the special area. */
+    sceVu0FVECTOR crossed_point;   /**< Special-area crossing point. */
+
+    /**
+     *
+     * Clears the movement query state.
+     *
+     * @mangled Initialize__13MoveCheckInfoFv
+     * @address 0x1CF550
+     * @size 0x10
+     */
+    void Initialize() {
+        memset(this, 0, sizeof(MoveCheckInfo));
+    }
+
+    /**
+     *
+     * Resets the movement query before another check.
+     *
+     */
+    void Clear() {
+        Initialize();
+    }
+};
+
+STATIC_ASSERT(sizeof(MoveCheckInfo) == 0x110);
 
 /**
  *

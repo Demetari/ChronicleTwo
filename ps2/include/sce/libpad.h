@@ -1,5 +1,10 @@
 #pragma once
 
+/**
+ * @file
+ * Declares controller port state and input functions.
+ */
+
 #define scePadStateDiscon 0
 #define scePadStateFindPad 1
 #define scePadStateFindCTP1 2
@@ -27,7 +32,7 @@ int scePadEnd(void);
 /**
  * Opens one controller port and slot.
  */
-int scePadPortOpen(int port, int slot, void *buffer);
+int scePadPortOpen(int port, int slot, unsigned char *buffer);
 
 /**
  * Closes one controller port and slot.

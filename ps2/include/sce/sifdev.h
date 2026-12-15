@@ -1,7 +1,13 @@
 #pragma once
 
+/**
+ * @file
+ * Declares SIF device file operations and flags.
+ */
+
 #define SCE_RDONLY 0x0001
 #define SCE_WRONLY 0x0002
+#define SCE_RDWR 0x0003
 #define SCE_CREAT 0x0200
 #define SCE_TRUNC 0x0400
 #define SCE_NOWAIT 0x8000
@@ -29,11 +35,11 @@ struct sce_stat {
 
 extern "C" {
 void sceFsReset(void);
-int sceOpen(const char *name, int flags);
-int sceClose(int fd);
-int sceLseek(int fd, int offset, int whence);
-int sceRead(int fd, void *buffer, int size);
-int sceWrite(int fd, void *buffer, int size);
-int sceIoctl(int fd, int request, void *argument);
-int sceGetstat(const char *name, struct sce_stat *stat);
+int  sceOpen(const char *name, int flags, ...);
+int  sceClose(int fd);
+int  sceLseek(int fd, int offset, int whence);
+int  sceRead(int fd, void *buffer, int size);
+int  sceWrite(int fd, void *buffer, int size);
+int  sceIoctl(int fd, int request, void *argument);
+int  sceGetstat(const char *name, struct sce_stat *stat);
 }

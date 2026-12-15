@@ -18,65 +18,146 @@
  */
 
 /**
+ *
  * Number of one-bit story flags the save data holds.
+ *
  */
 #define SAVE_BIT_FLAG_MAX 0x800
 
 /**
+ *
  * Number of sixteen-bit story counters the save data holds.
+ *
  */
 #define SAVE_SHORT_FLAG_MAX 0x80
 
 /**
+ *
  * Number of maps that keep a set of map flags in the save data.
+ *
  */
 #define SAVE_MAP_FLAG_MAX 0x100
 
 /**
+ *
  * Number of Georama parts whose held count the save data keeps.
+ *
  */
 #define SAVE_BUILD_PARTS_MAX 0x100
 
 /**
+ *
  * Largest number of copies of one Georama part the player can hold.
+ *
  */
 #define SAVE_BUILD_PARTS_NUM_MAX 9999
 
 /**
+ *
  * Number of Georama towns whose layout the save data keeps.
+ *
  */
 #define SAVE_EDIT_DATA_MAX 5
 
 /**
+ *
  * Number of days, counted from the start of a tournament cycle, during
  * which a fishing tournament runs.
+ *
  */
 #define SAVE_TOUR_DAYS 3
 
 /**
+ *
  * Number of days after which the fishing tournament cycle repeats.
+ *
  */
 #define SAVE_TOUR_CYCLE 10
 
 /**
+ *
  * Largest value of the tournament's progress count.
+ *
  */
 #define SAVE_TOUR_COUNT_MAX 100
 
 /**
+ *
  * Number of entries in the Spheda score table.
+ *
  */
 #define SPHIDA_PLAYER_MAX 64
 
 /**
+ *
  * Number of holes in a round of Spheda.
+ *
  */
 #define SPHIDA_HOLE_MAX 9
 
 /**
+ *
  * Number of fish places in the Finny Frenzy roster.
+ *
  */
 #define GYORACE_DATA_MAX 64
+
+/**
+ *
+ * Persistent save flags for specific story and menu events.
+ *
+ */
+enum SAVE_BIT_FLAG {
+    SAVE_FLAG_MENU_TIME_EVENING = 4,            /**< The top menu is shown at 18:15, or later per short flag 5. */
+    SAVE_FLAG_LURE_ROD = 0x30,                  /**< The lure rod has been obtained. */
+    SAVE_FLAG_GUIDE_RANDOM_STONE = 0x32,        /**< The random-stone explanation has been shown. */
+    SAVE_FLAG_GUIDE_LEVEL_UP = 0x34,            /**< The level-up guide has been shown. */
+    SAVE_FLAG_ROBO_BIKE_EVENT_SEEN = 0x35,      /**< The ridepod bike guide has been shown. */
+    SAVE_FLAG_EARLY_GAME_DONE = 0x36,           /**< The top menu has passed the early game; the time board and the world and floor maps are enabled. */
+    SAVE_FLAG_GUIDE_MAGIC_SWORD = 0x3B,         /**< The magic-sword guide has been shown. */
+    SAVE_FLAG_FISH_TOUR_CYCLED = 0x3F,          /**< The fishing-tournament count has wrapped once; it then wraps at 8 instead of 9. */
+    SAVE_FLAG_MENU_TIME_MIDNIGHT = 0x66,        /**< The top menu is shown at midnight. */
+    SAVE_FLAG_MENU_TIME_1AM = 0x67,             /**< The top menu is shown at 01:00 instead of midnight. */
+    SAVE_FLAG_MENU_TIME_FORCED_OFF = 0x68,      /**< While set, the top menu keeps the scene time instead of the forced times. */
+    SAVE_FLAG_FISHING_OPEN = 0xDC,              /**< Enables the fishing row of the tree map's floor information. */
+    SAVE_FLAG_ITEM_BOARD_EXPANDED = 0xFE,       /**< The item boards hold their larger sizes. */
+    SAVE_FLAG_SPHEDA_UNLOCKED = 0x13D,          /**< Enables floor spheda challenges and unrestricted club commands. */
+    SAVE_FLAG_FISHING_CONTEST_UNLOCKED = 0x158, /**< Enables Fishing Contest tournaments. */
+    SAVE_FLAG_FINNY_FRENZY_UNLOCKED = 0x1A8,    /**< Enables Finny Frenzy tournaments and the fish-race bonus. */
+    SAVE_FLAG_HEIM_FIRE_OUT = 0x208,            /**< Heim's fires are out: its parts no longer burn and its fire powder is gone. */
+    SAVE_FLAG_WORLD_MAP_2 = 0x258,              /**< The world map uses its second layout (wmap2). */
+    SAVE_FLAG_WORLD_MAP_4 = 0x268,              /**< The world map uses its fourth layout (wmap4) and area 8 is closed. */
+    SAVE_FLAG_WORLD_MAP_3 = 0x280,              /**< The world map uses its third layout (wmap3). */
+    SAVE_FLAG_WORLD_MAP_S12_REDIRECT = 0x2BC,   /**< The world map sends area s12 to s34. */
+    SAVE_FLAG_GEKKA_VIEW = 0x2BE,               /**< In the Moon Flower Palace's Georama menu, the check-point page shows the palace murals (g_heki) instead. */
+    SAVE_FLAG_CHAPTER_8 = 0x2E0,                /**< Chapter 8 has been reached. */
+    SAVE_FLAG_COSTUME_UNLOCK = 0x31F,           /**< Switches the outfits to their alternate models and textures. */
+    SAVE_FLAG_CHAPTER_8_STARTED = 0x320,        /**< The start of chapter 8 has been handled; world-map areas 6 and 7 are closed. */
+};
+
+/**
+ *
+ * Persistent sixteen-bit save counters for specific story and sub-game events.
+ *
+ */
+enum SAVE_SHORT_FLAG {
+    SAVE_SHORT_FLAG_FISH_TOUR_COUNT = 0x15,  /**< Fishing tournaments held, which picks the prize group of the next. */
+    SAVE_SHORT_FLAG_FISH_WINS_CLASS0 = 0x16, /**< Wins, up to two, in the first race class, which pick its prize group. */
+    SAVE_SHORT_FLAG_FISH_WINS_CLASS1 = 0x17, /**< Wins, up to two, in the second race class. */
+    SAVE_SHORT_FLAG_FISH_WINS_CLASS2 = 0x18, /**< Wins, up to two, in the third race class. */
+    SAVE_SHORT_FLAG_FISH_WINS_CLASS3 = 0x19, /**< Wins, up to two, in the fourth race class. */
+};
+
+/**
+ *
+ * Mini-map sizes, as SV_CONFIG_OPTION::map holds them.
+ *
+ */
+enum SV_CONFIG_MAP {
+    SV_CONFIG_MAP_OFF = 0,   /**< No mini-map. */
+    SV_CONFIG_MAP_SMALL = 1, /**< A small mini-map in the corner. */
+    SV_CONFIG_MAP_LARGE = 2, /**< A large mini-map over the screen. */
+};
 
 /**
  *
@@ -89,22 +170,23 @@ struct SV_CONFIG_OPTION {
     s32 message_speed; /**< One to show messages at once instead of letter by letter. */
     s32 sound_mode;    /**< Zero for stereo sound, otherwise mono. */
     s32 fast_time;     /**< Non-zero to make the time of day pass one and a half times as fast. */
-    s32 map;           /**< Size of the dungeon mini-map: zero hides it, one is small, two is large. */
+    s32 map;           /**< Size of the dungeon mini-map. @see SV_CONFIG_MAP */
     u8  unk_18[4];
-    s32 enemy_hp;      /**< How the dungeon shows the enemies' life gauges. */
-    s32 damage_off;    /**< Non-zero to hide the damage numbers in battle. */
-    u8  unk_24[4];
+    s32 enemy_hp;   /**< How the dungeon shows the enemies' life gauges. */
+    s32 damage_off; /**< Non-zero to hide the damage numbers in battle. */
+    s32 unk_24;
     s32 monster_name;  /**< How the dungeon shows the enemies' names. */
     s32 anger_counter; /**< How the dungeon shows the enemies' anger counters. */
     s32 dof_off;       /**< Non-zero to turn off the depth of field blur. */
-    u8  caption_off;   /**< Non-zero to hide the event captions. */
-    u8  unk_35;
-    s8  eye_reverse;   /**< Zero to invert the vertical axis of the first-person camera. */
-    s8  unk_37;
+    s8  caption_off;   /**< Non-zero to hide the event captions. */
+    s8  pause_overlay_off;
+    s8  eye_reverse; /**< Zero to invert the vertical axis of the first-person camera. */
+    s8  rot_normal;  /**< Non-zero to use the normal camera rotation direction. */
     u8  unk_38[8];
 };
 
 STATIC_ASSERT(sizeof(SV_CONFIG_OPTION) == 0x40);
+PORT_RECORD_ASSERT(sizeof(SV_CONFIG_OPTION) == 0x40);
 
 /**
  *
@@ -122,6 +204,7 @@ struct SAVE_TOUR_INFO {
 };
 
 STATIC_ASSERT(sizeof(SAVE_TOUR_INFO) == 0x1C);
+PORT_RECORD_ASSERT(sizeof(SAVE_TOUR_INFO) == 0x1C);
 
 /**
  *
@@ -130,33 +213,33 @@ STATIC_ASSERT(sizeof(SAVE_TOUR_INFO) == 0x1C);
  */
 class CSaveData {
 public:
-    u32              bit_flag[SAVE_BIT_FLAG_MAX / 32];       /**< One-bit story flags, 32 to a word. */
-    s16              short_flag[SAVE_SHORT_FLAG_MAX];        /**< Sixteen-bit story counters. */
-    CMapFlagData     map_flag[SAVE_MAP_FLAG_MAX];            /**< Flags of each map, such as its opened treasure boxes. */
+    u32              bit_flag[SAVE_BIT_FLAG_MAX / 32]; /**< One-bit story flags, 32 to a word. */
+    s16              short_flag[SAVE_SHORT_FLAG_MAX];  /**< Sixteen-bit story counters. */
+    CMapFlagData     map_flag[SAVE_MAP_FLAG_MAX];      /**< Flags of each map, such as its opened treasure boxes. */
     u8               unk_1200[0x800];
-    s64              play_time;                              /**< Play time, in frames. */
-    s32              game_progress;                          /**< Point the story has reached, from which the chapter follows. */
-    s32              time_stop;                              /**< Non-zero to keep the time of day from passing in town. */
-    float            now_time;                               /**< Time of day, in hours. */
-    s32              day;                                    /**< Number of days that have passed. */
-    s16              map_no;                                 /**< Main map the player is on. */
-    s16              sub_map_no;                             /**< Interior the player is in, or -1 for none. */
-    s16              prev_map_no;                            /**< Main map the player was on before the last map change. */
-    s16              prev_sub_map_no;                        /**< Interior the player was in before the last interior change. */
-    s32              area_no;                                /**< Area of the last main map that belongs to one. */
-    s16              build_parts_num[SAVE_BUILD_PARTS_MAX];  /**< Number of copies of each Georama part the player holds. */
-    CEditData        edit_data[SAVE_EDIT_DATA_MAX];          /**< Georama layout of each town. */
-    SV_CONFIG_OPTION config;                                 /**< Game options. */
-    CSaveDataDungeon save_dungeon;                           /**< Progress through the dungeons. */
+    s64              play_time;                             /**< Play time, in frames. */
+    s32              game_progress;                         /**< Point the story has reached, from which the chapter follows. */
+    s32              time_stop;                             /**< Non-zero to keep the time of day from passing in town. */
+    float            now_time;                              /**< Time of day, in hours. */
+    s32              day;                                   /**< Number of days that have passed. */
+    s16              map_no;                                /**< Main map the player is on. */
+    s16              sub_map_no;                            /**< Interior the player is in, or -1 for none. */
+    s16              prev_map_no;                           /**< Main map the player was on before the last map change. */
+    s16              prev_sub_map_no;                       /**< Interior the player was in before the last interior change. */
+    s32              area_no;                               /**< Area of the last main map that belongs to one. */
+    s16              build_parts_num[SAVE_BUILD_PARTS_MAX]; /**< Number of copies of each Georama part the player holds. */
+    CEditData        edit_data[SAVE_EDIT_DATA_MAX];         /**< Georama layout of each town. */
+    SV_CONFIG_OPTION config;                                /**< Game options. */
+    CSaveDataDungeon save_dungeon;                          /**< Progress through the dungeons. */
     u8               unk_1D298[8];
-    CUserDataManager user_data;                              /**< The party, the inventory and the other player data. */
-    CQuestData       quest_data;                             /**< State of the side quests. */
-    CMonsterBook     monster_book;                           /**< Monster encyclopedia with kill counts. */
-    CMenuSystemData  menu_system_data;                       /**< State kept for the menus. */
-    u8               bit_ctrl;                               /**< Control bits set and cleared by the scripts and by map changes. */
-    u8               unk_643C9;
+    CUserDataManager user_data;        /**< The party, the inventory and the other player data. */
+    CQuestData       quest_data;       /**< State of the side quests. */
+    CMonsterBook     monster_book;     /**< Monster encyclopedia with kill counts. */
+    CMenuSystemData  menu_system_data; /**< State kept for the menus. */
+    u8               bit_ctrl;         /**< Control bits set and cleared by the scripts and by map changes. */
+    u8               skip_load_bgm;    /**< Non-zero to skip loading background music on scene entry. */
     u8               unk_643CA[6];
-    SAVE_TOUR_INFO   tour;                                   /**< Schedule of the fishing tournament. */
+    SAVE_TOUR_INFO   tour; /**< Schedule of the fishing tournament. */
     u8               unk_643EC[0x1544];
 
     /**
@@ -177,7 +260,7 @@ public:
      * @address 0x2FB460
      * @size 0x20
      */
-    int CheckBitFlagNo(int no);
+    int CheckBitFlagNo(int bit);
 
     /**
      *
@@ -187,7 +270,7 @@ public:
      * @address 0x2FB480
      * @size 0xB0
      */
-    int SetBitFlag(int no, int on);
+    int SetBitFlag(int bit, int on);
 
     /**
      *
@@ -197,7 +280,7 @@ public:
      * @address 0x2FB530
      * @size 0x80
      */
-    int GetBitFlag(int no);
+    int GetBitFlag(int bit);
 
     /**
      *
@@ -207,7 +290,7 @@ public:
      * @address 0x2FB5B0
      * @size 0x40
      */
-    s16 SetShortFlag(int no, s16 value);
+    s16 SetShortFlag(int index, s16 value);
 
     /**
      *
@@ -217,7 +300,7 @@ public:
      * @address 0x2FB5F0
      * @size 0x40
      */
-    s16 GetShortFlag(int no);
+    s16 GetShortFlag(int index);
 
     /**
      *
@@ -227,7 +310,7 @@ public:
      * @address 0x2FB630
      * @size 0x60
      */
-    void SetBuildPartsNum(int parts_no, int num);
+    void SetBuildPartsNum(int index, int value);
 
     /**
      *
@@ -237,7 +320,7 @@ public:
      * @address 0x2FB690
      * @size 0x40
      */
-    s16 GetBuildPartsNum(int parts_no);
+    int GetBuildPartsNum(int index);
 
     /**
      *
@@ -247,7 +330,7 @@ public:
      * @address 0x2FB6D0
      * @size 0x70
      */
-    s16 AddBuildPartsNum(int parts_no, int add);
+    s16 AddBuildPartsNum(int index, int delta);
 
     /**
      *
@@ -257,7 +340,7 @@ public:
      * @address 0x2FB740
      * @size 0x40
      */
-    CEditData *GetEditData(int town_no);
+    CEditData *GetEditData(int index);
 
     /**
      *
@@ -277,7 +360,7 @@ public:
      * @address 0x2FB800
      * @size 0x30
      */
-    CMapFlagData *GetMapFlag(int map_no);
+    CMapFlagData *GetMapFlag(int index);
 
     /**
      *
@@ -317,7 +400,7 @@ public:
      * @address 0x2FB8B0
      * @size 0x10
      */
-    u8 GetBitCtrl();
+    int GetBitCtrl();
 
     /**
      *
@@ -327,7 +410,7 @@ public:
      * @address 0x2FB8C0
      * @size 0x10
      */
-    int GetItem(int item_no, int num);
+    int GetItem(int a, int b);
 
     /**
      *
@@ -367,7 +450,7 @@ public:
      * @address 0x2FBB80
      * @size 0x10
      */
-    s16 CheckNowTourEvent();
+    int CheckNowTourEvent();
 
     /**
      *
@@ -377,7 +460,7 @@ public:
      * @address 0x2FBB90
      * @size 0x10
      */
-    s8 CheckNowTourType();
+    int CheckNowTourType();
 
     /**
      *
@@ -387,7 +470,7 @@ public:
      * @address 0x2FBBA0
      * @size 0x70
      */
-    s8 AddTourCountEtc(int add);
+    s8 AddTourCountEtc(int delta);
 
     /**
      *
@@ -397,7 +480,7 @@ public:
      * @address 0x2FBC10
      * @size 0x10
      */
-    s8 GetTourCountEtc();
+    int GetTourCountEtc();
 
     /**
      *
@@ -412,6 +495,10 @@ public:
     SV_CONFIG_OPTION *GetConfig() {
         return &config;
     }
+
+    CUserDataManager *GetUserDataManager() {
+        return &user_data;
+    }
 };
 
 STATIC_ASSERT(sizeof(CSaveData) == 0x65930);
@@ -422,18 +509,19 @@ STATIC_ASSERT(sizeof(CSaveData) == 0x65930);
  *
  */
 struct SPHIDA_PLAYER_DATA {
-    char name[0x14];                     /**< Name of the player, or an empty string for an unused entry. */
+    char name[0x14]; /**< Name of the player, or an empty string for an unused entry. */
     u8   unk_14[4];
-    s32  password_key;                   /**< Random number that goes into the entry's password. */
+    s32  password_key; /**< Random number that goes into the entry's password. */
     u8   unk_1C[4];
-    s32  total_score;                    /**< Total score of the round, by which the table is ordered. */
-    u8   hole_score[SPHIDA_HOLE_MAX];    /**< Score of each hole. */
+    s32  total_score;                 /**< Total score of the round, by which the table is ordered. */
+    u8   hole_score[SPHIDA_HOLE_MAX]; /**< Score of each hole. */
     u8   unk_2D[0xB];
     s32  unk_38;
     u8   unk_3C[0x14];
 };
 
 STATIC_ASSERT(sizeof(SPHIDA_PLAYER_DATA) == 0x50);
+PORT_RECORD_ASSERT(sizeof(SPHIDA_PLAYER_DATA) == 0x50);
 
 /**
  *
@@ -443,12 +531,12 @@ STATIC_ASSERT(sizeof(SPHIDA_PLAYER_DATA) == 0x50);
 class CSphidaData {
 public:
     u8                 unk_0[0x48];
-    SPHIDA_PLAYER_DATA player[SPHIDA_PLAYER_MAX]; /**< Score table, best first. */
+    SPHIDA_PLAYER_DATA player[SPHIDA_PLAYER_MAX];   /**< Score table, best first. */
     u16                hole_score[SPHIDA_HOLE_MAX]; /**< Score of each hole of the round being played. */
     u8                 unk_145A[0x1E];
-    s16                now_hole;                  /**< Hole being played. */
+    s16                now_hole; /**< Hole being played. */
     u8                 unk_147A[2];
-    char               player_name[0x1C];         /**< Name of the player of the round being played. */
+    char               player_name[0x1C]; /**< Name of the player of the round being played. */
     u8                 unk_1498[0x3B0];
 
     /**
@@ -488,7 +576,7 @@ public:
      * @address 0x2FBC80
      * @size 0x50
      */
-    void SetHorlScore(int score, int hole);
+    void SetHorlScore(int score, int slot);
 
     /**
      *
@@ -498,7 +586,7 @@ public:
      * @address 0x2FBCD0
      * @size 0x10
      */
-    s16 GetNowHorl();
+    int GetNowHorl();
 
     /**
      *
@@ -508,7 +596,7 @@ public:
      * @address 0x2FBCE0
      * @size 0xD0
      */
-    int GetHorlScore(int hole);
+    int GetHorlScore(int slot);
 
     /**
      *
@@ -518,7 +606,7 @@ public:
      * @address 0x2FBDB0
      * @size 0xC0
      */
-    void ClearPlayerScore(int no);
+    void ClearPlayerScore(int index);
 
     /**
      *
@@ -538,7 +626,7 @@ public:
      * @address 0x2FC010
      * @size 0x40
      */
-    SPHIDA_PLAYER_DATA *GetPlayerData(int no);
+    SPHIDA_PLAYER_DATA *GetPlayerData(int index);
 
     /**
      *
@@ -552,6 +640,7 @@ public:
 };
 
 STATIC_ASSERT(sizeof(CSphidaData) == 0x1848);
+PORT_RECORD_ASSERT(sizeof(CSphidaData) == 0x1848);
 
 /**
  *
@@ -559,7 +648,7 @@ STATIC_ASSERT(sizeof(CSphidaData) == 0x1848);
  *
  */
 struct GYORACE_DATA {
-    CGameDataUsed fish;  /**< The fish, as an item. */
+    CGameDataUsed fish; /**< The fish, as an item. */
     u8            unk_6C[0x34];
 
     /**
@@ -584,6 +673,7 @@ struct GYORACE_DATA {
 };
 
 STATIC_ASSERT(sizeof(GYORACE_DATA) == 0xA0);
+PORT_RECORD_ASSERT(sizeof(GYORACE_DATA) == 0xA0);
 
 /**
  *
@@ -633,7 +723,7 @@ public:
      * @address 0x2FC110
      * @size 0x60
      */
-    GYORACE_DATA *SearchSpaceData(int *no);
+    GYORACE_DATA *SearchSpaceData(int *out_index);
 
     /**
      *
@@ -643,10 +733,11 @@ public:
      * @address 0x2FC170
      * @size 0x40
      */
-    GYORACE_DATA *GetData(int no);
+    GYORACE_DATA *GetData(int index);
 };
 
 STATIC_ASSERT(sizeof(CGyoRaceData) == 0x2C28);
+PORT_RECORD_ASSERT(sizeof(CGyoRaceData) == 0x2C28);
 
 /**
  *
@@ -655,11 +746,12 @@ STATIC_ASSERT(sizeof(CGyoRaceData) == 0x2C28);
  */
 class CSubGameData {
 public:
-    u8           unk_0[8];
+    u8           incomplete; /**< One while the bonus data file is being written. */
+    u8           unk_1[7];
     u32          play_enable; /**< One bit for each sub-game the player has unlocked. */
     u8           unk_C[0xF4];
-    CSphidaData  sphida;      /**< Spheda scores. */
-    CGyoRaceData gyorace;     /**< Finny Frenzy fish roster. */
+    CSphidaData  sphida;  /**< Spheda scores. */
+    CGyoRaceData gyorace; /**< Finny Frenzy fish roster. */
     u8           unk_4570[0xF00];
 
     /**
@@ -714,6 +806,7 @@ public:
 };
 
 STATIC_ASSERT(sizeof(CSubGameData) == 0x5470);
+PORT_RECORD_ASSERT(sizeof(CSubGameData) == 0x5470);
 
 /**
  *
@@ -723,4 +816,4 @@ STATIC_ASSERT(sizeof(CSubGameData) == 0x5470);
  * @address 0x2FB260
  * @size 0x40
  */
-void InitSV_CONFIG_OPTION(SV_CONFIG_OPTION *option);
+void InitSV_CONFIG_OPTION(SV_CONFIG_OPTION *config);

@@ -3,6 +3,7 @@
 #include <libgraph.h>
 #include <libpkt.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 
@@ -12,13 +13,17 @@
 #include "mglib.hpp"
 
 /**
+ *
  * Gives the quadwords a buffer of the given bytes takes, rounded up.
+ *
  */
 #define QWORDS(bytes) ((bytes) % 16 == 0 ? (bytes) / 16 : (bytes) / 16 + 1)
 
 /**
+ *
  * Words of the DMA tags, VIF codes and GIF tags the upload chains are
  * built from.
+ *
  */
 enum {
     DMA_ID_CNT = 0x10000000,   /**< DMA tag transferring the quadwords that follow it. */
@@ -32,16 +37,290 @@ enum {
 static int Conv32To8(int width, int height, u_char *image);
 
 /**
- * DMA chain flushing the GS texture cache, copied in front of and behind
- * every texture upload.
+ *
+ * DMA chain flushing the GS texture cache.
+ *
  */
-extern u_long128 texflush_dma[3];
+static u_char texflush_dma[48] __attribute__((aligned(16))) = {
+    0x02,
+    0x00,
+    0x00,
+    0x10,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x02,
+    0x00,
+    0x00,
+    0x50,
+    0x01,
+    0x80,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x10,
+    0x0E,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x3F,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+};
 
-// Code (.text)
-#ifdef NONMATCHING
 /**
+ *
+ * Maps texels in alternating 32-bit columns to their 8-bit block positions.
+ *
+ */
+static u_char lut_1246[128] __attribute__((aligned(16))) = {
+    0x00,
+    0x24,
+    0x08,
+    0x2C,
+    0x01,
+    0x25,
+    0x09,
+    0x2D,
+    0x02,
+    0x26,
+    0x0A,
+    0x2E,
+    0x03,
+    0x27,
+    0x0B,
+    0x2F,
+    0x04,
+    0x20,
+    0x0C,
+    0x28,
+    0x05,
+    0x21,
+    0x0D,
+    0x29,
+    0x06,
+    0x22,
+    0x0E,
+    0x2A,
+    0x07,
+    0x23,
+    0x0F,
+    0x2B,
+    0x10,
+    0x34,
+    0x18,
+    0x3C,
+    0x11,
+    0x35,
+    0x19,
+    0x3D,
+    0x12,
+    0x36,
+    0x1A,
+    0x3E,
+    0x13,
+    0x37,
+    0x1B,
+    0x3F,
+    0x14,
+    0x30,
+    0x1C,
+    0x38,
+    0x15,
+    0x31,
+    0x1D,
+    0x39,
+    0x16,
+    0x32,
+    0x1E,
+    0x3A,
+    0x17,
+    0x33,
+    0x1F,
+    0x3B,
+    0x04,
+    0x20,
+    0x0C,
+    0x28,
+    0x05,
+    0x21,
+    0x0D,
+    0x29,
+    0x06,
+    0x22,
+    0x0E,
+    0x2A,
+    0x07,
+    0x23,
+    0x0F,
+    0x2B,
+    0x00,
+    0x24,
+    0x08,
+    0x2C,
+    0x01,
+    0x25,
+    0x09,
+    0x2D,
+    0x02,
+    0x26,
+    0x0A,
+    0x2E,
+    0x03,
+    0x27,
+    0x0B,
+    0x2F,
+    0x14,
+    0x30,
+    0x1C,
+    0x38,
+    0x15,
+    0x31,
+    0x1D,
+    0x39,
+    0x16,
+    0x32,
+    0x1E,
+    0x3A,
+    0x17,
+    0x33,
+    0x1F,
+    0x3B,
+    0x10,
+    0x34,
+    0x18,
+    0x3C,
+    0x11,
+    0x35,
+    0x19,
+    0x3D,
+    0x12,
+    0x36,
+    0x1A,
+    0x3E,
+    0x13,
+    0x37,
+    0x1B,
+    0x3F,
+};
+
+/**
+ *
+ * Maps row-major 8-bit blocks to their GS page block numbers.
+ *
+ */
+static int block_table8_1266[32] __attribute__((aligned(16))) = {
+    0,
+    1,
+    4,
+    5,
+    16,
+    17,
+    20,
+    21,
+    2,
+    3,
+    6,
+    7,
+    18,
+    19,
+    22,
+    23,
+    8,
+    9,
+    12,
+    13,
+    24,
+    25,
+    28,
+    29,
+    10,
+    11,
+    14,
+    15,
+    26,
+    27,
+    30,
+    31,
+};
+
+/**
+ *
+ * Maps row-major 32-bit blocks to their GS page block numbers.
+ *
+ */
+static int block_table32_1267[32] __attribute__((aligned(16))) = {
+    0,
+    1,
+    4,
+    5,
+    16,
+    17,
+    20,
+    21,
+    2,
+    3,
+    6,
+    7,
+    18,
+    19,
+    22,
+    23,
+    8,
+    9,
+    12,
+    13,
+    24,
+    25,
+    28,
+    29,
+    10,
+    11,
+    14,
+    15,
+    26,
+    27,
+    30,
+    31,
+};
+
+static inline u_int align16_blocks(u_int n) {
+    if (n & 0xF) {
+        return (n >> 4) + 1;
+    }
+
+    return n >> 4;
+}
+
+/**
+ *
  * Gives the VRAM block address of the Z buffer and stores the GS blocks
  * it spans, which 8-bit textures can borrow while it holds nothing.
+ *
  */
 static int GetZBufVram(int *size) {
     mgCTexture frame;
@@ -51,13 +330,12 @@ static int GetZBufVram(int *size) {
     *size = frame.width * frame.width * 4 / 256;
     return mgZBUF_1.bits.zbp << 5;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetZBufVram__FPi);
-#endif
-#ifdef NONMATCHING
+
 /**
+ *
  * Tells whether a texture can be placed in the Z buffer's VRAM, which
  * holds unswizzled 8-bit textures only, and stores the blocks it needs.
+ *
  */
 static int CheckCopyToZBufVram(mgCTexture *texture, int *size) {
     *size = 0;
@@ -69,30 +347,22 @@ static int CheckCopyToZBufVram(mgCTexture *texture, int *size) {
 
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", CheckCopyToZBufVram__FP10mgCTexturePi);
-#endif
-#ifdef NONMATCHING
+
 mgCTexture::mgCTexture() {
     Initialize();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", __ct__10mgCTextureFv);
-#endif
-#ifdef NONMATCHING
-void mgCTexture::Initialize() {
-    int i;
 
+void mgCTexture::Initialize() {
     name[0] = '\0';
     block = -1;
 
-    for (i = 0; i < MG_TEXTURE_LEVEL_MAX; i++) {
+    for (int i = 0; i < MG_TEXTURE_LEVEL_MAX; i++) {
         image[i] = NULL;
     }
 
     clut = NULL;
-    *(u_long *)&clamp = 0;
-    *(u_long *)&tex1 = 0;
+    *(u_long *) &clamp = 0;
+    *(u_long *) &tex1 = 0;
     tex0.value = 0;
     clamp.WMS = 1;
     clamp.WMT = 1;
@@ -105,291 +375,284 @@ void mgCTexture::Initialize() {
     clut_size = 0;
     next = NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Initialize__10mgCTextureFv);
-#endif
-#ifdef NONMATCHING
+
 void mgCTexture::Bilinear(int mode) {
     if (tex1.MXL == 0) {
         switch (mode) {
-            case MG_TEXTURE_FILTER_2:
-            case MG_TEXTURE_FILTER_LINEAR:
-                tex1.MMAG = 1;
-                tex1.MMIN = 1;
-                break;
-            case MG_TEXTURE_FILTER_NEAREST:
+            case 0:
                 tex1.MMAG = 0;
                 tex1.MMIN = 0;
+                break;
+            case 1:
+            case 2:
+                tex1.MMAG = 1;
+                tex1.MMIN = 1;
                 break;
         }
     } else {
         switch (mode) {
-            case MG_TEXTURE_FILTER_NEAREST:
+            case 0:
                 tex1.MMAG = 0;
                 tex1.MMIN = 2;
                 break;
-            case MG_TEXTURE_FILTER_LINEAR:
+            case 1:
                 tex1.MMAG = 1;
                 tex1.MMIN = 4;
-            case MG_TEXTURE_FILTER_2:
+            case 2:
                 tex1.MMAG = 1;
                 tex1.MMIN = 5;
                 break;
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Bilinear__10mgCTextureFi);
-#endif
-#ifdef NONMATCHING
+
 mgCTextureBlock::mgCTextureBlock() {
     Initialize();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", __ct__15mgCTextureBlockFv);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureBlock::Initialize() {
     unk_4 = 0;
     unk_0 = 0;
     anime = NULL;
     texture = NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Initialize__15mgCTextureBlockFv);
-#endif
-#ifdef NONMATCHING
-void mgCTextureBlock::Add(mgCTexture *texture) {
-    mgCTexture *last;
 
+#pragma global_optimizer off
+
+void mgCTextureBlock::Add(mgCTexture *texture) {
     texture->next = NULL;
+    mgCTexture *node;
 
     if (this->texture == NULL) {
         this->texture = texture;
-        return;
-    }
+    } else {
+        node = this->texture;
 
-    for (last = this->texture; last != NULL; last = last->next) {
-        if (last->next == NULL) {
-            last->next = texture;
-            return;
+        while (node != NULL) {
+            mgCTexture *next = node->next;
+
+            if (next == NULL) {
+                node->next = texture;
+                break;
+            }
+
+            node = next;
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Add__15mgCTextureBlockFP10mgCTexture);
-#endif
-#ifdef NONMATCHING
-void mgCTextureBlock::Delete(mgCTexture *texture) {
-    mgCTexture *previous = NULL;
-    mgCTexture *current;
 
-    for (current = this->texture; current != NULL; current = current->next) {
-        if (current == texture) {
-            if (previous == NULL) {
-                this->texture = current->next;
+void mgCTextureBlock::Delete(mgCTexture *texture) {
+    mgCTexture *node = this->texture;
+    mgCTexture *prev = NULL;
+
+    while (node != NULL) {
+        if (node == texture) {
+            if (prev == NULL) {
+                this->texture = node->next;
             } else {
-                previous->next = current->next;
+                prev->next = node->next;
             }
         }
 
-        previous = current;
+        prev = node;
+        node = node->next;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Delete__15mgCTextureBlockFP10mgCTexture);
-#endif
-#ifdef NONMATCHING
+
+#pragma global_optimizer reset
+
 mgCTextureManager::mgCTextureManager() : texture_max(0), hash_max(0) {
     block_max = 0;
     blocks = NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", __ct__17mgCTextureManagerFv);
-#endif
-#ifdef NONMATCHING
-void mgCTextureManager::SetTableBuffer(int texture_count, int block_count, mgCMemory *memory) {
-    int i;
 
-    block_max = block_count;
-    blocks = new (memory->Alloc(sizeof(mgCTextureBlock) * block_max / 16 + 2)) mgCTextureBlock[block_max];
+#pragma global_optimizer off
 
-    if (blocks == NULL) {
+void mgCTextureManager::SetTableBuffer(int texture_count, int block_total, mgCMemory *memory) {
+    int   slot;
+    int   node;
+    int   count;
+    u_int bytes;
+    block_max = block_total;
+    count = block_max;
+    bytes = count * 0x10;
+    blocks = new (memory->Alloc(align16_blocks(bytes) + 2)) mgCTextureBlock[count];
+
+    if (blocks == 0) {
         block_max = 0;
     }
 
     texture_max = texture_count;
-    texture_buf = new (memory->Alloc(sizeof(mgCTexture) * texture_max / 16 + 2)) mgCTexture[texture_max];
-    texture_stack = (mgCTexture **)memory->Alloc(QWORDS(sizeof(mgCTexture *) * texture_max));
+    count = texture_max;
+    bytes = count * 0x70;
+    texture_buf = new (memory->Alloc(align16_blocks(bytes) + 2)) mgCTexture[count];
+    bytes = texture_max * 4;
+    texture_stack = (mgCTexture **) memory->Alloc(align16_blocks(bytes));
 
-    for (i = 0; i < texture_max; i++) {
-        texture_stack[i] = &texture_buf[i];
+    for (slot = 0; slot < texture_max; slot++) {
+        texture_stack[slot] = &texture_buf[slot];
     }
 
     texture_num = 0;
     hash_max = texture_count;
-    hash_buf = new (memory->Alloc(QWORDS(sizeof(mgTEXTURE_HASH) * hash_max) + 2)) mgTEXTURE_HASH[hash_max];
-    hash_stack = (mgTEXTURE_HASH **)memory->Alloc(QWORDS(sizeof(mgTEXTURE_HASH *) * hash_max));
+    bytes = hash_max * 8;
+    hash_buf = (mgTEXTURE_HASH *) operator new[](
+        hash_max * 8, memory->Alloc(align16_blocks(bytes) + 2));
+    bytes = hash_max * 4;
+    hash_stack = (mgTEXTURE_HASH **) memory->Alloc(align16_blocks(bytes));
 
-    for (i = 0; i < hash_max; i++) {
-        hash_stack[i] = &hash_buf[i];
+    for (node = 0; node < hash_max; node++) {
+        hash_stack[node] = hash_buf + node;
     }
 
     hash_num = 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", SetTableBuffer__17mgCTextureManagerFiiP9mgCMemory);
-#endif
-#ifdef NONMATCHING
-void mgCTextureManager::Initialize(int vram_top, int vram_fix) {
+
+void mgCTextureManager::Initialize(int start, int end) {
     int i;
+    int slot;
+    int bucket;
+    int node;
+    vram_top = start;
+    vram_fix = end;
 
-    this->vram_top = vram_top;
-    this->vram_fix = vram_fix;
-
-    if (this->vram_fix < 0) {
-        this->vram_fix = MG_TEXTURE_VRAM_FIX_DEFAULT;
+    if (vram_fix < 0) {
+        vram_fix = 0x3FE0;
     }
 
-    if (blocks == NULL) {
-        return;
+    if (blocks != 0) {
+        for (i = 0; i < block_max; i++) {
+            blocks[i].Initialize();
+        }
+
+        fix_block.Initialize();
+
+        for (slot = 0; slot < texture_max; slot++) {
+            texture_stack[slot] = &texture_buf[slot];
+        }
+
+        texture_num = 0;
+
+        for (i = 0; i < block_max; i++) {
+            blocks[i].unk_0 = vram_top;
+
+            ((mgCTextureBlock *) ((i << 4) + (uptr) blocks))->unk_4 = vram_top;
+        }
+
+        last_block = -1;
+        name_suffix[0] = 0;
+
+        for (bucket = 0; bucket < 101; bucket++) {
+            *(mgTEXTURE_HASH **) ((bucket << 2) + (uptr) this + offsetof(mgCTextureManager, hash_table)) = 0;
+        }
+
+        for (node = 0; node < hash_max; node++) {
+            hash_stack[node] = hash_buf + node;
+        }
+
+        hash_num = 0;
     }
-
-    for (i = 0; i < block_max; i++) {
-        blocks[i].Initialize();
-    }
-
-    fix_block.Initialize();
-
-    for (i = 0; i < texture_max; i++) {
-        texture_stack[i] = &texture_buf[i];
-    }
-
-    texture_num = 0;
-
-    for (i = 0; i < block_max; i++) {
-        blocks[i].unk_0 = this->vram_top;
-        blocks[i].unk_4 = this->vram_top;
-    }
-
-    last_block = -1;
-    name_suffix[0] = '\0';
-
-    for (i = 0; i < MG_TEXTURE_HASH_SIZE; i++) {
-        hash_table[i] = NULL;
-    }
-
-    for (i = 0; i < hash_max; i++) {
-        hash_stack[i] = &hash_buf[i];
-    }
-
-    hash_num = 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Initialize__17mgCTextureManagerFii);
-#endif
-#ifdef NONMATCHING
+
+#pragma global_optimizer reset
+
 int mgCTextureManager::hash(char *name) {
-    u_char key = 0;
+    u_char value;
 
-    for (; *name != '\0'; name++) {
-        key = (key * 256 + *name) % MG_TEXTURE_HASH_SIZE;
+    for (value = 0; *(signed char *) name != 0; name++) {
+        value = (((value << 8) + *(signed char *) name) % 101);
     }
 
-    return key;
+    return value;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", hash__17mgCTextureManagerFPc);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::AddHash(mgCTexture *texture) {
-    mgTEXTURE_HASH *link;
-    mgTEXTURE_HASH *last;
-    int key;
+    mgTEXTURE_HASH *node;
+    mgTEXTURE_HASH *cur;
+    mgTEXTURE_HASH *following;
 
-    if (hash_num < hash_max) {
-        link = hash_stack[hash_num++];
+    if (hash_num >= hash_max) {
+        node = NULL;
     } else {
-        link = NULL;
+        node = hash_stack[hash_num++];
     }
 
-    if (link == NULL) {
-        return;
-    }
+    if (node != NULL) {
+        node->next = NULL;
+        node->texture = texture;
 
-    link->next = NULL;
-    link->texture = texture;
-    key = hash(texture->name);
+        int index = hash(texture->name);
+        cur = hash_table[index];
 
-    if (hash_table[key] == NULL) {
-        hash_table[key] = link;
-        return;
-    }
+        if (cur == NULL) {
+            hash_table[index] = node;
+        } else {
+            while (cur != NULL) {
+                following = cur->next;
 
-    for (last = hash_table[key]; last != NULL; last = last->next) {
-        if (last->next == NULL) {
-            last->next = link;
-            return;
+                if (following == NULL) {
+                    cur->next = node;
+                    return;
+                }
+
+                cur = following;
+            }
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", AddHash__17mgCTextureManagerFP10mgCTexture);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::DelHash(mgCTexture *texture) {
-    mgTEXTURE_HASH *previous;
-    mgTEXTURE_HASH *link;
-    int key;
+    mgTEXTURE_HASH *cur;
+    mgTEXTURE_HASH *prev;
+    mgTEXTURE_HASH *found;
 
-    if (texture == NULL) {
-        return;
-    }
+    if (texture != NULL) {
+        int index = hash(texture->name);
+        cur = hash_table[index];
+        prev = NULL;
+        found = NULL;
 
-    key = hash(texture->name);
-    previous = NULL;
+        while (cur != NULL) {
+            if (cur->texture == texture) {
+                found = cur;
+                break;
+            }
 
-    for (link = hash_table[key]; link != NULL; link = link->next) {
-        if (link->texture == texture) {
-            break;
+            prev = cur;
+            cur = cur->next;
         }
 
-        previous = link;
-    }
+        if (found != NULL) {
+            if (prev == NULL) {
+                hash_table[index] = found->next;
+            } else {
+                prev->next = found->next;
+            }
 
-    if (link == NULL) {
-        return;
-    }
-
-    if (previous == NULL) {
-        hash_table[key] = link->next;
-    } else {
-        previous->next = link->next;
-    }
-
-    if (hash_num > 0) {
-        hash_stack[--hash_num] = link;
+            if (hash_num > 0) {
+                hash_num--;
+                hash_stack[hash_num] = found;
+            }
+        }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", DelHash__17mgCTextureManagerFP10mgCTexture);
-#endif
-#ifdef NONMATCHING
-mgCTexture *mgCTextureManager::SearchHash(char *name, int block) {
-    mgTEXTURE_HASH *link;
 
-    for (link = hash_table[hash(name)]; link != NULL; link = link->next) {
-        if (strcmp(name, link->texture->name) == 0 && (block < 0 || link->texture->block == block)) {
-            return link->texture;
+mgCTexture *mgCTextureManager::SearchHash(char *name, int mode) {
+    mgTEXTURE_HASH *node;
+    int             bucket = hash(name);
+
+    for (node = hash_table[bucket]; node != NULL;
+         node = node->next) {
+        if (strcmp(name, node->texture->name) == 0) {
+            if (mode < 0 || node->texture->block == mode) {
+                return node->texture;
+            }
         }
     }
 
     return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", SearchHash__17mgCTextureManagerFPci);
-#endif
-#ifdef NONMATCHING
+
 mgCTexture *mgCTextureManager::SearchTextureName(char *name, int block) {
     char full_name[128];
 
@@ -401,36 +664,27 @@ mgCTexture *mgCTextureManager::SearchTextureName(char *name, int block) {
 
     return SearchHash(name, block);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", SearchTextureName__17mgCTextureManagerFPci);
-#endif
-#ifdef NONMATCHING
-mgCTexture *mgCTextureManager::SearchTexture(char *name) {
-    mgCTexture *texture;
 
-    if (texture_num < texture_max) {
-        texture = texture_stack[texture_num++];
+mgCTexture *mgCTextureManager::SearchTexture(char *name) {
+    mgCTexture *slot;
+
+    if (texture_num >= texture_max) {
+        slot = NULL;
     } else {
-        texture = NULL;
+        slot = texture_stack[texture_num++];
     }
 
-    if (SearchTextureName(name, -1) != NULL) {
+    if (SearchTextureName(name, -1) != 0) {
         printf("%s is already used.\n", name);
     }
 
-    return texture;
+    return slot;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", SearchTexture__17mgCTextureManagerFPc);
-#endif
-#ifdef NONMATCHING
+
 mgCTexture *mgCTextureManager::GetTexture(char *name, int block) {
     return SearchTextureName(name, block);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetTexture__17mgCTextureManagerFPci);
-#endif
-#ifdef NONMATCHING
+
 mgCTextureBlock *mgCTextureManager::GetTextureBlock(int block) {
     if (block == MG_TEXTURE_BLOCK_FIX) {
         return &fix_block;
@@ -442,15 +696,14 @@ mgCTextureBlock *mgCTextureManager::GetTextureBlock(int block) {
 
     return &blocks[block];
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetTextureBlock__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
+
+#pragma global_optimizer off
+
 int mgCTextureManager::GetRemainVRAM(int block) {
     mgCTexture *texture;
-    int vram;
-    int zbuf_remain;
-    int size;
+    int         vram;
+    int         zbuf_remain;
+    int         size;
 
     if (block < 0 || block >= block_max) {
         return 0;
@@ -474,26 +727,27 @@ int mgCTextureManager::GetRemainVRAM(int block) {
 
     return vram_fix - vram;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetRemainVRAM__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
-mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **image, int width, int height, int bpp,
-                                            u_long128 *clut, u_long tex1, int swizzled) {
-    char full_name[0x20];
-    u_long128 *no_image[MG_TEXTURE_LEVEL_MAX];
+
+#pragma global_optimizer reset
+
+mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **image, int width,
+                                            int height, int bpp, u_long128 *clut, u_long tex1,
+                                            int swizzled) {
+    sceGsTex1       *lod;
+    char             full_name[0x20];
+    int              rest;
+    int              vram;
+    mgCTexture      *texture;
+    int              power;
+    int              psm;
     mgCTextureBlock *texture_block;
-    mgCTexture *texture;
-    sceGsTex1 *lod;
-    int psm;
-    int tw;
-    int th;
-    int tbw;
-    int power;
-    int i;
-    int level_blocks;
-    int last_level;
-    int vram;
+    int              tw;
+    int              th;
+    int              i;
+    int              tbw;
+    int              level_blocks;
+    int              last_level;
+    u_long128       *no_image[MG_TEXTURE_LEVEL_MAX];
 
     strcpy(full_name, name);
     strcat(full_name, name_suffix);
@@ -511,8 +765,8 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
     if (image == NULL) {
         image = no_image;
 
-        for (i = 0; i < MG_TEXTURE_LEVEL_MAX; i++) {
-            image[i] = NULL;
+        for (int k = 0; k < MG_TEXTURE_LEVEL_MAX; k++) {
+            image[k] = NULL;
         }
     }
 
@@ -525,20 +779,20 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
     texture->Initialize();
 
     switch (bpp) {
-        case 32:
-            psm = SCE_GS_PSMCT32;
-            break;
-        case 24:
-            psm = SCE_GS_PSMCT24;
-            break;
-        case 16:
-            psm = SCE_GS_PSMCT16;
+        case 4:
+            psm = SCE_GS_PSMT4;
             break;
         case 8:
             psm = SCE_GS_PSMT8;
             break;
-        case 4:
-            psm = SCE_GS_PSMT4;
+        case 16:
+            psm = SCE_GS_PSMCT16;
+            break;
+        case 24:
+            psm = SCE_GS_PSMCT24;
+            break;
+        case 32:
+            psm = SCE_GS_PSMCT32;
             break;
         default:
             return NULL;
@@ -547,8 +801,8 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
     tw = 0;
     th = 0;
 
-    for (power = width; power >= 2; power /= 2) {
-        tw++;
+    for (power = width; power >= 2; tw++) {
+        power /= 2;
     }
 
     for (power = 1, i = 0; i < tw; i++) {
@@ -559,8 +813,8 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
         tw++;
     }
 
-    for (power = height; power >= 2; power /= 2) {
-        th++;
+    for (power = height; power >= 2; th++) {
+        power /= 2;
     }
 
     for (power = 1, i = 0; i < th; i++) {
@@ -581,52 +835,65 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
         tbw = 1;
     }
 
-    // 24-bit pixels occupy 32 bits each in VRAM.
-    level_blocks = (bpp == 24 ? 32 : bpp) * width * height / 256 / 8;
+    level_blocks = bpp;
+
+    if (bpp == 24) {
+        level_blocks = 32;
+    }
+
+    level_blocks = level_blocks * (width * height) / 256 / 8;
     texture->image_blocks = 0;
     last_level = -1;
 
-    if (psm == SCE_GS_PSMT4 || psm == SCE_GS_PSMT8 || psm == SCE_GS_PSMCT16 || psm == SCE_GS_PSMCT32 ||
-        psm == SCE_GS_PSMCT24) {
-        for (i = 0; i < MG_TEXTURE_LEVEL_MAX; i++) {
-            if (image[i] == NULL) {
-                last_level = i - 1;
-                break;
-            }
-        }
-
-        for (i = 0; i < last_level + 1; i++) {
-            texture->image[i] = image[i];
-
-            if (image[i] != NULL) {
-                texture->image_blocks += level_blocks;
+    switch (psm) {
+        case SCE_GS_PSMCT24:
+        case SCE_GS_PSMCT32:
+        case SCE_GS_PSMCT16:
+        case SCE_GS_PSMT8:
+        case SCE_GS_PSMT4:
+            for (i = 0; i < MG_TEXTURE_LEVEL_MAX; i++) {
+                if (image[i] == NULL) {
+                    last_level = i - 1;
+                    break;
+                }
             }
 
-            level_blocks /= 4;
-        }
+            for (i = 0; i < last_level + 1; i++) {
+                texture->image[i] = image[i];
 
-        if (image[0] == NULL) {
-            texture->image_blocks = level_blocks;
-        }
+                if (image[i] != NULL) {
+                    texture->image_blocks += level_blocks;
+                }
 
-        if (psm == SCE_GS_PSMT8) {
-            texture->clut = clut;
-            texture->clut_size = MG_TEXTURE_CLUT_BLOCKS;
-            texture->tex0.value = SCE_GS_SET_TEX0(0, tbw, psm, tw, th, 1, 0, 0, 0, 0, 0, 1);
-        } else if (psm == SCE_GS_PSMT4) {
-            texture->clut = clut;
-            texture->clut_size = MG_TEXTURE_CLUT_BLOCKS;
-            texture->tex0.value = SCE_GS_SET_TEX0(0, tbw, psm, tw, th, 1, 0, 0, 0, 0, 0, 1);
-        } else {
-            texture->clut = NULL;
-            texture->tex0.value = SCE_GS_SET_TEX0(0, tbw, psm, tw, th, 1, 0, 0, 0, 0, 0, 0);
-        }
+                level_blocks /= 4;
+            }
+
+            if (image[0] == NULL) {
+                texture->image_blocks = level_blocks;
+            }
+
+            if (psm == SCE_GS_PSMT8) {
+                texture->clut = clut;
+                texture->clut_size = MG_TEXTURE_CLUT_BLOCKS;
+                texture->tex0.value = SCE_GS_SET_TEX0(0, tbw, psm, tw, th, 1, 0, 0, 0, 0, 0, 1);
+            } else if (psm == SCE_GS_PSMT4) {
+                texture->clut = clut;
+                texture->clut_size = MG_TEXTURE_CLUT_BLOCKS;
+                texture->tex0.value = SCE_GS_SET_TEX0(0, tbw, psm, tw, th, 1, 0, 0, 0, 0, 0, 1);
+            } else {
+                texture->clut = NULL;
+                texture->tex0.value = SCE_GS_SET_TEX0(0, tbw, psm, tw, th, 1, 0, 0, 0, 0, 0, 0);
+            }
+
+            break;
     }
 
     texture->vram_size = texture->image_blocks;
 
-    if (texture->vram_size % MG_TEXTURE_PAGE_BLOCKS != 0) {
-        texture->vram_size += MG_TEXTURE_PAGE_BLOCKS - texture->vram_size % MG_TEXTURE_PAGE_BLOCKS;
+    rest = texture->vram_size % MG_TEXTURE_PAGE_BLOCKS;
+
+    if (rest != 0) {
+        texture->vram_size += MG_TEXTURE_PAGE_BLOCKS - rest;
     }
 
     strcpy(texture->name, full_name);
@@ -635,21 +902,22 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
     texture->bpp = bpp;
     texture->block = block;
     texture->swizzled = swizzled;
-    *(u_long *)&texture->tex1 = SCE_GS_SET_TEX1(1, 0, 1, 1, 1, 0, 0);
+    texture->tex1_bits = SCE_GS_SET_TEX1(1, 0, 1, 1, 1, 0, 0);
 
     if (bpp > 0) {
         if (last_level > 0) {
-            *(u_long *)&texture->tex1 = SCE_GS_SET_TEX1(0, 2, 1, 5, 1, 0, -120);
+            texture->tex1_bits = SCE_GS_SET_TEX1(0, 2, 1, 5, 1, 0, -120);
 
             if (tex1 != 0) {
-                lod = (sceGsTex1 *)&tex1;
-                *(u_long *)&texture->tex1 = SCE_GS_SET_TEX1(0, last_level, 1, 5, 1, lod->L, lod->K);
+                lod = (sceGsTex1 *) &tex1;
+                texture->tex1_bits = SCE_GS_SET_TEX1(0, last_level, 1, 5, 1, lod->L, lod->K);
             }
         } else {
-            *(u_long *)&texture->tex1 = SCE_GS_SET_TEX1(0, 0, 1, 1, 1, 0, 0);
+            u_long plain = SCE_GS_SET_TEX1(0, 0, 1, 1, 1, 0, 0);
+            texture->tex1_bits = plain;
 
             if (tex1 != 0) {
-                *(u_long *)&texture->tex1 = SCE_GS_SET_TEX1(0, 0, 1, 1, 1, 0, 0);
+                texture->tex1_bits = plain;
             }
         }
     }
@@ -666,8 +934,9 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
             texture->tex0.CBP = vram;
         }
 
-        texture->tex0.TBP0 = vram - texture->vram_size;
-        vram_fix = vram - texture->vram_size;
+        vram -= texture->vram_size;
+        texture->tex0.TBP0 = vram;
+        vram_fix = vram;
     }
 
     if (mgGetPerformanceMeterFlag()) {
@@ -676,204 +945,146 @@ mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, u_long128 **i
 
     return texture;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", EnterTexture__17mgCTextureManagerFiPcPP1iiiP1Uli);
-#endif
-#ifdef NONMATCHING
-mgCTexture *mgCTextureManager::EnterTexture(int block, char *name, TM2_head *tm2, int swizzled, int no_image) {
-    char tag[5];
-    u_long128 *image[MG_TEXTURE_LEVEL_MAX];
-    u_long128 *clut;
-    u_char *level;
-    int width;
-    int height;
-    int bpp;
-    int i;
 
-    memcpy(tag, tm2->tag, 4);
-    tag[4] = '\0';
-    width = tm2->image_width;
-    height = tm2->image_height;
+mgCTexture *mgCTextureManager::EnterTexture(int id, char *name, TM2_head *head, int reload,
+                                            int no_image) {
+    u_char       magic[8];
+    u_long128   *images[4];
+    TM2_PICTURE *pic;
+    int          width;
+    int          height;
+    int          pixel_bits;
+    u_char      *clut;
+    u_char      *mip;
+    u_char      *first;
+    int          level;
 
-    switch (tm2->image_type) {
-        case TIM2_IDTEX8:
-            bpp = 8;
+    memcpy(magic, head, 4);
+    magic[4] = 0;
+    pic = &head->picture;
+    width = head->picture.width;
+    height = head->picture.height;
+
+    switch (head->picture.image_type) {
+        case 1:
+            pixel_bits = 0x10;
             break;
-        case TIM2_IDTEX4:
-            bpp = 4;
+        case 2:
+            pixel_bits = 0x18;
             break;
-        case TIM2_RGB32:
-            bpp = 32;
+        case 3:
+            pixel_bits = 0x20;
             break;
-        case TIM2_RGB24:
-            bpp = 24;
+        case 4:
+            pixel_bits = 4;
             break;
-        case TIM2_RGB16:
-            bpp = 16;
+        case 5:
+            pixel_bits = 8;
             break;
         default:
-            return NULL;
+            return 0;
     }
 
     clut = NULL;
 
-    for (i = 0; i < MG_TEXTURE_LEVEL_MAX; i++) {
-        image[i] = NULL;
+    for (int j = 0; j < 4; j++) {
+        images[j] = NULL;
     }
 
+    // The pixels follow the picture header; the palette follows every mip level.
     if (no_image == 0) {
-        // The pixels follow the picture header; the palette follows every mip level.
-        image[0] = (u_long128 *)((u_char *)&tm2->total_size + tm2->header_size);
+        images[0] = (u_long128 *) ((u_char *) pic + pic->header_size);
 
-        if (bpp <= 8) {
-            clut = (u_long128 *)((u_char *)image[0] + tm2->image_size);
+        if (pixel_bits <= 8) {
+            clut = (u_char *) images[0] + pic->image_size;
         }
 
-        if (tm2->mipmap_textures > 1) {
-            level = (u_char *)image[0] + tm2->mipmap_size[0];
+        if (pic->mipmap_count > 1) {
+            mip = (u_char *) images[0] + pic->mip_sizes[0];
 
-            for (i = 1; i < tm2->mipmap_textures; i++) {
-                image[i] = (u_long128 *)level;
-                level += tm2->mipmap_size[i];
+            for (level = 1; level < pic->mipmap_count; level++) {
+                images[level] = (u_long128 *) mip;
+                mip += pic->mip_sizes[level];
             }
         }
     }
 
-    if (swizzled != 0 && bpp == 8 && tm2->mipmap_textures == 1 && Conv32To8(width, height, (u_char *)image[0])) {
-        swizzled = 0;
+    if (reload != 0 && pixel_bits == 8 && pic->mipmap_count == 1) {
+        first = (u_char *) images[0];
+
+        if (Conv32To8(width, height, first) != 0) {
+            reload = 0;
+        }
     }
 
-    return EnterTexture(block, name, image, width, height, bpp, clut, tm2->tex1, swizzled);
+    return EnterTexture(id, name, images, width, height, pixel_bits, (u_long128 *) clut, pic->tex1,
+                        reload);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", EnterTexture__17mgCTextureManagerFiPcP8TM2_headii);
-#endif
-#ifdef NONMATCHING
-int mgCTextureManager::EnterIMGFile(u_char *img, int block, mgCMemory *stack, mgCEnterIMGInfo *info) {
-    mgIMG_FILE_HEADER *file = (mgIMG_FILE_HEADER *)img;
-    mgIMG_HEADER swap;
-    mgIMG_HEADER *entries;
-    mgIMG_HEADER *entry;
-    mgIMG1_HEADER *entry1;
-    mgCTexture *texture;
-    int not_im2;
-    int not_im3;
-    int spill;
-    int current_block;
-    int last_block_used;
-    int texture_block;
-    int swizzled;
-    int offset;
-    int i;
-    u_int a;
-    u_int b;
+
+static inline int FirstBlock(int block) { return block; }
+
+int mgCTextureManager::EnterIMGFile(u_char *img, int block, mgCMemory *stack,
+                                    mgCEnterIMGInfo *info) {
+    u_int              b;
+    mgIMG_HEADER      *entries;
+    mgIMG_HEADER      *entry;
+    mgIMG1_HEADER     *entry1;
+    mgCTexture        *texture;
+    int                is_im2;
+    int                is_im3;
+    int                spill;
+    int                current_block;
+    mgIMG_HEADER       swap;
+    int                last_block_used;
+    int                swizzled;
+    int                offset;
+    u_char            *data;
+    TM2_head          *tm2;
+    int                texture_block;
+    int                i;
+    u_int              a;
+    mgIMG_FILE_HEADER *file = (mgIMG_FILE_HEADER *) img;
 
     if (img == NULL) {
         return 0;
     }
 
+    is_im2 = 0;
+
     if (memcmp(img, "IM", 2) != 0) {
         return 0;
     }
 
-    not_im2 = memcmp(img, "IM2", 3);
-    not_im3 = memcmp(img, "IM3", 3);
+    if (memcmp(img, "IM2", 3) == 0) {
+        is_im2 = 1;
+    }
+
+    is_im3 = 0;
+
+    if (memcmp(img, "IM3", 3) == 0) {
+        is_im3 = 1;
+    }
 
     if (info != NULL) {
-        for (i = 0; i < MG_TEXTURE_IMG_GROUP_MAX; i++) {
-            info->block[i] = -1;
-            info->block_num[i] = 0;
+        for (a = 0; (int) a < MG_TEXTURE_IMG_GROUP_MAX; a++) {
+            info->block[a] = -1;
+            info->block_num[a] = 0;
         }
     }
 
+    current_block = FirstBlock(block);
     spill = 0;
-    current_block = block;
-    last_block_used = block;
+    last_block_used = current_block;
 
-    if (not_im3 == 0) {
-        entries = (mgIMG_HEADER *)(file + 1);
+    if (is_im3 == 0) {
+        entry1 = (mgIMG1_HEADER *) (file + 1);
 
-        // Order the pictures by group, leaving texture animation scripts where they are.
-        for (a = 0; a < file->num3 - 1; a++) {
-            for (b = a + 1; b < file->num3; b++) {
-                if (entries[a].block < 0) {
-                    entries[a].block = 0;
-                }
+        for (a = 0; a < file->num; entry1++, a++) {
+            texture = EnterTexture(current_block, entry1->name, (TM2_head *) (img + entry1->offset),
+                                   is_im2, 0);
 
-                if (entries[b].block < 0) {
-                    entries[b].block = 0;
-                }
-
-                if (entries[b].block < entries[a].block && entries[b].name[0] != '#') {
-                    memcpy(&swap, &entries[a], sizeof(mgIMG_HEADER));
-                    memcpy(&entries[a], &entries[b], sizeof(mgIMG_HEADER));
-                    memcpy(&entries[b], &swap, sizeof(mgIMG_HEADER));
-                }
-            }
-        }
-
-        entry = entries;
-
-        for (a = 0; a < file->num3; a++, entry++) {
-            offset = entry->offset;
-
-            if (entry->name[0] == '#') {
-                if (block >= 0 && stack != NULL) {
-                    LoadCFGFile((char *)img + offset, entry->size, stack, NULL);
-                }
-
-                continue;
-            }
-
-            swizzled = entry->swizzled;
-            texture_block = spill + block + entry->block;
-
-            if (info != NULL && info->block[entry->block] < 0) {
-                info->block[entry->block] = texture_block;
-                info->block_num[entry->block] = 1;
-            }
-
-            texture = EnterTexture(texture_block, entry->name, (TM2_head *)(img + offset), swizzled, entry->no_image);
-
-            if (texture != NULL) {
-                entry->swizzled = texture->swizzled;
-                texture->clamp = entry->clamp;
-
-                // A block out of VRAM passes the texture on to the following block.
-                if (texture_block < block_max - 1 && GetRemainVRAM(texture_block) < 0) {
-                    if (info != NULL && info->block[entry->block] >= 0) {
-                        info->block_num[entry->block]++;
-                    }
-
-                    spill++;
-                    blocks[texture->block].Delete(texture);
-                    texture->block++;
-
-                    if (texture->block < block_max) {
-                        blocks[texture->block].Add(texture);
-                    } else {
-                        if (texture_num > 0) {
-                            texture_stack[--texture_num] = texture;
-                        }
-
-                        texture = NULL;
-                    }
-
-                    printf("texture over %d:%s\n", block, texture->name);
-                }
-            }
-
-            if (texture != NULL && texture->block > last_block_used) {
-                last_block_used = texture->block;
-            }
-        }
-    } else {
-        entry1 = (mgIMG1_HEADER *)(file + 1);
-
-        for (a = 0; a < file->num; a++, entry1++) {
-            texture = EnterTexture(current_block, entry1->name, (TM2_head *)(img + entry1->offset), not_im2 == 0, 0);
-
-            if (texture != NULL && current_block < block_max - 1 && GetRemainVRAM(current_block) < 0) {
+            if (texture != NULL && current_block < block_max - 1 &&
+                GetRemainVRAM(current_block) < 0) {
                 current_block++;
                 spill++;
                 texture->block = current_block;
@@ -888,17 +1099,93 @@ int mgCTextureManager::EnterIMGFile(u_char *img, int block, mgCMemory *stack, mg
             info->block[0] = block;
             info->block_num[0] = spill + 1;
         }
+    } else {
+        entries = (mgIMG_HEADER *) (file + 1);
+
+        for (a = 0; a < file->num3 - 1; a++) {
+            for (b = a + 1; b < file->num3; b++) {
+                if (entries[a].block < 0) {
+                    entries[a].block = 0;
+                }
+
+                if (entries[b].block < 0) {
+                    entries[b].block = 0;
+                }
+
+                if (entries[a].block > entries[b].block && entries[b].name[0] != '#') {
+                    memcpy(&swap, &entries[a], sizeof(mgIMG_HEADER));
+                    memcpy(&entries[a], &entries[b], sizeof(mgIMG_HEADER));
+                    memcpy(&entries[b], &swap, sizeof(mgIMG_HEADER));
+                }
+            }
+        }
+
+        entry = entries;
+
+        for (a = 0; a < file->num3; entry++, a++) {
+            tm2 = (TM2_head *) (img + entry->offset);
+            data = img + entry->offset;
+
+            if (entry->name[0] == '#') {
+                if (block >= 0 && stack != NULL) {
+                    int cfg_size = entry->size;
+                    LoadCFGFile((char *) data, cfg_size, stack, NULL);
+                }
+            } else {
+                is_im2 = entry->swizzled;
+                texture_block = spill + (block + entry->block);
+
+                if (info != NULL && info->block[entry->block] < 0) {
+                    info->block[entry->block] = texture_block;
+                    info->block_num[entry->block] = 1;
+                }
+
+                texture = EnterTexture(texture_block, entry->name, tm2, is_im2,
+                                       entry->no_image);
+
+                if (texture != NULL) {
+                    entry->swizzled = texture->swizzled;
+                    texture->clamp = entry->clamp;
+                }
+
+                if (texture != NULL && texture_block < block_max - 1 && GetRemainVRAM(texture_block) < 0) {
+                    if (info != NULL && info->block[entry->block] >= 0) {
+                        info->block_num[entry->block]++;
+                    }
+
+                    spill++;
+                    blocks[texture->block].Delete(texture);
+                    texture->block++;
+
+                    if (texture->block < block_max) {
+                        blocks[texture->block].Add(texture);
+                    } else {
+                        if (texture_num > 0) {
+                            texture_num--;
+                            texture_stack[texture_num] = texture;
+                        }
+
+                        texture = NULL;
+                    }
+
+                    printf("texture over %d:%s\n", block, texture->name);
+                }
+
+                if (texture != NULL && texture->block > last_block_used) {
+                    last_block_used = texture->block;
+                }
+            }
+        }
     }
 
     return last_block_used - current_block;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", EnterIMGFile__17mgCTextureManagerFPUciP9mgCMemoryP15mgCEnterIMGInfo);
-#endif
-#ifdef NONMATCHING
+
 /**
+ *
  * Identifies the archive format of an IMG texture archive from its
  * signature, or gives MG_IMG_VERSION_NONE when the data is not one.
+ *
  */
 static int GetIMGVersion(char *img) {
     if (img == NULL) {
@@ -923,125 +1210,118 @@ static int GetIMGVersion(char *img) {
 
     return MG_IMG_VERSION_NONE;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetIMGVersion__FPc);
-#endif
-#ifdef NONMATCHING
+
 int mgGetIMGHeaderNum(char *img) {
-    mgIMG_FILE_HEADER *file = (mgIMG_FILE_HEADER *)img;
-    int version;
+    int *words = (int *) img;
 
-    if (img == NULL) {
+    if (words == NULL) {
         return 0;
     }
 
-    version = GetIMGVersion(img);
+    int version = GetIMGVersion(img);
 
-    if (version == MG_IMG_VERSION_NONE) {
+    if (version == 0) {
         return 0;
     }
 
-    if (version == MG_IMG_VERSION_IMG || version == MG_IMG_VERSION_IM2) {
-        return file->num;
+    if (version == 1 || version == 2) {
+        return words[1];
     }
 
-    if (version == MG_IMG_VERSION_IM3) {
-        return file->num3;
+    if (version == 3) {
+        return words[2];
     }
 
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", mgGetIMGHeaderNum__FPc);
-#endif
-#ifdef NONMATCHING
+
 mgIMG_HEADER mgGetIMGHeader(char *img, int index) {
     mgIMG_HEADER header;
-    mgIMG_FILE_HEADER *file = (mgIMG_FILE_HEADER *)img;
-    char *entry;
-    int version;
-    int num;
-    int stride;
-    int i;
-
+    int          version;
+    int          count;
+    int          stride;
+    int          i;
+    char        *entry;
+    char        *start;
     memset(&header, 0, sizeof(mgIMG_HEADER));
 
     if (img == NULL) {
         return header;
     }
 
+    entry = img;
     version = GetIMGVersion(img);
 
-    if (version == MG_IMG_VERSION_NONE) {
+    if (version == 0) {
         return header;
     }
 
-    entry = img;
-    num = 0;
+    count = 0;
     stride = 0;
 
-    if (version == MG_IMG_VERSION_IMG || version == MG_IMG_VERSION_IM2) {
-        entry = (char *)(file + 1);
-        num = file->num;
-        stride = sizeof(mgIMG1_HEADER);
+    if (version == 1 || version == 2) {
+        entry += 0x10;
+        count = *(int *) (img + 4);
+        stride = 0x30;
     }
 
-    if (version == MG_IMG_VERSION_IM3) {
-        entry = (char *)(file + 1);
-        num = file->num3;
-        stride = sizeof(mgIMG_HEADER);
+    if (version == 3) {
+        start = entry;
+        entry += 0x10;
+        count = *(int *) (start + 8);
+        stride = 0x40;
     }
 
-    for (i = 0; i < num; i++, entry += stride) {
-        if (index != i) {
-            continue;
+    for (i = 0; i < count; i++) {
+        if (index == i) {
+            switch (version) {
+                case 2:
+                    header.swizzled = 1;
+                case 1:
+                    memcpy(&header, entry, 0x20);
+                    header.offset = *(u_int *) (entry + 0x20);
+                    break;
+                case 3:
+                    header.name_copy = *(IMG_HEADER_NAME *) entry;
+                    header.unk_20 = *(u_int *) (entry + 0x20);
+                    header.offset = *(u_int *) (entry + 0x24);
+                    header.swizzled = *(u_int *) (entry + 0x28);
+                    header.block = *(u_int *) (entry + 0x2C);
+                    header.no_image = *(short *) (entry + 0x30);
+                    short *half = &header.unk_32;
+                    *half = *(short *) (entry + 0x32);
+                    header.size = *(int *) (entry + 0x34);
+                    header.clamp_bits = *(long long *) (entry + 0x38);
+                    break;
+            }
         }
 
-        switch (version) {
-            case MG_IMG_VERSION_IM3:
-                header = *(mgIMG_HEADER *)entry;
-                break;
-            case MG_IMG_VERSION_IM2:
-                header.swizzled = 1;
-            case MG_IMG_VERSION_IMG:
-                memcpy(header.name, entry, sizeof(header.name));
-                header.offset = ((mgIMG1_HEADER *)entry)->offset;
-                break;
-        }
+        entry += stride;
     }
 
     return header;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", mgGetIMGHeader__FPci);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::DeleteTexture(mgCTexture *texture) {
-    mgCTextureBlock *texture_block;
+    mgCTextureBlock *block;
 
-    if (texture == NULL) {
-        return;
+    if (texture != NULL) {
+        block = GetTextureBlock(texture->block);
+
+        if (block != NULL) {
+            DelHash(texture);
+            block->Delete(texture);
+
+            if (texture_num > 0) {
+                texture_num--;
+                texture_stack[texture_num] = texture;
+            }
+
+            texture->Initialize();
+        }
     }
-
-    texture_block = GetTextureBlock(texture->block);
-
-    if (texture_block == NULL) {
-        return;
-    }
-
-    DelHash(texture);
-    texture_block->Delete(texture);
-
-    if (texture_num > 0) {
-        texture_stack[--texture_num] = texture;
-    }
-
-    texture->Initialize();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", DeleteTexture__17mgCTextureManagerFP10mgCTexture);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::DeleteTexture(char *name, int block) {
     mgCTexture *texture = GetTexture(name, block);
 
@@ -1049,14 +1329,13 @@ void mgCTextureManager::DeleteTexture(char *name, int block) {
         DeleteTexture(texture);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", DeleteTexture__17mgCTextureManagerFPci);
-#endif
-#ifdef NONMATCHING
+
+#pragma global_optimizer off
+
 void mgCTextureManager::DeleteBlock(int block) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
-    mgCTexture *texture;
-    mgCTexture *next;
+    mgCTexture      *texture;
+    mgCTexture      *next;
 
     if (texture_block == NULL) {
         return;
@@ -1069,164 +1348,168 @@ void mgCTextureManager::DeleteBlock(int block) {
 
     texture_block->Initialize();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", DeleteBlock__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
-void mgCTextureManager::EndEnterTexture(int block) {
-    ReloadTexture(block, (u_int *)NULL);
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", EndEnterTexture__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
-int mgLoadImage(u_int *packet, int dbp, int dpsm, int dbw, u_long128 *image, int qwc, int x, int y, int w,
-                int h) {
-    u_long bitbltbuf = SCE_GS_SET_BITBLTBUF(0, 0, 0, dbp, dbw, dpsm);
-    u_long trxpos = SCE_GS_SET_TRXPOS(0, 0, x, y, 0);
-    u_long trxreg = SCE_GS_SET_TRXREG(w, h);
-    u_int *cursor;
-    int count;
 
+#pragma global_optimizer reset
+
+void mgCTextureManager::EndEnterTexture(int block) {
+    ReloadTexture(block, (u_int *) NULL);
+}
+
+int mgLoadImage(u_int *packet, int base, int format, int width, u_long128 *image, int quadwords,
+                int pos_x, int pos_y, int size_w, int size_h) {
+    u_int             *start = packet;
+    unsigned long long blt_buf;
+    unsigned long long trx_pos;
+    unsigned long long trx_reg;
+    int                chunk;
+    int                length;
     // The transfer setup: TEXFLUSH, BITBLTBUF, TRXPOS, TRXREG and TRXDIR as A+D pairs.
-    packet[0] = DMA_ID_CNT | 6;
+    packet[0] = 0x10000006;
     packet[1] = 0;
     packet[2] = 0;
-    packet[3] = VIF_DIRECT | 6;
+    packet[3] = 0x50000006;
     packet[4] = 5;
-    packet[5] = GIF_NREG_1;
-    packet[6] = SCE_GIF_PACKED_AD;
+    packet[5] = 0x10000000;
+    packet[6] = 0xE;
     packet[7] = 0;
     packet[8] = 0;
     packet[9] = 0;
-    packet[10] = SCE_GS_TEXFLUSH;
+    packet[10] = 0x3F;
     packet[11] = 0;
-    packet[12] = bitbltbuf;
-    packet[13] = bitbltbuf >> 32;
-    packet[14] = SCE_GS_BITBLTBUF;
+    blt_buf = ((long long) format << 56) | (((long long) base << 32) | ((long long) width << 48));
+    packet[12] = (int) (blt_buf & 0xFFFFFFFFULL);
+    packet[13] = (int) ((blt_buf >> 32) & 0xFFFFFFFFULL);
+    packet[14] = 0x50;
     packet[15] = 0;
-    packet[16] = trxpos;
-    packet[17] = trxpos >> 32;
-    packet[18] = SCE_GS_TRXPOS;
+    trx_pos = ((long long) pos_x << 32) | ((long long) pos_y << 48);
+    packet[16] = (u_int) (trx_pos & 0xFFFFFFFFULL);
+    packet[17] = (int) ((trx_pos >> 32) & 0xFFFFFFFFULL);
+    packet[18] = 0x51;
     packet[19] = 0;
-    packet[20] = trxreg;
-    packet[21] = trxreg >> 32;
-    packet[22] = SCE_GS_TRXREG;
+    trx_reg = size_w | ((long long) size_h << 32);
+    packet[20] = (u_int) (trx_reg & 0xFFFFFFFFULL);
+    packet[21] = (int) ((trx_reg >> 32) & 0xFFFFFFFFULL);
+    packet[22] = 0x52;
     packet[23] = 0;
-    packet[24] = SCE_GS_SET_TRXDIR(0);
+    packet[24] = 0;
     packet[25] = 0;
-    packet[26] = SCE_GS_TRXDIR;
+    packet[26] = 0x53;
     packet[27] = 0;
-    cursor = &packet[28];
-
     // The pixels follow by reference, in transfers of at most 0x4000 quadwords.
-    for (; qwc > 0; qwc -= 0x4000) {
-        count = 0x4000;
+    packet += 28;
 
-        if (qwc < 0x4000) {
-            count = qwc;
+    while (quadwords > 0) {
+        chunk = 0x4000;
+
+        if (quadwords < 0x4000) {
+            chunk = quadwords;
         }
 
-        cursor[0] = DMA_ID_CNT | 1;
-        cursor[1] = 0;
-        cursor[2] = 0;
-        cursor[3] = VIF_DIRECT | 1;
-        cursor[4] = count | GIF_EOP;
-        cursor[5] = GIF_FLG_IMAGE;
-        cursor[6] = 0;
-        cursor[7] = 0;
-        cursor[8] = count | DMA_ID_REF;
-        cursor[9] = (u_int)image;
-        cursor[10] = 0;
-        cursor[11] = count | VIF_DIRECT;
-        cursor += 12;
-        image += count;
+        packet[0] = 0x10000001;
+        packet[1] = 0;
+        packet[2] = 0;
+        packet[3] = 0x50000001;
+        packet[4] = chunk | 0x8000;
+        packet[5] = 0x08000000;
+        packet[6] = 0;
+        packet[7] = 0;
+        packet[8] = chunk | 0x30000000;
+        packet[9] = (uptr) image;
+        packet[10] = 0;
+        packet[11] = chunk | 0x50000000;
+        packet += 12;
+        image += chunk;
+        quadwords -= 0x4000;
     }
 
-    return cursor - packet;
+    length = packet - start;
+    return length;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", mgLoadImage__FPUiiiiP1iiiii);
-#endif
-#ifdef NONMATCHING
+
 /**
+ *
  * Writes the DMA chain flushing the GS texture cache, when given a
  * buffer; gives the quadwords it takes either way.
+ *
  */
-static int SetTexFlush_TagCnt(u_int *packet) {
-    u_long128 *cursor = (u_long128 *)packet;
-
-    if (packet != NULL) {
-        cursor[0] = texflush_dma[0];
-        cursor[1] = texflush_dma[1];
-        cursor[2] = texflush_dma[2];
+static int SetTexFlush_TagCnt(u_int *buffer) {
+    if (buffer == NULL) {
+        return 3;
     }
 
+    u_long128 *dst = (u_long128 *) buffer;
+    dst[0] = *(u_long128 *) &texflush_dma[0];
+    dst[1] = *(u_long128 *) &texflush_dma[0x10];
+    dst[2] = *(u_long128 *) &texflush_dma[0x20];
     return 3;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", SetTexFlush_TagCnt__FPUi);
-#endif
-#ifdef NONMATCHING
-void mgCTextureManager::ReloadTexture(int block, sceVif1Packet *packet) {
-    int loaded;
-    int qwc;
+
+#pragma global_optimizer off
+
+void mgCTextureManager::ReloadTexture(int index, sceVif1Packet *packet) {
+    int              previous;
+    u_int           *cursor;
+    u_int           *start;
     mgCTextureAnime *anime;
 
-    if (block < 0 || block >= block_max) {
+    if (index < 0 || index >= block_max) {
         last_block = -1;
         return;
     }
 
-    loaded = last_block;
+    previous = last_block;
 
     if (packet == NULL) {
         packet = mgVif1Packet;
     }
 
     sceVif1PkTerminate(packet);
-    qwc = ReloadTexture(block, packet->pCurrent);
-    sceVif1PkReserve(packet, qwc * 16 / 4);
+    cursor = *(u_int **) packet;
+    start = cursor;
+    cursor += ReloadTexture(index, cursor) * 4;
+    sceVif1PkReserve(packet, cursor - start);
 
-    if (loaded != block) {
-        anime = blocks[block].anime;
+    if (previous != index) {
+        mgCTextureBlock *base = blocks;
+        anime = ((mgCTextureBlock *) ((index << 4) + (uptr) base))->anime;
 
         if (anime != NULL) {
-            anime->TexAnime(block, packet);
+            // An 8-bit texture in the Z buffer's VRAM sits in the upper byte of each 32-bit pixel.
+            anime->TexAnime(index, packet);
         }
     }
 
-    last_block = block;
+    last_block = index;
+    // Swizzled 8-bit pixels are uploaded as a 32-bit image of half the size.
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", ReloadTexture__17mgCTextureManagerFiP13sceVif1Packet);
-#endif
-#ifdef NONMATCHING
+
+#pragma global_optimizer reset
+
 int mgCTextureManager::ReloadTexture(int block, u_int *packet) {
-    sceGsTex0 tex0;
+    sceGsTex0   tex0;
+    u_int      *start;
+    int         vram;
+    int         fix;
+    int         zbuf;
+    int         zbuf_size;
+    int         zbuf_end;
+    int         size;
+    int         to_zbuf;
+    int         level;
+    int         width;
+    int         height;
+    int         bpp;
     mgCTexture *texture;
-    u_int *cursor;
-    int vram;
-    int fix;
-    int zbuf;
-    int zbuf_size;
-    int zbuf_end;
-    int size;
-    int to_zbuf;
-    int width;
-    int height;
-    int bpp;
-    int level;
 
     if (packet != NULL && (block < 0 || block >= block_max)) {
         last_block = -1;
         return 0;
     }
 
-    cursor = packet;
+    start = packet;
 
-    if (cursor != NULL) {
-        cursor += SetTexFlush_TagCnt(cursor) * 4;
+    if (packet != NULL) {
+        packet += SetTexFlush_TagCnt(packet) * 4;
     }
 
     vram = vram_top;
@@ -1241,11 +1524,12 @@ int mgCTextureManager::ReloadTexture(int block, u_int *packet) {
             bpp = texture->bpp;
             to_zbuf = 0;
 
-            if (CheckCopyToZBufVram(texture, &size) && zbuf + size < zbuf_end) {
-                to_zbuf = 1;
+            if (CheckCopyToZBufVram(texture, &size)) {
+                if (zbuf + size < zbuf_end) {
+                    to_zbuf = 1;
+                }
             }
 
-            // An 8-bit texture in the Z buffer's VRAM sits in the upper byte of each 32-bit pixel.
             if (to_zbuf) {
                 texture->tex0.TBP0 = zbuf;
                 texture->tex0.PSM = SCE_GS_PSMT8H;
@@ -1266,7 +1550,6 @@ int mgCTextureManager::ReloadTexture(int block, u_int *packet) {
                 texture->tex0.CBP = fix;
             }
 
-            // Swizzled 8-bit pixels are uploaded as a 32-bit image of half the size.
             if (texture->swizzled != 0 && bpp == 8) {
                 width >>= 1;
                 height >>= 1;
@@ -1275,21 +1558,27 @@ int mgCTextureManager::ReloadTexture(int block, u_int *packet) {
                 tex0.TBW = tex0.TBW >> 1;
             }
 
-            if (cursor != NULL) {
-                cursor += ReloadCLUT(texture, cursor);
+            if (packet != NULL) {
+                packet += ReloadCLUT(texture, packet);
             }
 
-            for (level = 0; level < MG_TEXTURE_LEVEL_MAX && texture->image[level] != NULL; level++) {
+            for (level = 0; level < MG_TEXTURE_LEVEL_MAX; level++) {
+                u_long128 **image = ((mgCTexture *) ((level << 2) + (uptr) texture))->image;
+
+                if (*image == NULL) {
+                    break;
+                }
+
                 if (tex0.TBW == 0) {
                     tex0.TBW = 1;
                 }
 
-                if (cursor != NULL) {
-                    cursor += mgLoadImage(cursor, tex0.TBP0, tex0.PSM, tex0.TBW, texture->image[level],
-                                          bpp * width * height / 16 / 8, 0, 0, width, height);
+                if (packet != NULL) {
+                    packet += mgLoadImage(packet, tex0.TBP0, tex0.PSM, tex0.TBW, (u_long128 *) *image,
+                                          bpp * (width * height) / 16 / 8, 0, 0, width, height);
                 }
 
-                tex0.TBP0 = tex0.TBP0 + bpp * width * height / 256 / 8;
+                tex0.TBP0 = tex0.TBP0 + (u_short) (bpp * (width * height) / 256 / 8);
                 tex0.TBW = tex0.TBW >> 1;
                 width >>= 1;
                 height >>= 1;
@@ -1297,65 +1586,66 @@ int mgCTextureManager::ReloadTexture(int block, u_int *packet) {
         }
     }
 
-    if (cursor != NULL) {
-        cursor += SetTexFlush_TagCnt(cursor) * 4;
+    if (packet != NULL) {
+        packet += SetTexFlush_TagCnt(packet) * 4;
         last_block = block;
     }
 
-    return (cursor - packet) / 4;
+    return (packet - start) / 4;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", ReloadTexture__17mgCTextureManagerFiPUi);
-#endif
-#ifdef NONMATCHING
-// sceGsTex0::operator= is the compiler-generated copy assignment of the SDK type (sce/libgraph.h).
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", __as__9sceGsTex0FRC9sceGsTex0);
-#endif
-#ifdef NONMATCHING
-int mgCTextureManager::ReloadCLUT(mgCTexture *texture, u_int *packet) {
-    int words;
+
+sceGsTex0 &sceGsTex0::operator=(const sceGsTex0 &src) {
+    value = src.value;
+    return *this;
+}
+
+int mgCTextureManager::ReloadCLUT(mgCTexture *texture, u_int *buffer) {
+    int     result;
+    short   depth;
+    u_char *palette;
 
     if (texture == NULL) {
         return 0;
     }
 
-    if (texture->clut == NULL) {
+    palette = (u_char *) texture->clut;
+
+    if (palette == NULL) {
         return 0;
     }
 
-    words = 0;
+    result = 0;
+    depth = texture->bpp;
 
-    if (texture->bpp == 8) {
-        words = mgLoadImage(packet, texture->tex0.CBP, texture->tex0.CPSM, 1, texture->clut, 0x40, 0, 0, 16, 16);
-    } else if (texture->bpp == 4) {
-        words = mgLoadImage(packet, texture->tex0.CBP, texture->tex0.CPSM, 1, texture->clut, 4, 0, 0, 8, 2);
+    if (depth == 8) {
+        return mgLoadImage(buffer, texture->tex0.CBP, texture->tex0.CPSM, 1, (u_long128 *) palette,
+                           0x40, 0, 0, 0x10, 0x10);
     }
 
-    return words;
+    if (depth == 4) {
+        result = mgLoadImage(buffer, texture->tex0.CBP, texture->tex0.CPSM, 1, (u_long128 *) palette,
+                             4, 0, 0, 8, 2);
+    }
+
+    return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", ReloadCLUT__17mgCTextureManagerFP10mgCTexturePUi);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::ReloadCLUT(mgCTexture *texture, sceVif1Packet *packet) {
-    u_int *start;
     u_int *cursor;
+    u_int *start;
 
     if (packet == NULL) {
         packet = mgVif1Packet;
     }
 
     sceVif1PkTerminate(packet);
-    start = packet->pCurrent;
-    cursor = start + ReloadCLUT(texture, start);
+    cursor = *(u_int **) packet;
+    start = cursor;
+    cursor += ReloadCLUT(texture, cursor);
     cursor += SetTexFlush_TagCnt(cursor) * 4;
     sceVif1PkReserve(packet, cursor - start);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", ReloadCLUT__17mgCTextureManagerFP10mgCTextureP13sceVif1Packet);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::TexAnimeOn(int block, char *group_name) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
     mgCTextureAnime *anime;
@@ -1364,10 +1654,7 @@ void mgCTextureManager::TexAnimeOn(int block, char *group_name) {
         anime->Enable(anime->SearchGroupName(group_name));
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", TexAnimeOn__17mgCTextureManagerFiPc);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::TexAnimeOff(int block, char *group_name) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
     mgCTextureAnime *anime;
@@ -1376,10 +1663,7 @@ void mgCTextureManager::TexAnimeOff(int block, char *group_name) {
         anime->Disable(anime->SearchGroupName(group_name));
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", TexAnimeOff__17mgCTextureManagerFiPc);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::TexAnimeAllOff(int block) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
     mgCTextureAnime *anime;
@@ -1388,10 +1672,7 @@ void mgCTextureManager::TexAnimeAllOff(int block) {
         anime->DisableAll();
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", TexAnimeAllOff__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
+
 char **mgCTextureManager::GetGroupNameList(int block, int *num) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
     mgCTextureAnime *anime;
@@ -1409,10 +1690,7 @@ char **mgCTextureManager::GetGroupNameList(int block, int *num) {
     *num = MG_TEX_ANIME_GROUP_MAX;
     return anime->name;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetGroupNameList__17mgCTextureManagerFiPi);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::DeleteTexAnimeGroup(int block, int group) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
     mgCTextureAnime *anime;
@@ -1421,10 +1699,7 @@ void mgCTextureManager::DeleteTexAnimeGroup(int block, int group) {
         anime->DeleteGroup(group);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", DeleteTexAnimeGroup__17mgCTextureManagerFii);
-#endif
-#ifdef NONMATCHING
+
 void mgCTextureManager::DeleteTexAnime(int block) {
     mgCTextureBlock *texture_block = GetTextureBlock(block);
 
@@ -1432,151 +1707,136 @@ void mgCTextureManager::DeleteTexAnime(int block) {
         texture_block->anime = NULL;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", DeleteTexAnime__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
-mgCTextureAnime *mgCTextureManager::GetTexAnime(int block) {
-    mgCTextureBlock *texture_block = GetTextureBlock(block);
 
-    if (texture_block == NULL) {
-        return NULL;
+mgCTextureAnime *mgCTextureManager::GetTexAnime(int index) {
+    mgCTextureBlock *block = GetTextureBlock(index);
+
+    if (block != NULL) {
+        return block->anime;
     }
 
-    return texture_block->anime;
+    return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", GetTexAnime__17mgCTextureManagerFi);
-#endif
-#ifdef NONMATCHING
+
 /**
+ *
  * Reorders one block of 8-bit pixels stored in 32-bit page order back
  * into linear order.
+ *
  */
-static int BlockConv32to8(u_char *source, u_char *destination) {
-    // Each block is four columns of 64 bytes; odd columns use the second half of the table.
-    static u_char lut[128] = {
-        0,  36, 8,  44, 1,  37, 9,  45, 2,  38, 10, 46, 3,  39, 11, 47, 4,  32, 12, 40, 5,  33,
-        13, 41, 6,  34, 14, 42, 7,  35, 15, 43, 16, 52, 24, 60, 17, 53, 25, 61, 18, 54, 26, 62,
-        19, 55, 27, 63, 20, 48, 28, 56, 21, 49, 29, 57, 22, 50, 30, 58, 23, 51, 31, 59, 4,  32,
-        12, 40, 5,  33, 13, 41, 6,  34, 14, 42, 7,  35, 15, 43, 0,  36, 8,  44, 1,  37, 9,  45,
-        2,  38, 10, 46, 3,  39, 11, 47, 20, 48, 28, 56, 21, 49, 29, 57, 22, 50, 30, 58, 23, 51,
-        31, 59, 16, 52, 24, 60, 17, 53, 25, 61, 18, 54, 26, 62, 19, 55, 27, 63,
-    };
+// Each block is four columns of 64 bytes; odd columns use the second half of the table.
+static int BlockConv32to8(u_char *src, u_char *dst) {
     u_int column;
+    u_int texel;
     u_int row;
-    u_int pixel;
-    int lut_index;
-    int source_index;
+    int   lut_index;
+    int   src_index;
+    src_index = 0;
 
-    source_index = 0;
+    for (row = 0; row < 4; row++) {
+        lut_index = (row & 1) << 6;
 
-    for (column = 0; column < 4; column++) {
-        lut_index = (column & 1) * 64;
-
-        for (row = 0; row < 16; row++) {
-            for (pixel = 0; pixel < 4; pixel++) {
-                destination[lut[lut_index++]] = source[source_index++];
+        for (column = 0; column < 16; column++) {
+            for (texel = 0; texel < 4; texel++) {
+                u_char dst_index = lut_1246[lut_index];
+                lut_index++;
+                dst[dst_index] = src[src_index];
+                src_index++;
             }
         }
 
-        destination += 64;
+        dst += 0x40;
     }
 
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", BlockConv32to8__FPUcPUc);
-#endif
-#ifdef NONMATCHING
+
 /**
+ *
  * Reorders one page of 8-bit pixels stored in 32-bit page order back
  * into linear order, block by block.
+ *
  */
-static int PageConv32to8(int width, int height, u_char *source, u_char *destination) {
-    static int block_table8[32] = {
-        0, 1, 4,  5,  16, 17, 20, 21, 2,  3,  6,  7,  18, 19, 22, 23,
-        8, 9, 12, 13, 24, 25, 28, 29, 10, 11, 14, 15, 26, 27, 30, 31,
-    };
-    static int block_table32[32] = {
-        0, 1, 4,  5,  16, 17, 20, 21, 2,  3,  6,  7,  18, 19, 22, 23,
-        8, 9, 12, 13, 24, 25, 28, 29, 10, 11, 14, 15, 26, 27, 30, 31,
-    };
-    int block_column[32];
-    int block_row[32];
-    u_char work8[256];
-    u_char work32[256];
-    u_char *work_cursor;
-    u_char *source_cursor;
-    u_char *destination_cursor;
-    int entry;
-    int block_index;
-    int i;
-    int j;
-    int k;
+static int PageConv32to8(int width, int height, u_char *src, u_char *dst) {
+    int     block_column[32];
+    int     block_row[32];
+    u_char  block_out[0x100];
+    u_char  block_in[0x100];
+    int     index;
+    int     row;
+    int     column;
+    int     line;
+    int     blocks_wide;
+    u_char *block_ptr;
+    u_char *page_ptr;
+    int     blocks_high;
+    int     block;
 
-    entry = 0;
+    index = 0;
 
-    for (i = 0; i < 4; i++) {
-        for (j = 0; j < 8; j++) {
-            block_column[block_table32[entry]] = j;
-            block_row[block_table32[entry]] = i;
-            entry++;
+    for (row = 0; row < 4; row++) {
+        for (column = 0; column < 8; column++) {
+            int entry = block_table32_1267[index];
+            block_column[entry] = column;
+            block_row[entry] = row;
+            index++;
         }
     }
 
-    memset(work8, 0, sizeof(work8));
-    memset(work32, 0, sizeof(work32));
+    blocks_wide = width / 16;
+    blocks_high = height / 16;
+    memset(block_out, 0, sizeof(block_out));
+    memset(block_in, 0, sizeof(block_in));
 
-    for (i = 0; i < height / 16; i++) {
-        for (j = 0; j < width / 16; j++) {
-            block_index = block_table8[j + i * (width / 16)];
-            work_cursor = work32;
-            source_cursor = source + block_column[block_index] * 32 + block_row[block_index] * 2048;
+    for (row = 0; row < blocks_high; row++) {
+        for (column = 0; column < blocks_wide; column++) {
+            block = block_table8_1266[column + row * blocks_wide];
+            block_ptr = block_in;
+            page_ptr = src + (block_row[block] << 11) + (block_column[block] << 5);
 
-            for (k = 0; k < 8; k++) {
-                memcpy(work_cursor, source_cursor, 32);
-                work_cursor += 32;
-                source_cursor += 256;
+            for (line = 0; line < 8; line++) {
+                memcpy(block_ptr, page_ptr, 0x20);
+                block_ptr += 0x20;
+                page_ptr += 0x100;
             }
 
-            BlockConv32to8(work32, work8);
-            work_cursor = work8;
-            destination_cursor = destination + j * 16 + i * 2048;
+            BlockConv32to8(block_in, block_out);
+            block_ptr = block_out;
+            page_ptr = dst + (row << 11) + column * 0x10;
 
-            for (k = 0; k < 16; k++) {
-                memcpy(destination_cursor, work_cursor, 16);
-                work_cursor += 16;
-                destination_cursor += 128;
+            for (line = 0; line < 0x10; line++) {
+                memcpy(page_ptr, block_ptr, 0x10);
+                block_ptr += 0x10;
+                page_ptr += 0x80;
             }
         }
     }
 
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", PageConv32to8__FiiPUcPUc);
-#endif
-#ifdef NONMATCHING
+
 /**
+ *
  * Converts 8-bit pixels stored in 32-bit page order back into linear
  * order in place; gives 0 when the image is too large to convert.
+ *
  */
 static int Conv32To8(int width, int height, u_char *image) {
     static u_char conv_work[0x10000];
-    u_char work8[0x2000];
-    u_char work32[0x2000];
-    u_char *source_cursor;
-    u_char *work_cursor;
-    u_char *destination_cursor;
-    int size;
-    int pages_x;
-    int pages_y;
-    int row_bytes;
-    int row_count;
-    int i;
-    int j;
-    int k;
+    u_char        work8[0x2000];
+    u_char        work32[0x2000];
+    int           k;
+    int           pages_x;
+    int           row_count;
+    int           row_bytes;
+    int           j;
+    int           i;
+    int           pages_y;
+    u_char       *source_cursor;
+    int           size;
+    u_char       *work_cursor;
+    int           page_width;
+    u_char       *destination_cursor;
 
     size = width * height;
 
@@ -1589,11 +1849,13 @@ static int Conv32To8(int width, int height, u_char *image) {
     pages_x = (width - 1) / 128 + 1;
     pages_y = (height - 1) / 64 + 1;
 
+    page_width = 128;
+    row_bytes = 256;
+
     if (pages_x == 1) {
         row_bytes = width * 2;
     } else {
-        width = 128;
-        row_bytes = 256;
+        width = page_width;
     }
 
     if (pages_y == 1) {
@@ -1605,7 +1867,7 @@ static int Conv32To8(int width, int height, u_char *image) {
 
     for (i = 0; i < pages_y; i++) {
         for (j = 0; j < pages_x; j++) {
-            source_cursor = image + row_bytes * j + i * pages_x * row_bytes * row_count;
+            source_cursor = image + i * (pages_x * (row_bytes * row_count)) + row_bytes * j;
             work_cursor = work32;
 
             for (k = 0; k < row_count; k++) {
@@ -1615,7 +1877,7 @@ static int Conv32To8(int width, int height, u_char *image) {
             }
 
             PageConv32to8(128, 64, work32, work8);
-            destination_cursor = conv_work + width * j + i * pages_x * width * 64;
+            destination_cursor = conv_work + i * (pages_x * (width * 64)) + width * j;
             work_cursor = work8;
 
             for (k = 0; k < height; k++) {
@@ -1629,24 +1891,3 @@ static int Conv32To8(int width, int height, u_char *image) {
     memcpy(image, conv_work, size);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_texture", Conv32To8__FiiPUc);
-#endif
-
-// Initialised data (.data)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", texflush_dma__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", lut_1246__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", block_table8_1266__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", block_table32_1267__DATA);
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_497__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_629__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_866__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_867__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_868__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_869__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_texture", at_884__DATA);
-
-// Uninitialised data (.bss)
-INCLUDE_BSS(conv_work_1306, 0x10000);

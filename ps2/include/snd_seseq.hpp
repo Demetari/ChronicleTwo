@@ -2,6 +2,8 @@
 
 #include "common.h"
 
+#include "mg_memory.hpp"
+
 /**
  * @file
  * Declares the sound-effect sequencer: Standard MIDI File data converted
@@ -9,11 +11,11 @@
  * trigger, stop and modulate sound effects track by track.
  */
 
-class mgCMemory;
-
 /**
+ *
  * MIDI status bytes, with the channel nibble cleared, that a sound-effect
  * sequence handles.
+ *
  */
 enum sndMIDI_STATUS {
     SND_MIDI_NOTE_OFF = 0x80,    /**< Note off: key, velocity. */
@@ -26,14 +28,18 @@ enum sndMIDI_STATUS {
 };
 
 /**
+ *
  * MIDI meta event types the sequence loader recognises.
+ *
  */
 enum sndMIDI_META {
     SND_MIDI_META_END_OF_TRACK = 0x2F, /**< End of track: stops loading. */
 };
 
 /**
+ *
  * MIDI controller numbers a sound-effect sequence acts on.
+ *
  */
 enum sndMIDI_CTRL {
     SND_MIDI_CTRL_VOLUME = 7,      /**< Track volume. */
@@ -43,7 +49,9 @@ enum sndMIDI_CTRL {
 };
 
 /**
+ *
  * Values of the loop marker controller.
+ *
  */
 enum sndMIDI_LOOP {
     SND_MIDI_LOOP_START = 0, /**< Marks the event the sequence loops back to. */
@@ -51,20 +59,25 @@ enum sndMIDI_LOOP {
 };
 
 /**
+ *
  * One channel event of a sound-effect sequence, as converted from a
  * Standard MIDI File track.
+ *
  */
 struct sndSeSeqEvent {
     s16 delta;  /**< Ticks to wait after the previous event. */
-    u8 status;  /**< MIDI status byte with channel, or 0 for the terminating event. */
-    u8 unk_3;
-    s8 data[2]; /**< MIDI data bytes; unused bytes are left undefined. */
+    u8  status; /**< MIDI status byte with channel, or 0 for the terminating event. */
+    u8  unk_3;
+    s8  data[2]; /**< MIDI data bytes; unused bytes are left undefined. */
 };
+
 STATIC_ASSERT(sizeof(sndSeSeqEvent) == 0x6);
 
 /**
+ *
  * Sounding note of a sequence track, kept so that it can be stopped and
  * have its volume, pan and pitch updated.
+ *
  */
 struct sndSeSeqVoice {
     s8 active; /**< Non-zero while the note is playing. */
@@ -73,33 +86,40 @@ struct sndSeSeqVoice {
     s8 se_id;  /**< Sound effect ID the note was started with. */
 
     /**
+     *
      * Creates the voice as silent.
+     *
      */
     sndSeSeqVoice() { active = 0; }
 };
+
 STATIC_ASSERT(sizeof(sndSeSeqVoice) == 0x4);
 
 /**
+ *
  * Sound-effect sequence converted from a format 0 Standard MIDI File:
  * its event list and playback rate.
+ *
  */
 class sndCSeSeqData {
 public:
-    char *name;             /**< Name of the sequence. */
-    int tick_rate;          /**< Ticks the sequence advances per second. */
-    int event_num;          /**< Number of entries in the event list, the terminating event included. */
-    sndSeSeqEvent *event;   /**< Event list, ending in an event with status 0, or NULL when none is loaded. */
+    char          *name;      /**< Name of the sequence. */
+    int            tick_rate; /**< Ticks the sequence advances per second. */
+    int            event_num; /**< Number of entries in the event list, the terminating event included. */
+    sndSeSeqEvent *event;     /**< Event list, ending in an event with status 0, or NULL when none is loaded. */
 
     /**
+     *
      * Creates the sequence with no events.
      *
      * @mangled __ct__13sndCSeSeqDataFv
      * @address 0x18F4B0
      * @size 0x30
      */
-    sndCSeSeqData() { Initialize(); }
+    sndCSeSeqData();
 
     /**
+     *
      * Clears the event list and resets the tick rate.
      *
      * @mangled Initialize__13sndCSeSeqDataFv
@@ -109,6 +129,7 @@ public:
     void Initialize();
 
     /**
+     *
      * Converts a format 0 Standard MIDI File into the event list, allocated
      * from the stack region of the given memory manager.
      *
@@ -118,31 +139,37 @@ public:
      */
     void LoadSMF(char *smf, int size, mgCMemory *memory);
 };
+
 STATIC_ASSERT(sizeof(sndCSeSeqData) == 0x10);
 
 /**
+ *
  * Channel state of a sound-effect sequence: controller values and the
  * note it is sounding.
+ *
  */
 class sndTrack {
 public:
-    s8 vol;                  /**< Volume controller value. */
-    s8 expression;           /**< Expression controller value. */
-    s8 prog;                 /**< Current program. */
-    s8 pan;                  /**< Pan controller value. */
-    s8 bend_lsb;             /**< Pitch bend low seven bits. */
-    s8 bend_msb;             /**< Pitch bend high seven bits. */
-    s8 se_id;                /**< Sound effect ID new notes are started with. */
-    s8 unk_7;
-    int voice_num;           /**< Number of usable entries of voice. */
+    s8            vol;        /**< Volume controller value. */
+    s8            expression; /**< Expression controller value. */
+    s8            prog;       /**< Current program. */
+    s8            pan;        /**< Pan controller value. */
+    s8            bend_lsb;   /**< Pitch bend low seven bits. */
+    s8            bend_msb;   /**< Pitch bend high seven bits. */
+    s8            se_id;      /**< Sound effect ID new notes are started with. */
+    s8            unk_7;
+    int           voice_num; /**< Number of usable entries of voice. */
     sndSeSeqVoice voice[1];  /**< Notes the track is sounding. */
 
     /**
+     *
      * Creates the track with default controller values.
+     *
      */
     sndTrack() { Initialize(); }
 
     /**
+     *
      * Resets the controllers to their defaults and silences every voice.
      *
      * @mangled Initialize__8sndTrackFv
@@ -152,6 +179,7 @@ public:
     void Initialize();
 
     /**
+     *
      * Finds the active voice playing a key with a program, or NULL when
      * none is.
      *
@@ -162,6 +190,7 @@ public:
     sndSeSeqVoice *SaerchVoice(int prog, int key);
 
     /**
+     *
      * Finds a silent voice, or NULL when every voice is active.
      *
      * @mangled GetEmptyVoice__8sndTrackFv
@@ -171,6 +200,7 @@ public:
     sndSeSeqVoice *GetEmptyVoice();
 
     /**
+     *
      * Claims a voice for a key on the current program, returning non-zero
      * when the key is now held and the sound effect should be started.
      *
@@ -178,9 +208,10 @@ public:
      * @address 0x18D8F0
      * @size 0x80
      */
-    int NoteOn(int key, int velocity);
+    int NoteOn(int note, int velocity);
 
     /**
+     *
      * Releases the voice holding a key on the current program, returning
      * non-zero when one was found and its sound effect should be stopped.
      *
@@ -191,6 +222,7 @@ public:
     int NoteOff(int key, int velocity);
 
     /**
+     *
      * Stores a volume, expression or pan controller value, returning
      * non-zero.
      *
@@ -201,6 +233,7 @@ public:
     int CtrlChg(int ctrl, int value);
 
     /**
+     *
      * Selects the program new notes are started with, returning zero.
      *
      * @mangled ProgChg__8sndTrackFi
@@ -210,6 +243,7 @@ public:
     int ProgChg(int prog);
 
     /**
+     *
      * Stores the pitch bend, returning non-zero.
      *
      * @mangled PitchBend__8sndTrackFii
@@ -218,29 +252,33 @@ public:
      */
     int PitchBend(int msb, int lsb);
 };
+
 STATIC_ASSERT(sizeof(sndTrack) == 0x10);
 
 /**
+ *
  * Player of one sound-effect sequence on a sound port, driving each MIDI
  * channel of the sequence as a track of sound effects.
+ *
  */
 class sndCSeSeq {
 public:
-    int port;                  /**< Sound driver port the sound effects play on. */
-    int bank;                  /**< Bank the sound effects are taken from. */
+    int            port;       /**< Sound driver port the sound effects play on. */
+    int            bank;       /**< Bank the sound effects are taken from. */
     sndCSeSeqData *data;       /**< Sequence being played, or NULL when the player is free. */
     sndSeSeqEvent *event;      /**< Next event to process, or NULL before playback starts. */
-    int tick;                  /**< Ticks elapsed since playback started. */
-    int wait;                  /**< Ticks elapsed since the previous event was processed. */
-    int vol;                   /**< Volume applied to every track, 0 to 127. */
-    int loop_tick;             /**< Value of tick at the loop start marker. */
+    int            tick;       /**< Ticks elapsed since playback started. */
+    int            wait;       /**< Ticks elapsed since the previous event was processed. */
+    int            vol;        /**< Volume applied to every track, 0 to 127. */
+    int            loop_tick;  /**< Value of tick at the loop start marker. */
     sndSeSeqEvent *loop_event; /**< Loop start controller event to revisit. */
-    int loop;                  /**< Non-zero once the loop end marker has been reached during a step. */
-    int pause;                 /**< Non-zero keeps Step from advancing the sequence. */
-    int track_num;             /**< Number of tracks in use. */
-    sndTrack track[8];         /**< Track of each MIDI channel. */
+    int            loop;       /**< Non-zero once the loop end marker has been reached during a step. */
+    int            pause;      /**< Non-zero keeps Step from advancing the sequence. */
+    int            track_num;  /**< Number of tracks in use. */
+    sndTrack       track[8];   /**< Track of each MIDI channel. */
 
     /**
+     *
      * Creates an idle player.
      *
      * @mangled __ct__9sndCSeSeqFv
@@ -250,6 +288,7 @@ public:
     sndCSeSeq() { Initialize(); }
 
     /**
+     *
      * Detaches the sequence and resets the volume and every track, giving
      * the tracks consecutive sound effect IDs.
      *
@@ -260,6 +299,7 @@ public:
     void Initialize();
 
     /**
+     *
      * Gives the tracks consecutive sound effect IDs starting from a base.
      *
      * @mangled SetSeID__9sndCSeSeqFi
@@ -269,6 +309,7 @@ public:
     void SetSeID(int id);
 
     /**
+     *
      * Advances the tick counters by the ticks that pass in a number of
      * frames.
      *
@@ -279,6 +320,7 @@ public:
     void Count(float frames);
 
     /**
+     *
      * Stops every sounding note and detaches the sequence.
      *
      * @mangled Stop__9sndCSeSeqFv
@@ -288,6 +330,7 @@ public:
     void Stop();
 
     /**
+     *
      * Advances the sequence by a number of frames, processing every event
      * that falls due, returning non-zero when the player is free or the
      * sequence has ended.
@@ -299,6 +342,7 @@ public:
     int Step(float frames);
 
     /**
+     *
      * Returns non-zero when a track number is in range.
      *
      * @mangled chk_trk__9sndCSeSeqFi
@@ -308,6 +352,7 @@ public:
     int chk_trk(int trk);
 
     /**
+     *
      * Starts a key on a track's current program, or releases it when the
      * velocity is zero.
      *
@@ -318,6 +363,7 @@ public:
     void NoteOn(int trk, int key, int velocity);
 
     /**
+     *
      * Stops a key on a track's current program.
      *
      * @mangled NoteOff__9sndCSeSeqFiii
@@ -327,6 +373,7 @@ public:
     void NoteOff(int trk, int key, int velocity);
 
     /**
+     *
      * Stops every sounding note on every track.
      *
      * @mangled AllNoteOff__9sndCSeSeqFv
@@ -336,6 +383,7 @@ public:
     void AllNoteOff();
 
     /**
+     *
      * Stops every sounding note on a track.
      *
      * @mangled TrackNoteOff__9sndCSeSeqFi
@@ -345,6 +393,7 @@ public:
     void TrackNoteOff(int trk);
 
     /**
+     *
      * Applies a control change to a track and updates the volume or pan of
      * its sounding notes.
      *
@@ -355,6 +404,7 @@ public:
     void CtrlChg(int trk, int ctrl, int value);
 
     /**
+     *
      * Applies a program change to a track.
      *
      * @mangled ProgChg__9sndCSeSeqFii
@@ -364,6 +414,7 @@ public:
     void ProgChg(int trk, int prog);
 
     /**
+     *
      * Applies a pitch bend to a track and updates the pitch of its sounding
      * notes.
      *
@@ -374,6 +425,7 @@ public:
     void PitchBend(int trk, int msb, int lsb);
 
     /**
+     *
      * Sends a track's volume, scaled by its expression and the player
      * volume, to its sounding notes.
      *
@@ -384,6 +436,7 @@ public:
     void SendVol(int trk);
 
     /**
+     *
      * Sends a track's pan to its sounding notes.
      *
      * @mangled SendPan__9sndCSeSeqFi
@@ -393,6 +446,7 @@ public:
     void SendPan(int trk);
 
     /**
+     *
      * Sends a track's pitch bend to its sounding notes.
      *
      * @mangled SendPitch__9sndCSeSeqFi
@@ -401,4 +455,5 @@ public:
      */
     void SendPitch(int trk);
 };
+
 STATIC_ASSERT(sizeof(sndCSeSeq) == 0xB0);

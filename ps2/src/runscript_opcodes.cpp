@@ -1,1945 +1,1578 @@
 #include "common.h"
+#include "mw_runtime.h"
+
 #include "runscript_opcodes.hpp"
+#include <libvu0.h>
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <libvu0.h>
 
 #include "actionchara.hpp"
 #include "cameracontrol.hpp"
+#include "character.hpp"
 #include "colprim.hpp"
 #include "dataread.hpp"
 #include "dng_effect.hpp"
+#include "dng_hud.hpp"
 #include "dng_main.hpp"
-#include "dng_object.hpp"
 #include "effscript.hpp"
 #include "event_func.hpp"
-#include "gameutil.hpp"
+#include "gamepad.hpp"
+#include "mainloop.hpp"
+#include "maintex.hpp"
 #include "map.hpp"
 #include "mapparts.hpp"
-#include "mdslist.hpp"
-#include "mg_camera.hpp"
-#include "mg_drawenv.hpp"
+#include "menucommon.hpp"
 #include "mg_frame.hpp"
 #include "mg_math.hpp"
 #include "mg_memory.hpp"
+#include "mg_texture.hpp"
+#include "mglib.hpp"
 #include "monster.hpp"
 #include "nd_meswin.hpp"
+#include "object.hpp"
+#include "runscript.hpp"
 #include "savedata.hpp"
 #include "scenesnd.hpp"
 #include "snd_mngr.hpp"
+#include "sound.hpp"
 #include "userdata.hpp"
 
-#ifdef NONMATCHING
-static CScene *nowScene; /**< Scene of the running monster. */
-static ACTION_DAMAGE *LastCInfo2; /**< Last damage entry created by the monster script. */
-
-static int _NORMAL_VECTOR(RS_STACKDATA *args, int argc);
-static int _COPY_VECTOR(RS_STACKDATA *args, int argc);
-static int _ADD_VECTOR(RS_STACKDATA *args, int argc);
-static int _SUB_VECTOR(RS_STACKDATA *args, int argc);
-static int _SCALE_VECTOR(RS_STACKDATA *args, int argc);
-static int _DIV_VECTOR(RS_STACKDATA *args, int argc);
-static int _ANGLE_CMP(RS_STACKDATA *args, int argc);
-static int _ANGLE_LIMIT(RS_STACKDATA *args, int argc);
-static int _SQRT(RS_STACKDATA *args, int argc);
-static int _ATAN2F(RS_STACKDATA *args, int argc);
-static int _ND_TEST(RS_STACKDATA *args, int argc);
-static int _GET_DIST_VECTOR(RS_STACKDATA *args, int argc);
-static int _GET_DIST_VECTOR2(RS_STACKDATA *args, int argc);
-static int _CALC_IP_CIRCLE_LINE(RS_STACKDATA *args, int argc);
-static int _GET_ANGLE_INNER(RS_STACKDATA *args, int argc);
-static int _MY_SE_PLAY(RS_STACKDATA *args, int argc);
-static int _MY_SE_STOP(RS_STACKDATA *args, int argc);
-static int _MONS_SE_PLAY(RS_STACKDATA *args, int argc);
-static int _MONS_SE_STOP(RS_STACKDATA *args, int argc);
-static int _MONS_SE_LOOP(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_NEXT_REF(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_FOLLOW(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_NEXT_POS(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_MODE(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_SPEED(RS_STACKDATA *args, int argc);
-static int _CAMERA_QUAKE(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_CTRL_PARAM1(RS_STACKDATA *args, int argc);
-static int _SET_CAMERA_CTRL_PARAM2(RS_STACKDATA *args, int argc);
-static int _RESET_CAMERA_CTRL_PARAM(RS_STACKDATA *args, int argc);
-static int _GET_RND(RS_STACKDATA *args, int argc);
-static int _GET_RNDF(RS_STACKDATA *args, int argc);
-static int _V_PUSH(RS_STACKDATA *args, int argc);
-static int _V_POP(RS_STACKDATA *args, int argc);
-static int _GET_MONSTER_NUM(RS_STACKDATA *args, int argc);
-static int _GET_MONSTER_INDEX(RS_STACKDATA *args, int argc);
-static int _GET_MONSTER_ID(RS_STACKDATA *args, int argc);
-static int _GET_USERID(RS_STACKDATA *args, int argc);
-static int _GET_USER_MONS_ID(RS_STACKDATA *args, int argc);
-static int _RESET_TIMER(RS_STACKDATA *args, int argc);
-static int _GET_TIMER(RS_STACKDATA *args, int argc);
-static int _CREATE_MONSTER(RS_STACKDATA *args, int argc);
-static int _RUN_EVENT_SCRIPT(RS_STACKDATA *args, int argc);
-static int _GET_FRAME_POS(RS_STACKDATA *args, int argc);
-static int _GET_OBJ_POS(RS_STACKDATA *args, int argc);
-static int _GET_MAPOBJ_POS(RS_STACKDATA *args, int argc);
-static int _SET_PAUSE(RS_STACKDATA *args, int argc);
-static int _CHECK_PAUSE(RS_STACKDATA *args, int argc);
-static int _GET_BIT_FLAG(RS_STACKDATA *args, int argc);
-static int _SET_BIT_FLAG(RS_STACKDATA *args, int argc);
-static int _GET_ATT_TYPE(RS_STACKDATA *args, int argc);
-static int _GET_USER_ATTR(RS_STACKDATA *args, int argc);
-static int _TRANS_RESERV_IMG(RS_STACKDATA *args, int argc);
-static int _GET_STS_ATTR(RS_STACKDATA *args, int argc);
-static int _V_PUSH2(RS_STACKDATA *args, int argc);
-static int _V_POP2(RS_STACKDATA *args, int argc);
-static int _SET_LOCKON_MODE(RS_STACKDATA *args, int argc);
-static int _SET_MOTION_BLUR(RS_STACKDATA *args, int argc);
-static int _GET_EVENT_INFO(RS_STACKDATA *args, int argc);
-static int _MONS_VOL_CTRL(RS_STACKDATA *args, int argc);
-static int _GET_DIST(RS_STACKDATA *args, int argc);
-static int _SEARCH_AREA(RS_STACKDATA *args, int argc);
-static int _SEARCH_AREA2(RS_STACKDATA *args, int argc);
-static int _GET_PLACE_POS(RS_STACKDATA *args, int argc);
-static int _SET_PLACE_POS(RS_STACKDATA *args, int argc);
-static int _GET_INDEX_POS(RS_STACKDATA *args, int argc);
-static int _GET_POS(RS_STACKDATA *args, int argc);
-static int _SET_POS(RS_STACKDATA *args, int argc);
-static int _GET_ROT(RS_STACKDATA *args, int argc);
-static int _SET_ROT(RS_STACKDATA *args, int argc);
-static int _SET_NEXT_ROT(RS_STACKDATA *args, int argc);
-static int _SET_NEXT_POS(RS_STACKDATA *args, int argc);
-static int _CHK_MOVE_END(RS_STACKDATA *args, int argc);
-static int _RESET_MOVE(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_POS(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_DIST(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_ANGLE(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_REF_POS(RS_STACKDATA *args, int argc);
-static int _GET_REF_DIR(RS_STACKDATA *args, int argc);
-static int _GET_REFANGLE_POS(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_ROT(RS_STACKDATA *args, int argc);
-static int _GET_REF_ANGLE(RS_STACKDATA *args, int argc);
-static int _GET_HIGH(RS_STACKDATA *args, int argc);
-static int _GET_NEAR_MONS_POS(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_OLD_POS(RS_STACKDATA *args, int argc);
-static int _GET_TARGET_SPEED(RS_STACKDATA *args, int argc);
-static int _CALC_MOVE_NEXT_POS(RS_STACKDATA *args, int argc);
-static int _GET_POSREF_ANGLE(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_POS(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_ROT(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_DIST(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_ANGLE(RS_STACKDATA *args, int argc);
-static int _GET_REF_ROT(RS_STACKDATA *args, int argc);
-static int _GET_REF_ROT2(RS_STACKDATA *args, int argc);
-static int _FLYING_SEARCH_AREA(RS_STACKDATA *args, int argc);
-static int _GET_HIGH2(RS_STACKDATA *args, int argc);
-static int _GET_RANGE_MONS_ID(RS_STACKDATA *args, int argc);
-static int _GET_ENTRY_OBJ_POS(RS_STACKDATA *args, int argc);
-static int _SET_OBJ(RS_STACKDATA *args, int argc);
-static int _SET_BODY(RS_STACKDATA *args, int argc);
-static int _SET_DMG(RS_STACKDATA *args, int argc);
-static int _SET_DMG2(RS_STACKDATA *args, int argc);
-static int _LINK_MAP_TO_OBJECT(RS_STACKDATA *args, int argc);
-static int _LINK_OBJECT_TO_PIECE(RS_STACKDATA *args, int argc);
-static int _LOAD_EFFECT_SCRIPT(RS_STACKDATA *args, int argc);
-static int _SET_SCOOP(RS_STACKDATA *args, int argc);
-static int _LOAD_RESERV_IMG(RS_STACKDATA *args, int argc);
-static int _SET_PRIORITY_LIMMIT(RS_STACKDATA *args, int argc);
-static int _SET_MODEL_LIGHT_SWITCH(RS_STACKDATA *args, int argc);
-static int _SET_MODEL_LIGHT_COLOR(RS_STACKDATA *args, int argc);
-static int _SET_ALPHA(RS_STACKDATA *args, int argc);
-static int _SET_SCALE(RS_STACKDATA *args, int argc);
-static int _SET_INDEX_ALPHA(RS_STACKDATA *args, int argc);
-static int _SET_PALLET_ANIM(RS_STACKDATA *args, int argc);
-static int _RESET_PALLET_ANIM(RS_STACKDATA *args, int argc);
-static int _SET_ATTRIB(RS_STACKDATA *args, int argc);
-static int _SET_STATUS(RS_STACKDATA *args, int argc);
-static int _SET_INT_FLAG(RS_STACKDATA *args, int argc);
-static int _SET_ACT_STATUS(RS_STACKDATA *args, int argc);
-static int _SET_MUTEKI(RS_STACKDATA *args, int argc);
-static int _SET_GRAVITY(RS_STACKDATA *args, int argc);
-static int _SET_COLLISION(RS_STACKDATA *args, int argc);
-static int _GET_GEKIRIN(RS_STACKDATA *args, int argc);
-static int _GET_PRIORITY(RS_STACKDATA *args, int argc);
-static int _SET_CLIP_DIST(RS_STACKDATA *args, int argc);
-static int _SET_PIYORI_MARK(RS_STACKDATA *args, int argc);
-static int _CHECK_PIYORI(RS_STACKDATA *args, int argc);
-static int _GET_SCALE(RS_STACKDATA *args, int argc);
-static int _GET_MONS_WIDTH(RS_STACKDATA *args, int argc);
-static int _BLOW_START(RS_STACKDATA *args, int argc);
-static int _SET_DEAD_START(RS_STACKDATA *args, int argc);
-static int _SET_DEAD_OFF(RS_STACKDATA *args, int argc);
-static int _SET_SHROW_END(RS_STACKDATA *args, int argc);
-static int _GET_BASE_ATTACK(RS_STACKDATA *args, int argc);
-static int _SET_DEF_RATE(RS_STACKDATA *args, int argc);
-static int _SET_MONSTER_LIFE(RS_STACKDATA *args, int argc);
-static int _GET_MONSTER_LIFE(RS_STACKDATA *args, int argc);
-static int _GET_NO_DAMAGE_CNT(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_LIFEI(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_LIFEF(RS_STACKDATA *args, int argc);
-static int _SET_ACTIVE_MONS_LIFEI(RS_STACKDATA *args, int argc);
-static int _SET_ACTIVE_MONS_LIFEF(RS_STACKDATA *args, int argc);
-static int _GET_ACTIVE_MONS_MAX_LIFE(RS_STACKDATA *args, int argc);
-static int _SET_DAMAGE_SCORE(RS_STACKDATA *args, int argc);
-static int _GET_MONS_GRADE(RS_STACKDATA *args, int argc);
-static int _SET_ESCAPE_RATE(RS_STACKDATA *args, int argc);
-static int _SET_GUARD_RATE(RS_STACKDATA *args, int argc);
-static int _SET_EXT_PARAM_RATE(RS_STACKDATA *args, int argc);
-static int _GET_BOSS_FLAG(RS_STACKDATA *args, int argc);
-static int _SET_INDEXOBJ_SIZE(RS_STACKDATA *args, int argc);
-static int _GET_INDEXOBJ_SIZE(RS_STACKDATA *args, int argc);
-static int _RESET_MOTION(RS_STACKDATA *args, int argc);
-static int _SET_MOS(RS_STACKDATA *args, int argc);
-static int _CHECK_MOS_END(RS_STACKDATA *args, int argc);
-static int _NOW_MOS_WAIT(RS_STACKDATA *args, int argc);
-static int _GET_MOS_STATUS(RS_STACKDATA *args, int argc);
-static int _ESM_CREATE(RS_STACKDATA *args, int argc);
-static int _ESM_FINISH(RS_STACKDATA *args, int argc);
-static int _ESM_DELETE(RS_STACKDATA *args, int argc);
-static int _ESM_SET_VECT1(RS_STACKDATA *args, int argc);
-static int _ESM_GET_VECT1(RS_STACKDATA *args, int argc);
-static int _ESM_SET_VECT2(RS_STACKDATA *args, int argc);
-static int _ESM_GET_VECT2(RS_STACKDATA *args, int argc);
-static int _ESM_SET_TARGET_ID(RS_STACKDATA *args, int argc);
-static int _ESM_GET_TARGET_ID(RS_STACKDATA *args, int argc);
-static int _ESM_SET_USER_ID(RS_STACKDATA *args, int argc);
-static int _ESM_GET_USER_ID(RS_STACKDATA *args, int argc);
-static int _ESM_SET_VALUE(RS_STACKDATA *args, int argc);
-static int _SW_EFFECT(RS_STACKDATA *args, int argc);
-static int _ESM_GET_NOTUESD_TEXB(RS_STACKDATA *args, int argc);
-static int _ESM_ADD_TEXB(RS_STACKDATA *args, int argc);
-static int _SHOT_ROCKET_LAUNCHER(RS_STACKDATA *args, int argc);
-static int _ESM_ALL_CLEAR(RS_STACKDATA *args, int argc);
-static int _SET_MAPOBJ_SHOW(RS_STACKDATA *args, int argc);
-
-static int (*ext_func[256])(RS_STACKDATA *, int); /**< External functions indexed by script number. */
+/**
+ *
+ * Scene used by the active monster's script callbacks.
+ *
+ */
+static CScene *nowScene;
 
 /**
- * Associates monster-script function numbers with their handlers.
+ *
+ * Monster whose script callbacks are running.
+ *
  */
-static RS_EXTFUNC_INFO ext_func_info[] = {
-    { _NORMAL_VECTOR, 0 },
-    { _COPY_VECTOR, 1 },
-    { _ADD_VECTOR, 2 },
-    { _SUB_VECTOR, 3 },
-    { _SCALE_VECTOR, 4 },
-    { _DIV_VECTOR, 5 },
-    { _ANGLE_CMP, 6 },
-    { _ANGLE_LIMIT, 7 },
-    { _SQRT, 8 },
-    { _ATAN2F, 9 },
-    { _ND_TEST, 10 },
-    { _GET_DIST_VECTOR, 11 },
-    { _GET_DIST_VECTOR2, 12 },
-    { _CALC_IP_CIRCLE_LINE, 13 },
-    { _GET_ANGLE_INNER, 14 },
-    { _MY_SE_PLAY, 21 },
-    { _MY_SE_STOP, 22 },
-    { _MONS_SE_PLAY, 23 },
-    { _MONS_SE_STOP, 24 },
-    { _MONS_SE_LOOP, 65 },
-    { _SET_CAMERA_NEXT_REF, 25 },
-    { _SET_CAMERA_FOLLOW, 26 },
-    { _SET_CAMERA_NEXT_POS, 27 },
-    { _SET_CAMERA_MODE, 28 },
-    { _SET_CAMERA_SPEED, 29 },
-    { _CAMERA_QUAKE, 30 },
-    { _SET_CAMERA_CTRL_PARAM1, 31 },
-    { _SET_CAMERA_CTRL_PARAM2, 32 },
-    { _RESET_CAMERA_CTRL_PARAM, 33 },
-    { _GET_RND, 35 },
-    { _GET_RNDF, 36 },
-    { _V_PUSH, 37 },
-    { _V_POP, 38 },
-    { _GET_MONSTER_NUM, 39 },
-    { _GET_MONSTER_INDEX, 40 },
-    { _GET_MONSTER_ID, 41 },
-    { _GET_USERID, 42 },
-    { _GET_USER_MONS_ID, 43 },
-    { _RESET_TIMER, 44 },
-    { _GET_TIMER, 45 },
-    { _CREATE_MONSTER, 46 },
-    { _RUN_EVENT_SCRIPT, 47 },
-    { _GET_FRAME_POS, 48 },
-    { _GET_OBJ_POS, 49 },
-    { _GET_MAPOBJ_POS, 50 },
-    { _SET_PAUSE, 51 },
-    { _CHECK_PAUSE, 52 },
-    { _GET_BIT_FLAG, 53 },
-    { _SET_BIT_FLAG, 54 },
-    { _GET_ATT_TYPE, 55 },
-    { _GET_USER_ATTR, 56 },
-    { _TRANS_RESERV_IMG, 57 },
-    { _GET_STS_ATTR, 58 },
-    { _V_PUSH2, 59 },
-    { _V_POP2, 60 },
-    { _SET_LOCKON_MODE, 61 },
-    { _SET_MOTION_BLUR, 62 },
-    { _GET_EVENT_INFO, 64 },
-    { _MONS_VOL_CTRL, 66 },
-    { _GET_DIST, 70 },
-    { _SEARCH_AREA, 71 },
-    { _SEARCH_AREA2, 108 },
-    { _GET_PLACE_POS, 72 },
-    { _SET_PLACE_POS, 73 },
-    { _GET_INDEX_POS, 74 },
-    { _GET_POS, 75 },
-    { _SET_POS, 76 },
-    { _GET_ROT, 77 },
-    { _SET_ROT, 78 },
-    { _SET_NEXT_ROT, 79 },
-    { _SET_NEXT_POS, 80 },
-    { _CHK_MOVE_END, 81 },
-    { _RESET_MOVE, 82 },
-    { _GET_TARGET_POS, 83 },
-    { _GET_TARGET_DIST, 84 },
-    { _GET_TARGET_ANGLE, 85 },
-    { _GET_TARGET_REF_POS, 86 },
-    { _GET_REF_DIR, 87 },
-    { _GET_REFANGLE_POS, 88 },
-    { _GET_TARGET_ROT, 89 },
-    { _GET_REF_ANGLE, 90 },
-    { _GET_HIGH, 91 },
-    { _GET_NEAR_MONS_POS, 92 },
-    { _GET_TARGET_OLD_POS, 93 },
-    { _GET_TARGET_SPEED, 94 },
-    { _CALC_MOVE_NEXT_POS, 95 },
-    { _GET_POSREF_ANGLE, 96 },
-    { _GET_ACTIVE_MONS_POS, 97 },
-    { _GET_ACTIVE_MONS_ROT, 98 },
-    { _GET_ACTIVE_MONS_DIST, 99 },
-    { _GET_ACTIVE_MONS_ANGLE, 100 },
-    { _GET_REF_ROT, 101 },
-    { _GET_REF_ROT2, 102 },
-    { _FLYING_SEARCH_AREA, 103 },
-    { _GET_HIGH2, 104 },
-    { _GET_RANGE_MONS_ID, 105 },
-    { _GET_ENTRY_OBJ_POS, 106 },
-    { _SET_OBJ, 110 },
-    { _SET_BODY, 111 },
-    { _SET_DMG, 112 },
-    { _SET_DMG2, 113 },
-    { _LINK_MAP_TO_OBJECT, 114 },
-    { _LINK_OBJECT_TO_PIECE, 115 },
-    { _LOAD_EFFECT_SCRIPT, 116 },
-    { _SET_SCOOP, 117 },
-    { _LOAD_RESERV_IMG, 118 },
-    { _SET_PRIORITY_LIMMIT, 119 },
-    { _SET_MODEL_LIGHT_SWITCH, 120 },
-    { _SET_MODEL_LIGHT_COLOR, 121 },
-    { _SET_ALPHA, 122 },
-    { _SET_SCALE, 123 },
-    { _SET_INDEX_ALPHA, 124 },
-    { _SET_PALLET_ANIM, 125 },
-    { _RESET_PALLET_ANIM, 126 },
-    { _SET_ATTRIB, 127 },
-    { _SET_STATUS, 128 },
-    { _SET_INT_FLAG, 129 },
-    { _SET_ACT_STATUS, 130 },
-    { _SET_MUTEKI, 131 },
-    { _SET_GRAVITY, 132 },
-    { _SET_COLLISION, 133 },
-    { _GET_GEKIRIN, 134 },
-    { _GET_PRIORITY, 135 },
-    { _SET_CLIP_DIST, 136 },
-    { _SET_PIYORI_MARK, 137 },
-    { _CHECK_PIYORI, 138 },
-    { _GET_SCALE, 139 },
-    { _GET_MONS_WIDTH, 140 },
-    { _BLOW_START, 150 },
-    { _SET_DEAD_START, 151 },
-    { _SET_DEAD_OFF, 152 },
-    { _SET_SHROW_END, 153 },
-    { _GET_BASE_ATTACK, 160 },
-    { _SET_DEF_RATE, 161 },
-    { _SET_MONSTER_LIFE, 162 },
-    { _GET_MONSTER_LIFE, 163 },
-    { _GET_NO_DAMAGE_CNT, 164 },
-    { _GET_ACTIVE_MONS_LIFEI, 165 },
-    { _GET_ACTIVE_MONS_LIFEF, 166 },
-    { _SET_ACTIVE_MONS_LIFEI, 167 },
-    { _SET_ACTIVE_MONS_LIFEF, 168 },
-    { _GET_ACTIVE_MONS_MAX_LIFE, 169 },
-    { _SET_DAMAGE_SCORE, 170 },
-    { _GET_MONS_GRADE, 171 },
-    { _SET_ESCAPE_RATE, 173 },
-    { _SET_GUARD_RATE, 172 },
-    { _SET_EXT_PARAM_RATE, 174 },
-    { _GET_BOSS_FLAG, 175 },
-    { _SET_INDEXOBJ_SIZE, 176 },
-    { _GET_INDEXOBJ_SIZE, 177 },
-    { _RESET_MOTION, 180 },
-    { _SET_MOS, 182 },
-    { _CHECK_MOS_END, 183 },
-    { _NOW_MOS_WAIT, 184 },
-    { _GET_MOS_STATUS, 185 },
-    { _ESM_CREATE, 191 },
-    { _ESM_FINISH, 192 },
-    { _ESM_DELETE, 193 },
-    { _ESM_SET_VECT1, 194 },
-    { _ESM_GET_VECT1, 195 },
-    { _ESM_SET_VECT2, 196 },
-    { _ESM_GET_VECT2, 197 },
-    { _ESM_SET_TARGET_ID, 198 },
-    { _ESM_GET_TARGET_ID, 199 },
-    { _ESM_SET_USER_ID, 200 },
-    { _ESM_GET_USER_ID, 201 },
-    { _ESM_SET_VALUE, 202 },
-    { _SW_EFFECT, 203 },
-    { _ESM_GET_NOTUESD_TEXB, 204 },
-    { _ESM_ADD_TEXB, 205 },
-    { _SHOT_ROCKET_LAUNCHER, 206 },
-    { _ESM_ALL_CLEAR, 207 },
-    { _SET_MAPOBJ_SHOW, 63 },
-    { NULL, -1 }
-};
-#endif
+CActiveMonster *nowMonster;
 
-// Code (.text)
-#ifdef NONMATCHING
-void CMonsterMan::RunScript(int no) {
-    s16 program;
+/**
+ *
+ * Damage entry returned by the most recent monster damage callback.
+ *
+ */
+static ACTION_DAMAGE *LastCInfo2;
+
+/**
+ *
+ * Monster script callback dispatch table indexed by external function number.
+ *
+ */
+static int (*ext_func[RS_MONSTER_EXT_LIMIT])(RS_STACKDATA *, int);
+
+/**
+ *
+ * Distance and identifier of a script range entry.
+ *
+ */
+struct RangeEntry {
+    float distance; /**< Range distance. */
+    int   id;       /**< Entry identifier. */
+};
+
+void CMonsterMan::RunScript(int index) {
+    int script;
 
     nowScene = scene;
-    nowMonster = active[no];
+    nowMonster = active[index];
+
     if (nowMonster != NULL) {
-        program = nowMonster->req_prog;
-        if (program != MONSTER_PROG_RUNNING) {
-            if (nowMonster->mons_script.check_program(program)) {
-                nowMonster->mons_script.run(program);
-                nowMonster->now_prog = program;
+        script = nowMonster->req_prog;
+
+        if (script != -1) {
+            if (nowMonster->mons_script.check_program(script) != 0) {
+                nowMonster->mons_script.run(script);
+                nowMonster->now_prog = script;
                 nowMonster->req_prog = MONSTER_PROG_RUNNING;
             }
         } else {
             nowMonster->mons_script.resume();
-            if (nowMonster->mons_script.end) {
+
+            if (nowMonster->mons_script.end != 0) {
                 nowMonster->req_prog = MONSTER_PROG_MAIN;
             }
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", RunScript__11CMonsterManFi);
-#endif
 
 /**
- * Reads an integer argument, converting a float value.
+ *
+ * Reads a script number as an integer, converting a floating point value when needed.
+ *
  */
-static int GetStackInt(RS_STACKDATA *data) {
-    if (data->type == RS_FLOAT) {
-        return (int)data->f;
+static int GetStackInt(RS_STACKDATA *stack) {
+    if (stack->type == RS_FLOAT) {
+        return (int) stack->val.f;
     }
-    return data->i;
+
+    return stack->val.i;
 }
 
 /**
- * Reads a float argument, converting an integer value.
+ *
+ * Reads a script number as a float, converting an integer value when needed.
+ *
  */
-static float GetStackFloat(RS_STACKDATA *data) {
-    if (data->type == RS_INT) {
-        return (float)data->i;
+static float GetStackFloat(RS_STACKDATA *stack) {
+    if (stack->type == RS_INT) {
+        return (float) stack->val.i;
     }
-    return data->f;
+
+    return stack->val.f;
 }
 
 /**
- * Reads a string argument.
+ *
+ * Reads the string pointer held in a script stack slot.
+ *
  */
-static char *GetStackString(RS_STACKDATA *data) {
-    return data->s;
+static char *GetStackString(RS_STACKDATA *stack) {
+    return stack->val.s;
 }
 
 /**
- * Stores an int through an argument that references a stack slot.
+ *
+ * Writes an integer through a script output reference.
+ *
  */
-static void SetStack(RS_STACKDATA *data, int value) {
-    if (data->type == RS_PTR) {
-        data->p->i = value;
-    }
-}
-
-/**
- * Stores a float through an argument that references a stack slot.
- */
-static void SetStack(RS_STACKDATA *data, float value) {
-    if (data->type == RS_PTR) {
-        data->p->f = value;
+static void SetStack(RS_STACKDATA *stack, int value) {
+    if (stack->type == RS_PTR) {
+        stack->val.p->val.i = value;
     }
 }
 
 /**
- * Reads three components and advances the argument pointer.
+ *
+ * Writes a floating point value through a script output reference.
+ *
  */
-static void GetStackVector(float *vector, RS_STACKDATA **stack) {
-    vector[0] = GetStackFloat((*stack)++);
-    vector[1] = GetStackFloat((*stack)++);
-    vector[2] = GetStackFloat((*stack)++);
-    vector[3] = 1.0f;
+static void SetStack(RS_STACKDATA *stack, float value) {
+    if (stack->type == RS_PTR) {
+        stack->val.p->val.f = value;
+    }
 }
 
 /**
- * Stores three components and advances the argument pointer.
+ *
+ * Reads three numeric script arguments into a homogeneous position vector.
+ *
  */
-static void SetStackVector(float *vector, RS_STACKDATA **stack) {
-    SetStack((*stack)++, vector[0]);
-    SetStack((*stack)++, vector[1]);
-    SetStack((*stack)++, vector[2]);
+static void GetStackVector(float *vec, RS_STACKDATA **stack) {
+    vec[0] = GetStackFloat((*stack)++);
+    vec[1] = GetStackFloat((*stack)++);
+    vec[2] = GetStackFloat((*stack)++);
+    vec[3] = 1.0f;
 }
 
-#ifdef NONMATCHING
 /**
- * Stores the square root of a script argument.
+ *
+ * Writes three vector components through script output arguments.
+ *
  */
-static int _SQRT(RS_STACKDATA *args, int argc) {
-    float value;
+static void SetStackVector(float *vec, RS_STACKDATA **stack) {
+    SetStack((*stack)++, vec[0]);
+    SetStack((*stack)++, vec[1]);
+    SetStack((*stack)++, vec[2]);
+}
 
-    value = GetStackFloat(args++);
-    SetStack(args, (float)sqrt(value));
+/**
+ *
+ * Writes the square root of a script argument to an output slot.
+ *
+ */
+int _SQRT(RS_STACKDATA *stack, int argument_count) {
+    float value = GetStackFloat(stack++);
+    SetStack(stack, (float) sqrt(value));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SQRT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the angle of two script arguments.
+ *
+ * Writes the angle of two script arguments to an output slot.
+ *
  */
-static int _ATAN2F(RS_STACKDATA *args, int argc) {
-    float y;
-    float x;
-
-    y = GetStackFloat(args++);
-    x = GetStackFloat(args++);
-    SetStack(args, atan2f(y, x));
+int _ATAN2F(RS_STACKDATA *stack, int argument_count) {
+    float y = GetStackFloat(stack++);
+    float x = GetStackFloat(stack++);
+    SetStack(stack, atan2f(y, x));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ATAN2F__FP12RS_STACKDATAi);
-#endif
 
-s32 _ND_TEST(RS_STACKDATA *stack, int argc) {
+/**
+ *
+ * Accepts the test opcode without changing script state.
+ *
+ */
+int _ND_TEST(RS_STACKDATA *stack, int argc) {
     return 1;
 }
-#ifdef NONMATCHING
-/**
- * Stores the rotation of the running monster's target.
- */
-static int _GET_TARGET_ROT(RS_STACKDATA *args, int argc) {
-    CCharacter2  *target;
-    sceVu0FVECTOR rotation;
 
-    if (argc != 3) {
+/**
+ *
+ * Writes the current target character rotation to three output slots.
+ *
+ */
+int _GET_TARGET_ROT(RS_STACKDATA *stack, int argument_count) {
+    float        pos[4];
+    CCharacter2 *target;
+
+    if (argument_count != 3) {
         return 0;
     }
+
     target = nowScene->GetCharacter(nowMonster->target_no);
+
     if (target == NULL) {
         return 0;
     }
-    target->GetRotation(rotation);
-    SetStack(args++, rotation[0]);
-    SetStack(args++, rotation[1]);
-    SetStack(args, rotation[2]);
+
+    target->GetRotation(pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_ROT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the running monster's monster id.
+ *
+ * Writes the active monster instance identifier to an output slot.
+ *
  */
-static int _GET_MONSTER_INDEX(RS_STACKDATA *args, int argc) {
-    SetStack(args, (int)nowMonster->monster_id);
+int _GET_MONSTER_INDEX(RS_STACKDATA *stack, int argument_count) {
+    SetStack(stack, nowMonster->monster_id);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MONSTER_INDEX__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the running monster's life as an integer or a fraction of its maximum.
+ *
+ * Sets the active monster life from an absolute value or fraction of maximum life.
+ *
  */
-static int _SET_MONSTER_LIFE(RS_STACKDATA *args, int argc) {
+int _SET_MONSTER_LIFE(RS_STACKDATA *stack, int argument_count) {
     int life;
 
-    switch (args->type) {
+    switch (stack->type) {
         case RS_INT:
-            life = GetStackInt(args);
+            life = GetStackInt(stack);
             break;
         case RS_FLOAT:
-            life = (int)(nowMonster->max_life * GetStackFloat(args));
+            life = fptosi((float) nowMonster->max_life * GetStackFloat(stack));
             break;
         default:
             return 0;
     }
+
     if (life < 0) {
         life = 0;
     }
-    if (life > nowMonster->max_life) {
+
+    if (nowMonster->max_life < life) {
         life = nowMonster->max_life;
     }
+
     nowMonster->life = life;
-    if (life > 0) {
+
+    if (0 < life) {
         nowMonster->state = ACTIVE_MONSTER_LIVE;
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MONSTER_LIFE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the running monster's chara type.
+ *
+ * Writes the active monster character type to an output slot.
+ *
  */
-static int _GET_USERID(RS_STACKDATA *args, int argc) {
-    SetStack(args, (int)nowMonster->chara_type);
+int _GET_USERID(RS_STACKDATA *stack, int argument_count) {
+    SetStack(stack, nowMonster->chara_type);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_USERID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the running monster's refer no.
+ *
+ * Writes the active monster reference number to an output slot.
+ *
  */
-static int _GET_MONSTER_ID(RS_STACKDATA *args, int argc) {
-    SetStack(args, (int)nowMonster->refer_no);
+int _GET_MONSTER_ID(RS_STACKDATA *stack, int argument_count) {
+    SetStack(stack, nowMonster->refer_no);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MONSTER_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Resets the running monster's motion.
+ *
+ * Resets the active monster motion.
+ *
  */
-static int _RESET_MOTION(RS_STACKDATA *args, int argc) {
+int _RESET_MOTION(RS_STACKDATA *, int) {
     nowMonster->ResetMotion();
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _RESET_MOTION__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the position of the monster of a given index.
+ *
+ * Finds an active monster by instance identifier and writes its position.
+ *
  */
-static int _GET_INDEX_POS(RS_STACKDATA *args, int argc) {
-    int             index;
-    int             count;
-    int             slot;
+int _GET_INDEX_POS(RS_STACKDATA *stack, int argument_count) {
+    int             index = GetStackInt(stack++);
+    int             count = ActiveMonster->GetMonsterNum(-1.0f);
+    int             i;
+    float           pos[4];
     CActiveMonster *monster;
-    sceVu0FVECTOR   position;
 
-    index = GetStackInt(args++);
-    count = ActiveMonster->GetMonsterNum(-1.0f);
-    for (slot = 0; slot < count; slot++) {
-        monster = ActiveMonster->active[slot];
+    for (i = 0; i < count; i++) {
+        monster = ActiveMonster->active[i];
+
         if (monster->monster_id == index) {
-            monster->GetPosition(position);
-            SetStack(args++, position[0]);
-            SetStack(args++, position[1]);
-            SetStack(args, position[2]);
+            monster->GetPosition(pos);
+            SetStack(stack++, pos[0]);
+            SetStack(stack++, pos[1]);
+            SetStack(stack, pos[2]);
             return 1;
         }
     }
+
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_INDEX_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the camera's next reference point.
+ *
+ * Disables active camera control and sets its next focus point.
+ *
  */
-static int _SET_CAMERA_NEXT_REF(RS_STACKDATA *args, int argc) {
+int _SET_CAMERA_NEXT_REF(RS_STACKDATA *stack,
+                         int           argument_count) {
     CCameraControl *camera;
     float           x;
     float           y;
     float           z;
 
-    camera = (CCameraControl *)nowScene->GetCamera(nowScene->active_camera);
+    camera = (CCameraControl *) nowScene->GetCamera(nowScene->active_camera);
+
     if (camera == NULL) {
         return 0;
     }
+
     camera->FollowOff();
     camera->ControlOff();
-    x = GetStackFloat(args++);
-    y = GetStackFloat(args++);
-    z = GetStackFloat(args);
+    x = GetStackFloat(stack++);
+    y = GetStackFloat(stack++);
+    z = GetStackFloat(stack);
     camera->SetNextRef(x, y, z);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_NEXT_REF__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the running monster's drawing alpha.
+ *
+ * Sets the active monster alpha value.
+ *
  */
-static int _SET_ALPHA(RS_STACKDATA *args, int argc) {
-    nowMonster->alpha = GetStackFloat(args);
+int _SET_ALPHA(RS_STACKDATA *stack, int argument_count) {
+    float value = GetStackFloat(stack);
+    nowMonster->alpha = value;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ALPHA__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the drawing alpha of the monster of a given index.
+ *
+ * Finds an active monster by instance identifier and sets its alpha value.
+ *
  */
-static int _SET_INDEX_ALPHA(RS_STACKDATA *args, int argc) {
-    int             index;
-    int             count;
-    int             slot;
+int _SET_INDEX_ALPHA(RS_STACKDATA *stack, int argument_count) {
+    int             index = GetStackInt(stack++);
+    int             count = ActiveMonster->GetMonsterNum(-1.0f);
+    int             i;
     CActiveMonster *monster;
 
-    index = GetStackInt(args++);
-    count = ActiveMonster->GetMonsterNum(-1.0f);
-    for (slot = 0; slot < count; slot++) {
-        monster = ActiveMonster->active[slot];
+    for (i = 0; i < count; i++) {
+        monster = ActiveMonster->active[i];
+
         if (monster->monster_id == index) {
-            monster->alpha = GetStackFloat(args);
+            monster->alpha = GetStackFloat(stack);
             return 1;
         }
     }
+
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_INDEX_ALPHA__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Enables or disables the camera's follow and control.
+ *
+ * Enables or disables active camera follow and control.
+ *
  */
-static int _SET_CAMERA_FOLLOW(RS_STACKDATA *args, int argc) {
+int _SET_CAMERA_FOLLOW(RS_STACKDATA *stack, int argument_count) {
     CCameraControl *camera;
 
-    camera = (CCameraControl *)nowScene->GetCamera(nowScene->active_camera);
+    camera = (CCameraControl *) nowScene->GetCamera(nowScene->active_camera);
+
     if (camera == NULL) {
         return 0;
     }
-    if (GetStackInt(args)) {
+
+    if (GetStackInt(stack) != 0) {
         camera->FollowOn();
         camera->ControlOn();
     } else {
         camera->FollowOff();
         camera->ControlOff();
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_FOLLOW__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the camera's next position.
+ *
+ * Disables active camera control and sets its next eye position.
+ *
  */
-static int _SET_CAMERA_NEXT_POS(RS_STACKDATA *args, int argc) {
+int _SET_CAMERA_NEXT_POS(RS_STACKDATA *stack,
+                         int           argument_count) {
     CCameraControl *camera;
     float           x;
     float           y;
     float           z;
 
-    camera = (CCameraControl *)nowScene->GetCamera(nowScene->active_camera);
+    camera = (CCameraControl *) nowScene->GetCamera(nowScene->active_camera);
+
     if (camera == NULL) {
         return 0;
     }
+
     camera->FollowOff();
     camera->ControlOff();
-    x = GetStackFloat(args++);
-    y = GetStackFloat(args++);
-    z = GetStackFloat(args);
+    x = GetStackFloat(stack++);
+    y = GetStackFloat(stack++);
+    z = GetStackFloat(stack);
     camera->SetNextPos(x, y, z);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_NEXT_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the length of a vector.
+ *
+ * Writes the length of a vector supplied by script arguments.
+ *
  */
-static int _GET_DIST_VECTOR(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR vector;
+int _GET_DIST_VECTOR(RS_STACKDATA *stack, int argument_count) {
+    float vec[4];
 
-    vector[0] = GetStackFloat(args++);
-    vector[1] = GetStackFloat(args++);
-    vector[2] = GetStackFloat(args++);
-    vector[3] = 1.0f;
-    SetStack(args, mgDistVector(vector));
+    vec[0] = GetStackFloat(stack++);
+    vec[1] = GetStackFloat(stack++);
+    vec[2] = GetStackFloat(stack++);
+    vec[3] = 1.0f;
+    SetStack(stack, mgDistVector(vec));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_DIST_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the distance between two vectors.
+ *
+ * Writes the distance between two positions supplied by script arguments.
+ *
  */
-static int _GET_DIST_VECTOR2(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR vector;
-    sceVu0FVECTOR other;
+int _GET_DIST_VECTOR2(RS_STACKDATA *stack, int argument_count) {
+    float from[4];
+    float to[4];
 
-    vector[0] = GetStackFloat(args++);
-    vector[1] = GetStackFloat(args++);
-    vector[2] = GetStackFloat(args++);
-    vector[3] = 1.0f;
-    other[0] = GetStackFloat(args++);
-    other[1] = GetStackFloat(args++);
-    other[2] = GetStackFloat(args++);
-    other[3] = 1.0f;
-    SetStack(args, mgDistVector(vector, other));
+    from[0] = GetStackFloat(stack++);
+    from[1] = GetStackFloat(stack++);
+    from[2] = GetStackFloat(stack++);
+    from[3] = 1.0f;
+    to[0] = GetStackFloat(stack++);
+    to[1] = GetStackFloat(stack++);
+    to[2] = GetStackFloat(stack++);
+    to[3] = 1.0f;
+    SetStack(stack, mgDistVector(from, to));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_DIST_VECTOR2__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the running monster's scale.
+ *
+ * Sets the active monster scale from three script arguments.
+ *
  */
-static int _SET_SCALE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR scale;
-
-    scale[0] = GetStackFloat(args++);
-    scale[1] = GetStackFloat(args++);
-    scale[2] = GetStackFloat(args);
+int _SET_SCALE(RS_STACKDATA *stack, int argc) {
+    float scale[4];
+    scale[0] = GetStackFloat(stack++);
+    scale[1] = GetStackFloat(stack++);
+    scale[2] = GetStackFloat(stack);
     scale[3] = 1.0f;
     nowMonster->SetScale(scale);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_SCALE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the running monster's palette pulse.
+ *
+ * Configures the active monster palette pulse color, timing, and repeat count.
+ *
  */
-static int _SET_PALLET_ANIM(RS_STACKDATA *args, int argc) {
-    int           red;
-    int           green;
-    int           blue;
-    int           pulses;
-    int           duration;
-    int           repeats;
-    CPalletAnime *pallet;
+int _SET_PALLET_ANIM(RS_STACKDATA *stack, int argc) {
+    int first;
+    int second;
+    int third;
+    int fourth;
+    int fifth;
+    int sixth = 0;
+    first = GetStackInt(stack++);
+    second = GetStackInt(stack++);
+    third = GetStackInt(stack++);
+    fourth = GetStackInt(stack++);
+    fifth = GetStackInt(stack++);
 
-    repeats = 0;
-    red = GetStackInt(args++);
-    green = GetStackInt(args++);
-    blue = GetStackInt(args++);
-    pulses = GetStackInt(args++);
-    duration = GetStackInt(args++);
     if (argc >= 6) {
-        repeats = GetStackInt(args);
+        sixth = GetStackInt(stack);
     }
-    pallet = &nowMonster->unk_67c;
-    pallet->red = red;
-    pallet->green = green;
-    pallet->blue = blue;
-    pallet->pulse_num = pulses;
-    pallet->duration = duration;
-    pallet->elapsed = 0;
-    pallet->repeats = repeats;
+
+    CActiveMonster *monster = nowMonster;
+    monster->script_pallet.red = first;
+    monster->script_pallet.green = second;
+    monster->script_pallet.blue = third;
+    monster->script_pallet.pulse_num = fourth;
+    monster->script_pallet.duration = fifth;
+    monster->script_pallet.elapsed = 0;
+    monster->script_pallet.repeats = sixth;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_PALLET_ANIM__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stops the running monster's palette pulse.
+ *
+ * Stops the active monster palette pulse and clears its elapsed time.
+ *
  */
-static int _RESET_PALLET_ANIM(RS_STACKDATA *args, int argc) {
-    CPalletAnime *pallet;
-
-    pallet = &nowMonster->unk_67c;
-    pallet->duration = 0;
-    pallet->elapsed = 0;
+int _RESET_PALLET_ANIM(RS_STACKDATA *stack, int argc) {
+    CActiveMonster *monster = nowMonster;
+    monster->script_pallet.duration = 0;
+    monster->script_pallet.elapsed = 0;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _RESET_PALLET_ANIM__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the intersections of a ground-plane circle and a line.
+ *
+ * Writes the intersections of a horizontal line and circle.
+ *
  */
-static int _CALC_IP_CIRCLE_LINE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR centre;
-    sceVu0FVECTOR from;
-    sceVu0FVECTOR to;
-    sceVu0FVECTOR hit0;
-    sceVu0FVECTOR hit1;
-    float         radius;
-    int           count;
+int _CALC_IP_CIRCLE_LINE(RS_STACKDATA *stack, int argc) {
+    float center[4];
+    float line_a[4];
+    float line_b[4];
+    float hit1[4];
+    float hit2[4];
+    float center_x = GetStackFloat(stack++);
+    float center_z = GetStackFloat(stack++);
+    float radius = GetStackFloat(stack++);
+    float line_a_x = GetStackFloat(stack++);
+    float line_a_z = GetStackFloat(stack++);
+    float line_b_x = GetStackFloat(stack++);
+    float line_b_z = GetStackFloat(stack++);
+    center[0] = center_x;
+    center[1] = 0.0f;
+    center[2] = center_z;
+    center[3] = 1.0f;
+    line_a[0] = line_a_x;
+    line_a[1] = 0.0f;
+    line_a[2] = line_a_z;
+    line_a[3] = 1.0f;
+    line_b[0] = line_b_x;
+    line_b[1] = 0.0f;
+    line_b[2] = line_b_z;
+    line_b[3] = 1.0f;
+    int hit_count = CalcIntersectionPointSphereAndLine(center, radius, line_a, line_b, hit1, hit2);
+    SetStack(stack++, hit_count);
 
-    centre[0] = GetStackFloat(args++);
-    centre[2] = GetStackFloat(args++);
-    radius = GetStackFloat(args++);
-    from[0] = GetStackFloat(args++);
-    from[2] = GetStackFloat(args++);
-    to[0] = GetStackFloat(args++);
-    to[2] = GetStackFloat(args++);
-    centre[3] = 1.0f;
+    if (hit_count == 2) {
+        SetStack(stack++, hit1[0]);
+        SetStack(stack++, hit1[2]);
+        SetStack(stack++, hit2[0]);
+        SetStack(stack++, hit2[2]);
+    }
+
+    if (hit_count == 1) {
+        SetStack(stack++, hit1[0]);
+        SetStack(stack, hit1[2]);
+    }
+
+    return 1;
+}
+
+/**
+ *
+ * Writes yaw or full rotation from one position toward another.
+ *
+ */
+int _GET_POSREF_ANGLE(RS_STACKDATA *stack, int argc) {
+    float from[4];
+    float to[4];
+    from[0] = GetStackFloat(stack++);
+    from[1] = GetStackFloat(stack++);
+    from[2] = GetStackFloat(stack++);
     from[3] = 1.0f;
+    to[0] = GetStackFloat(stack++);
+    to[1] = GetStackFloat(stack++);
+    to[2] = GetStackFloat(stack++);
     to[3] = 1.0f;
-    centre[1] = 0.0f;
-    from[1] = 0.0f;
-    to[1] = 0.0f;
-    count = CalcIntersectionPointSphereAndLine(centre, radius, from, to, hit0, hit1);
-    SetStack(args++, count);
-    if (count == 2) {
-        SetStack(args++, hit0[0]);
-        SetStack(args++, hit0[2]);
-        SetStack(args++, hit1[0]);
-        SetStack(args++, hit1[2]);
-    }
-    if (count == 1) {
-        SetStack(args++, hit0[0]);
-        SetStack(args, hit0[2]);
-    }
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CALC_IP_CIRCLE_LINE__FP12RS_STACKDATAi);
-#endif
+    sceVu0SubVector(to, to, from);
+    sceVu0Normalize(to, to);
+    float yaw = atan2f(to[0], to[2]);
+    float pitch = -atan2f(to[1], sqrtf(to[0] * to[0] + to[2] * to[2]));
 
-#ifdef NONMATCHING
-/**
- * Stores the yaw or full rotation from one position towards another.
- */
-static int _GET_POSREF_ANGLE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR from;
-    sceVu0FVECTOR direction;
-    float         yaw;
-    float         pitch;
-
-    from[0] = GetStackFloat(args++);
-    from[1] = GetStackFloat(args++);
-    from[2] = GetStackFloat(args++);
-    from[3] = 1.0f;
-    direction[0] = GetStackFloat(args++);
-    direction[1] = GetStackFloat(args++);
-    direction[2] = GetStackFloat(args++);
-    direction[3] = 1.0f;
-    sceVu0SubVector(direction, direction, from);
-    sceVu0Normalize(direction, direction);
-    yaw = atan2f(direction[0], direction[2]);
-    pitch = -atan2f(direction[1], sqrtf(direction[0] * direction[0] + direction[2] * direction[2]));
     switch (argc) {
         case 7:
-            SetStack(args, yaw);
+            SetStack(stack, yaw);
             break;
         case 9:
-            SetStack(args++, pitch);
-            SetStack(args++, yaw);
-            SetStack(args, 0.0f);
+            SetStack(stack++, pitch);
+            SetStack(stack++, yaw);
+            SetStack(stack, 0.0f);
             break;
         default:
             return 0;
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_POSREF_ANGLE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Normalizes a vector passed through stack references.
+ *
+ * Normalizes a three-component vector held in script output slots.
+ *
  */
-static int _NORMAL_VECTOR(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR vector;
-
-    vector[0] = args[0].p->f;
-    vector[1] = args[1].p->f;
-    vector[2] = args[2].p->f;
-    vector[3] = 1.0f;
-    sceVu0Normalize(vector, vector);
-    SetStack(args++, vector[0]);
-    SetStack(args++, vector[1]);
-    SetStack(args, vector[2]);
+int _NORMAL_VECTOR(RS_STACKDATA *stack, int argc) {
+    float vec[4];
+    vec[0] = stack[0].val.p->val.f;
+    vec[1] = stack[1].val.p->val.f;
+    vec[2] = stack[2].val.p->val.f;
+    vec[3] = 1.0f;
+    sceVu0Normalize(vec, vec);
+    SetStack(stack++, vec[0]);
+    SetStack(stack++, vec[1]);
+    SetStack(stack, vec[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _NORMAL_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Copies a vector into three stack references.
+ *
+ * Copies three numeric script arguments into vector output slots.
+ *
  */
-static int _COPY_VECTOR(RS_STACKDATA *args, int argc) {
-    float         x;
-    float         y;
-    float         z;
-    RS_STACKDATA *source;
-
-    source = args;
+int _COPY_VECTOR(RS_STACKDATA *stack, int argc) {
+    RS_STACKDATA *source = stack;
     source += 3;
-    x = GetStackFloat(source++);
-    y = GetStackFloat(source++);
-    z = GetStackFloat(source);
-    SetStack(args++, x);
-    SetStack(args++, y);
-    SetStack(args, z);
+    float x = GetStackFloat(source++);
+    float y = GetStackFloat(source++);
+    float z = GetStackFloat(source);
+    SetStack(stack++, x);
+    SetStack(stack++, y);
+    SetStack(stack, z);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _COPY_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Adds a vector to three stack references.
+ *
+ * Adds a three-component script vector to vector output slots.
+ *
  */
-static int _ADD_VECTOR(RS_STACKDATA *args, int argc) {
-    float         x;
-    float         y;
-    float         z;
-    RS_STACKDATA *source;
-
-    source = args;
+int _ADD_VECTOR(RS_STACKDATA *stack, int argc) {
+    RS_STACKDATA *source = stack;
     source += 3;
-    x = GetStackFloat(source++);
-    y = GetStackFloat(source++);
-    z = GetStackFloat(source);
-    SetStack(args, args[0].p->f + x);
-    SetStack(args + 1, args[1].p->f + y);
-    SetStack(args + 2, args[2].p->f + z);
+    float x = GetStackFloat(source++);
+    float y = GetStackFloat(source++);
+    float z = GetStackFloat(source);
+    SetStack(stack, stack[0].val.p->val.f + x);
+    SetStack(stack + 1, stack[1].val.p->val.f + y);
+    SetStack(stack + 2, stack[2].val.p->val.f + z);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ADD_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Subtracts a vector from three stack references.
+ *
+ * Subtracts a three-component script vector from vector output slots.
+ *
  */
-static int _SUB_VECTOR(RS_STACKDATA *args, int argc) {
-    float         x;
-    float         y;
-    float         z;
-    RS_STACKDATA *source;
-
-    source = args;
+int _SUB_VECTOR(RS_STACKDATA *stack, int argc) {
+    RS_STACKDATA *source = stack;
     source += 3;
-    x = GetStackFloat(source++);
-    y = GetStackFloat(source++);
-    z = GetStackFloat(source);
-    SetStack(args, args[0].p->f - x);
-    SetStack(args + 1, args[1].p->f - y);
-    SetStack(args + 2, args[2].p->f - z);
+    float x = GetStackFloat(source++);
+    float y = GetStackFloat(source++);
+    float z = GetStackFloat(source);
+    SetStack(stack, stack[0].val.p->val.f - x);
+    SetStack(stack + 1, stack[1].val.p->val.f - y);
+    SetStack(stack + 2, stack[2].val.p->val.f - z);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SUB_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Scales a vector passed through stack references.
+ *
+ * Scales vector output slots by a numeric script argument.
+ *
  */
-static int _SCALE_VECTOR(RS_STACKDATA *args, int argc) {
-    float scale;
-
-    scale = GetStackFloat(args + 3);
-    SetStack(args, args[0].p->f * scale);
-    SetStack(args + 1, args[1].p->f * scale);
-    SetStack(args + 2, args[2].p->f * scale);
+int _SCALE_VECTOR(RS_STACKDATA *stack, int argc) {
+    float scale = GetStackFloat(stack + 3);
+    SetStack(stack, stack[0].val.p->val.f * scale);
+    SetStack(stack + 1, stack[1].val.p->val.f * scale);
+    SetStack(stack + 2, stack[2].val.p->val.f * scale);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SCALE_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Divides a vector passed through stack references by a nonzero scalar.
+ *
+ * Divides vector output slots by a nonzero numeric script argument.
+ *
  */
-static int _DIV_VECTOR(RS_STACKDATA *args, int argc) {
-    float scale;
+int _DIV_VECTOR(RS_STACKDATA *stack, int argc) {
+    float divisor = GetStackFloat(stack + 3);
 
-    scale = GetStackFloat(args + 3);
-    if (scale == 0.0f) {
+    if (0.0f == divisor) {
         return 0;
     }
-    SetStack(args, args[0].p->f / scale);
-    SetStack(args + 1, args[1].p->f / scale);
-    SetStack(args + 2, args[2].p->f / scale);
+
+    SetStack(stack, stack[0].val.p->val.f / divisor);
+    SetStack(stack + 1, stack[1].val.p->val.f / divisor);
+    SetStack(stack + 2, stack[2].val.p->val.f / divisor);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _DIV_VECTOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores whether two angles are within the requested tolerance.
+ *
+ * Writes whether an angle is within a requested tolerance of another angle.
+ *
  */
-static int _ANGLE_CMP(RS_STACKDATA *args, int argc) {
-    float first;
-    float second;
-    float tolerance;
-
-    first = GetStackFloat(args++);
-    second = GetStackFloat(args++);
-    tolerance = GetStackFloat(args++);
-    SetStack(args, mgAngleCmp(first, second, tolerance));
+int _ANGLE_CMP(RS_STACKDATA *stack, int argc) {
+    float angle = GetStackFloat(stack++);
+    float target = GetStackFloat(stack++);
+    float tolerance = GetStackFloat(stack++);
+    SetStack(stack, mgAngleCmp(angle, target, tolerance));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ANGLE_CMP__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Wraps an angle passed through a stack reference.
+ *
+ * Wraps an angle output slot into the supported angle range.
+ *
  */
-static int _ANGLE_LIMIT(RS_STACKDATA *args, int argc) {
-    SetStack(args, mgAngleLimit(args->p->f));
+int _ANGLE_LIMIT(RS_STACKDATA *stack, int unused) {
+    SetStack(stack, mgAngleLimit(stack->val.p->val.f));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ANGLE_LIMIT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the previous position of the running monster's target.
+ *
+ * Writes the previous position of the active monster target.
+ *
  */
-static int _GET_TARGET_OLD_POS(RS_STACKDATA *args, int argc) {
-    CActionChara *target;
-    sceVu0FVECTOR position;
+int _GET_TARGET_OLD_POS(RS_STACKDATA *stack, int argc) {
+    float         old_pos[4];
+    CActionChara *target = (CActionChara *) nowScene->GetCharacter(nowMonster->target_no);
 
-    target = (CActionChara *)nowScene->GetCharacter(nowMonster->target_no);
     if (target == NULL) {
         return 0;
     }
-    sceVu0CopyVector(position, target->old_pos);
-    SetStack(args++, position[0]);
-    SetStack(args++, position[1]);
-    SetStack(args, position[2]);
+
+    sceVu0CopyVector(old_pos, target->old_pos);
+    SetStack(stack++, old_pos[0]);
+    SetStack(stack++, old_pos[1]);
+    SetStack(stack, old_pos[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_OLD_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the distance the running monster's target moved this step.
+ *
+ * Writes the distance the active monster target moved since its previous position.
+ *
  */
-static int _GET_TARGET_SPEED(RS_STACKDATA *args, int argc) {
-    CActionChara *target;
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR old_position;
+int _GET_TARGET_SPEED(RS_STACKDATA *stack, int argc) {
+    float         pos[4];
+    float         old_pos[4];
+    CActionChara *target = (CActionChara *) nowScene->GetCharacter(nowMonster->target_no);
 
-    target = (CActionChara *)nowScene->GetCharacter(nowMonster->target_no);
     if (target == NULL) {
         return 0;
     }
-    target->GetPosition(position);
-    sceVu0CopyVector(old_position, target->old_pos);
-    SetStack(args, mgDistVector(position, old_position));
+
+    target->GetPosition(pos);
+    sceVu0CopyVector(old_pos, target->old_pos);
+    SetStack(stack, mgDistVector(pos, old_pos));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_SPEED__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stores the next position on a move and whether the destination was reached.
+ *
+ * Writes the next position along a requested move and its calculation result.
+ *
  */
-static int _CALC_MOVE_NEXT_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR from;
-    sceVu0FVECTOR to;
-    sceVu0FVECTOR position;
-    float         speed;
-    int           arrived;
-
-    from[0] = GetStackFloat(args++);
-    from[1] = GetStackFloat(args++);
-    from[2] = GetStackFloat(args++);
-    to[0] = GetStackFloat(args++);
-    to[1] = GetStackFloat(args++);
-    to[2] = GetStackFloat(args++);
-    speed = GetStackFloat(args++);
-    arrived = CalcMoveNextPos(from, to, speed, position);
-    SetStack(args++, position[0]);
-    SetStack(args++, position[1]);
-    SetStack(args++, position[2]);
-    SetStack(args, arrived);
+int _CALC_MOVE_NEXT_POS(RS_STACKDATA *stack, int argc) {
+    float from[4];
+    float to[4];
+    float next[4];
+    from[0] = GetStackFloat(stack++);
+    from[1] = GetStackFloat(stack++);
+    from[2] = GetStackFloat(stack++);
+    to[0] = GetStackFloat(stack++);
+    to[1] = GetStackFloat(stack++);
+    to[2] = GetStackFloat(stack++);
+    float distance = GetStackFloat(stack++);
+    int   result = CalcMoveNextPos(from, to, distance, next);
+    SetStack(stack++, next[0]);
+    SetStack(stack++, next[1]);
+    SetStack(stack++, next[2]);
+    SetStack(stack, result);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CALC_MOVE_NEXT_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reads the running monster's life as a count or a share of its maximum.
+ *
+ * Writes current monster life as an integer or fraction of maximum life.
+ *
  */
-static int _GET_MONSTER_LIFE(RS_STACKDATA *args, int argc) {
-    if (args->type != RS_PTR) {
+int _GET_MONSTER_LIFE(RS_STACKDATA *stack, int argc) {
+    if (stack->type != RS_PTR) {
         return 0;
     }
-    switch (args->p->type) {
-        case RS_INT:
-            SetStack(args, nowMonster->life);
-            return 1;
-        case RS_FLOAT:
-            SetStack(args, (float)nowMonster->life / (float)nowMonster->max_life);
-            return 1;
-        default:
-            return 0;
+
+    RS_STACKDATA *slot = stack->val.p;
+
+    if (slot->type == RS_INT) {
+        SetStack(stack, nowMonster->life);
+    } else if (slot->type == RS_FLOAT) {
+        SetStack(stack, (float) nowMonster->life / (float) nowMonster->max_life);
+    } else {
+        return 0;
     }
-}
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MONSTER_LIFE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
-/**
- * Reads the number of hits that did the running monster no damage.
- */
-static int _GET_NO_DAMAGE_CNT(RS_STACKDATA *args, int argc) {
-    SetStack(args, nowMonster->no_damage_cnt);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_NO_DAMAGE_CNT__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the remaining life of a selected monster.
+ *
+ * Writes the active monster damage immunity countdown.
+ *
  */
-static int _GET_ACTIVE_MONS_LIFEI(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
+int _GET_NO_DAMAGE_CNT(RS_STACKDATA *stack, int argc) {
+    SetStack(stack, nowMonster->no_damage_cnt);
+    return 1;
+}
 
+/**
+ *
+ * Writes the integer life of a selected active monster.
+ *
+ */
+int _GET_ACTIVE_MONS_LIFEI(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    SetStack(args + 1, monster->life);
+
+    SetStack(stack, monster->life);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_LIFEI__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the share of maximum life left for a selected monster.
+ *
+ * Writes the life fraction of a selected active monster.
+ *
  */
-static int _GET_ACTIVE_MONS_LIFEF(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-
+int _GET_ACTIVE_MONS_LIFEF(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    SetStack(args + 1, (float)monster->life / (float)monster->max_life);
+
+    SetStack(stack, (float) monster->life / (float) monster->max_life);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_LIFEF__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Adds an integer amount to a selected monster's life within its limits.
+ *
+ * Sets the integer life of a selected active monster.
+ *
  */
-static int _SET_ACTIVE_MONS_LIFEI(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-    int             change;
-    int             life;
-
+int _SET_ACTIVE_MONS_LIFEI(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    change = GetStackInt(args + 1);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    int             amount = GetStackInt(stack);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    life = monster->life + change;
-    if (change < 0) {
+
+    if (amount < 0) {
+        int life = monster->life + amount;
+
         if (life < 0) {
             monster->life = 0;
         } else {
             monster->life = life;
         }
     } else {
-        if (life > monster->max_life) {
+        int life = monster->life + amount;
+
+        if (monster->max_life < life) {
             monster->life = monster->max_life;
         } else {
             monster->life = life;
         }
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ACTIVE_MONS_LIFEI__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Adds a nonnegative share of maximum life to a selected monster.
+ *
+ * Sets a selected active monster life from a fraction of its maximum.
+ *
  */
-static int _SET_ACTIVE_MONS_LIFEF(RS_STACKDATA *args, int argc) {
+int _SET_ACTIVE_MONS_LIFEF(RS_STACKDATA *stack, int argc) {
     CActiveMonster *monster;
-    int             chara_no;
-    float           rate;
-    int             change;
-    int             life;
+    int             id;
+    int             max_life;
+    int             amount;
+    float           fraction;
 
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    rate = GetStackFloat(args + 1);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    id = GetStackInt(stack++);
+    fraction = GetStackFloat(stack);
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    change = (int)((float)monster->max_life * rate);
-    if (change < 0) {
-        change = 0;
+
+    max_life = monster->max_life;
+    amount = fptosi((float) max_life * fraction);
+
+    if (amount < 0) {
+        amount = 0;
     }
-    life = monster->life + change;
-    if (life > monster->max_life) {
-        monster->life = monster->max_life;
+
+    amount = monster->life + amount;
+
+    if (max_life < amount) {
+        monster->life = max_life;
     } else {
-        monster->life = life;
+        monster->life = amount;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ACTIVE_MONS_LIFEF__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the maximum life of a selected monster.
+ *
+ * Writes the maximum life of a selected active monster.
+ *
  */
-static int _GET_ACTIVE_MONS_MAX_LIFE(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-
+int _GET_ACTIVE_MONS_MAX_LIFE(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    SetStack(args + 1, monster->max_life);
+
+    SetStack(stack, monster->max_life);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_MAX_LIFE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Shows a damage number above a selected monster, optionally in green.
+ *
+ * Shows a damage number above the selected monster.
+ *
  */
-static int _SET_DAMAGE_SCORE(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    sceVu0FVECTOR   position;
-    int             chara_no;
-    int             damage;
-    int             color;
+int _SET_DAMAGE_SCORE(RS_STACKDATA *stack, int argc) {
+    float         pos[4];
+    int           color_flag PORT_INIT(0);
+    int           id;
+    int           value;
+    CActionChara *monster;
 
-    if (argc != 2 && argc != 3) {
+    if (argc != 3 && argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    id = GetStackInt(stack++);
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    damage = GetStackInt(args + 1);
+
+    value = GetStackInt(stack++);
+
     if (argc == 3) {
-        color = GetStackInt(args + 2);
+        color_flag = GetStackInt(stack);
     }
-    monster->GetPosition(position);
-    position[1] += monster->body_height;
-    if (color == 1) {
-        DamageScore.SetColor(64, 128, 96);
+
+    monster->GetPosition(pos);
+    pos[1] += ((CActiveMonster *) monster)->body_height;
+
+    if (color_flag == 1) {
+        DamageScore.SetColor(0x40, 0x80, 0x60);
     }
-    DamageScore.SetValue(position, damage);
+
+    DamageScore.SetValue(pos, value);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_DAMAGE_SCORE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the grade of a selected monster.
+ *
+ * Writes the grade of a selected active monster.
+ *
  */
-static int _GET_MONS_GRADE(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-
+int _GET_MONS_GRADE(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    SetStack(args + 1, monster->tbl->grade);
+
+    SetStack(stack, monster->tbl->grade);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MONS_GRADE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Scales a selected monster's two dodge chances from its base parameters.
+ *
+ * Scales the selected monster escape rates from their base values.
+ *
  */
-static int _SET_ESCAPE_RATE(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-
-    float           rate;
-
+int _SET_ESCAPE_RATE(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    rate = GetStackFloat(args + 1);
-    monster->tbl->escape_rate[0] = (int)((float)monster->base_tbl->escape_rate[0] * rate);
-    monster->tbl->escape_rate[1] = (int)((float)monster->base_tbl->escape_rate[1] * rate);
-    if ((u8)monster->tbl->escape_rate[0] > 100) {
-        monster->tbl->escape_rate[0] = 100;
+
+    float scale = GetStackFloat(stack);
+    monster->tbl->escape_rate0 = fptosi((float) monster->base_tbl->escape_rate0 * scale);
+    monster->tbl->escape_rate1 = fptosi((float) monster->base_tbl->escape_rate1 * scale);
+
+    if ((u8) monster->tbl->escape_rate0 > 100) {
+        monster->tbl->escape_rate0 = 100;
     }
-    if ((u8)monster->tbl->escape_rate[1] > 100) {
-        monster->tbl->escape_rate[1] = 100;
+
+    if ((u8) monster->tbl->escape_rate1 > 100) {
+        monster->tbl->escape_rate1 = 100;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ESCAPE_RATE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Scales a selected monster's guard chance from its base parameters.
+ *
+ * Scales the selected monster guard rate from its base value.
+ *
  */
-static int _SET_GUARD_RATE(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-
-    float           rate;
-
+int _SET_GUARD_RATE(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    rate = GetStackFloat(args + 1);
-    monster->tbl->guard_rate = (int)((float)monster->base_tbl->guard_rate * rate);
-    if ((u8)monster->tbl->guard_rate > 100) {
+
+    float scale = GetStackFloat(stack);
+    monster->tbl->guard_rate = fptosi((float) monster->base_tbl->guard_rate * scale);
+
+    if ((u8) monster->tbl->guard_rate > 100) {
         monster->tbl->guard_rate = 100;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_GUARD_RATE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Scales the selected attack damage parameters of a monster from their base values.
+ *
+ * Scales selected monster extension parameters from their base values.
+ *
  */
-static int _SET_EXT_PARAM_RATE(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             chara_no;
-
-    int   mask;
-    float rate;
-    int   index;
-
+int _SET_EXT_PARAM_RATE(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    chara_no = GetStackInt(args);
-    mask = GetStackInt(args + 1);
-    rate = GetStackFloat(args + 2);
-    if (chara_no != -1) {
-        monster = ActiveMonster->active[chara_no - MONSTER_ACTIVE_MAX];
+
+    int             id = GetStackInt(stack++);
+    int             mask = GetStackInt(stack++);
+    float           rate = GetStackFloat(stack);
+    int             i;
+    CActiveMonster *monster;
+
+    if (id != -1) {
+        id -= 24;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    for (index = 0; index < 12; index++) {
-        if (mask & (1 << index)) {
-            monster->tbl->ext_param[index] = (int)((float)monster->base_tbl->ext_param[index] * rate);
-            if (monster->tbl->ext_param[index] > 100) {
-                monster->tbl->ext_param[index] = 100;
+
+    for (i = 0; i < 12; i++) {
+        if (mask & (1 << i)) {
+            monster->tbl->ext_param[i] = fptosi((float) monster->base_tbl->ext_param[i] * rate);
+
+            if (monster->tbl->ext_param[i] > 100) {
+                monster->tbl->ext_param[i] = 100;
             }
         }
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_EXT_PARAM_RATE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads whether the running monster's base parameters mark it as a boss.
+ *
+ * Writes whether the active monster base data marks it as a boss.
+ *
  */
-static int _GET_BOSS_FLAG(RS_STACKDATA *args, int argc) {
+int _GET_BOSS_FLAG(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    SetStack(args, nowMonster->base_tbl->boss);
+
+    SetStack(stack, nowMonster->base_tbl->boss);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_BOSS_FLAG__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Resets the dungeon timer.
+ *
+ * Resets the current battle area timer.
+ *
  */
-static int _RESET_TIMER(RS_STACKDATA *args, int argc) {
-    DNG_BATTLE_AREA *battle;
+int _RESET_TIMER(RS_STACKDATA *stack, int argc) {
+    DNG_BATTLE_AREA *block;
 
-    battle = &nowScene->battle_area;
-    if (battle == NULL) {
+    block = (&nowScene->battle_area);
+
+    if (block == NULL) {
         return 0;
     }
-    battle->timer = 0;
+
+    block->timer = 0;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _RESET_TIMER__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the dungeon timer.
+ *
+ * Writes the current battle area timer value.
+ *
  */
-static int _GET_TIMER(RS_STACKDATA *args, int argc) {
-    DNG_BATTLE_AREA *battle;
+int _GET_TIMER(RS_STACKDATA *stack, int argc) {
+    DNG_BATTLE_AREA *block;
 
-    battle = &nowScene->battle_area;
-    if (battle == NULL) {
+    block = (&nowScene->battle_area);
+
+    if (block == NULL) {
         return 0;
     }
-    SetStack(args, battle->timer);
+
+    SetStack(stack, block->timer);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TIMER__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the world position of a named frame of the running monster.
+ *
+ * Writes the world position of a named frame on the active monster.
+ *
  */
-static int _GET_FRAME_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
-    mgCFrame     *frame;
-    char         *name;
+int _GET_FRAME_POS(RS_STACKDATA *stack, int argc) {
+    float     pos[4];
+    char     *name = GetStackString(stack++);
+    mgCFrame *root = nowMonster->CObjectFrame::frame;
 
-    name = GetStackString(args);
-    frame = nowMonster->CObjectFrame::frame;
+    if (root == NULL) {
+        return 0;
+    }
+
+    mgCFrame *frame = root->SearchFrame(name);
+
     if (frame == NULL) {
         return 0;
     }
-    frame = frame->SearchFrame(name);
-    if (frame == NULL) {
-        return 0;
+
+    frame->GetWorldPosition0(pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
+    return 1;
+}
+
+/**
+ *
+ * Plays a positional sound effect from the active monster sound bank.
+ *
+ */
+int _MY_SE_PLAY(RS_STACKDATA *stack, int argc) {
+    float pos[4];
+    float volume;
+    float pan;
+    int   se_id = GetStackInt(stack);
+    u32   se_handle = nowMonster->sound_info.se_bank;
+    nowMonster->GetPosition(pos);
+
+    float far = 1200.0f;
+    float near = 160.0f;
+    sndGetVolPan(&volume, &pan, pos, near, far);
+    sndSePlayVPf(se_handle, se_id, volume, pan, 0);
+    return 1;
+}
+
+/**
+ *
+ * Stops a sound effect from the active monster sound bank.
+ *
+ */
+int _MY_SE_STOP(RS_STACKDATA *stack, int argc) {
+    int id = GetStackInt(stack);
+    sndSeStop(nowMonster->sound_info.se_bank, id, 0);
+    return 1;
+}
+
+/**
+ *
+ * Writes the event stopwatch limit for its supported selector.
+ *
+ */
+int _GET_EVENT_INFO(RS_STACKDATA *stack, int argc) {
+    int selector = GetStackInt(stack++);
+
+    switch (selector) {
+        case 0:
+            SetStack(stack, (int) EdEventInfo.stopwatch_limit);
+            break;
+        default:
+            return 0;
     }
-    frame->GetWorldPosition0(position);
-    SetStack(args + 1, position[0]);
-    SetStack(args + 2, position[1]);
-    SetStack(args + 3, position[2]);
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_FRAME_POS__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Plays a sound from the running monster's bank at its world position.
+ *
+ * Clears effects associated with the requested character identifier.
+ *
  */
-static int _MY_SE_PLAY(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
-    float         volume;
-    float         pan;
-    int           sound;
-    unsigned int  bank;
-
-    sound = GetStackInt(args);
-    bank = nowMonster->se_bank;
-    nowMonster->GetPosition(position);
-    sndGetVolPan(&volume, &pan, position, 160.0f, 1200.0f);
-    sndSePlayVPf(bank, sound, volume, pan, 0);
-    return 1;
-}
-
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _MY_SE_PLAY__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
-/**
- * Stops a sound from the running monster's bank.
- */
-static int _MY_SE_STOP(RS_STACKDATA *args, int argc) {
-    int sound;
-
-    sound = GetStackInt(args);
-    sndSeStop(nowMonster->se_bank, sound, 0);
-    return 1;
-}
-
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _MY_SE_STOP__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
-/**
- * Reads the event stopwatch limit as an integer.
- */
-static int _GET_EVENT_INFO(RS_STACKDATA *args, int argc) {
-    if (GetStackInt(args) != 0) {
-        return 0;
-    }
-    SetStack(args + 1, (int)EdEventInfo.stopwatch_limit);
-    return 1;
-}
-
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_EVENT_INFO__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
-/**
- * Clears every monster effect belonging to a character number.
- */
-static int _ESM_ALL_CLEAR(RS_STACKDATA *args, int argc) {
+int _ESM_ALL_CLEAR(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    FxScriptMan->ClearEffectFromChrid(GetStackInt(args));
+
+    FxScriptMan->ClearEffectFromChrid(GetStackInt(stack));
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_ALL_CLEAR__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the inner product of the forward vectors at two horizontal angles.
+ *
+ * Writes the dot product of two horizontal directions built from angles.
+ *
  */
-static int _GET_ANGLE_INNER(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR first = { 0.0f, 0.0f, 1.0f, 0.0f };
-    sceVu0FVECTOR second = { 0.0f, 0.0f, 1.0f, 0.0f };
-    sceVu0FMATRIX unit;
-    sceVu0FMATRIX rotation;
-    float         first_angle;
-    float         second_angle;
-
+int _GET_ANGLE_INNER(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    first_angle = GetStackFloat(args);
-    second_angle = GetStackFloat(args + 1);
-    sceVu0UnitMatrix(unit);
-    sceVu0RotMatrixY(rotation, unit, first_angle);
-    sceVu0ApplyMatrix(first, rotation, first);
-    sceVu0RotMatrixY(rotation, unit, second_angle);
-    sceVu0ApplyMatrix(second, rotation, second);
-    SetStack(args + 2, sceVu0InnerProduct(first, second));
+
+    float         angle_a = GetStackFloat(stack++);
+    float         angle_b = GetStackFloat(stack++);
+    sceVu0FVECTOR first = {0.0f, 0.0f, 1.0f, 0.0f};
+    sceVu0FVECTOR second = {0.0f, 0.0f, 1.0f, 0.0f};
+    float         matrix[4][4];
+    float         rotated[4][4];
+    sceVu0UnitMatrix(matrix);
+    sceVu0RotMatrixY(rotated, matrix, angle_a);
+    sceVu0ApplyMatrix(first, rotated, first);
+    sceVu0RotMatrixY(rotated, matrix, angle_b);
+    sceVu0ApplyMatrix(second, rotated, second);
+    SetStack(stack, sceVu0InnerProduct(first, second));
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ANGLE_INNER__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Starts a dungeon camera quake that fades over a given number of frames.
+ *
+ * Starts a battle-area camera quake with amplitude and duration.
+ *
  */
-static int _CAMERA_QUAKE(RS_STACKDATA *args, int argc) {
-    DNG_BATTLE_AREA *battle;
-    float            power;
-    int              frames;
+int _CAMERA_QUAKE(RS_STACKDATA *stack, int argc) {
+    DNG_BATTLE_AREA *quake = (&nowScene->battle_area);
+    RS_STACKDATA    *next = stack + 1;
 
-    battle = &nowScene->battle_area;
-    if (battle == NULL) {
+    if (quake == NULL) {
         return 0;
     }
-    power = GetStackFloat(args);
-    frames = GetStackInt(args + 1);
-    battle->quake_power = power;
-    battle->quake_step = battle->quake_power / (float)frames;
-    battle->quake_count = frames;
+
+    float amplitude = GetStackFloat(stack);
+    int   frames = GetStackInt(next);
+    quake->quake_power = amplitude;
+    quake->quake_step = quake->quake_power / (float) frames;
+    quake->quake_count = frames;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CAMERA_QUAKE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Changes the dungeon camera mode.
+ *
+ * Sets the current battle-area camera mode value.
+ *
  */
-static int _SET_CAMERA_MODE(RS_STACKDATA *args, int argc) {
-    DNG_BATTLE_AREA *battle;
+int _SET_CAMERA_MODE(RS_STACKDATA *stack, int argc) {
     int              mode;
+    DNG_BATTLE_AREA *area;
 
-    mode = GetStackInt(args);
-    battle = &nowScene->battle_area;
-    if (battle == NULL) {
+    mode = GetStackInt(stack);
+    area = (&nowScene->battle_area);
+
+    if (area == NULL) {
         return 0;
     }
-    battle->unk_54 = mode;
+
+    area->camera_mode = mode;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_MODE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Changes the active camera's position speed while keeping its reference speed.
+ *
+ * Sets the active camera movement speed.
+ *
  */
-static int _SET_CAMERA_SPEED(RS_STACKDATA *args, int argc) {
-    mgCCamera *camera;
-    float      speed;
+int _SET_CAMERA_SPEED(RS_STACKDATA *stack, int argc) {
+    mgCCamera *camera = nowScene->GetCamera(nowScene->active_camera);
 
-    camera = nowScene->GetCamera(nowScene->active_camera);
     if (camera == NULL) {
         return 0;
     }
-    speed = GetStackFloat(args);
-    camera->SetSpeed(speed, -1.0f);
+
+    camera->SetSpeed(GetStackFloat(stack), -1.0f);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_SPEED__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Changes selected limits of the active controlled camera.
+ *
+ * Updates active camera distance and near/far height limits.
+ *
  */
-static int _SET_CAMERA_CTRL_PARAM1(RS_STACKDATA *args, int argc) {
+int _SET_CAMERA_CTRL_PARAM1(RS_STACKDATA *args, int argc) {
     CameraCtrlParam *param;
-    float            value;
+    float            value PORT_INIT(0.0f);
 
     if (argc > 0 && argc < 5) {
         return 0;
     }
-    param = ((CCameraControl *)nowScene->GetCamera(nowScene->active_camera))->GetActiveParam();
-    if (argc >= 1) {
-        value = GetStackFloat(args + 0);
+
+    param = ((CCameraControl *) nowScene->GetCamera(nowScene->active_camera))->GetActiveParam();
+
+    if (argc > 0) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 1) {
+
+    if (value != -99999.9 && argc > 0) {
         param->min_dist = value;
     }
-    if (argc >= 2) {
-        value = GetStackFloat(args + 1);
+
+    if (argc > 1) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 2) {
+
+    if (value != -99999.9 && argc > 1) {
         param->max_dist = value;
     }
-    if (argc >= 3) {
-        value = GetStackFloat(args + 2);
+
+    if (argc > 2) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 3) {
+
+    if (value != -99999.9 && argc > 2) {
         param->near_height = value;
     }
-    if (argc >= 4) {
-        value = GetStackFloat(args + 3);
+
+    if (argc > 3) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 4) {
+
+    if (value != -99999.9 && argc > 3) {
         param->far_height = value;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_CTRL_PARAM1__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Changes selected limits of the active controlled camera.
+ *
+ * Updates active camera height and ground clearance limits.
+ *
  */
-static int _SET_CAMERA_CTRL_PARAM2(RS_STACKDATA *args, int argc) {
+int _SET_CAMERA_CTRL_PARAM2(RS_STACKDATA *args, int argc) {
     CameraCtrlParam *param;
-    float            value;
+    float            value PORT_INIT(0.0f);
 
     if (argc > 0 && argc < 7) {
         return 0;
     }
-    param = ((CCameraControl *)nowScene->GetCamera(nowScene->active_camera))->GetActiveParam();
-    if (argc >= 1) {
-        value = GetStackFloat(args + 0);
+
+    param = ((CCameraControl *) nowScene->GetCamera(nowScene->active_camera))->GetActiveParam();
+
+    if (argc > 0) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 1) {
+
+    if (value != -99999.9 && argc > 0) {
         param->height = value;
     }
-    if (argc >= 2) {
-        value = GetStackFloat(args + 1);
+
+    if (argc > 1) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 2) {
+
+    if (value != -99999.9 && argc > 1) {
         param->max_height = value;
     }
-    if (argc >= 3) {
-        value = GetStackFloat(args + 2);
+
+    if (argc > 2) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 3) {
+
+    if (value != -99999.9 && argc > 2) {
         param->min_height = value;
     }
-    if (argc >= 4) {
-        value = GetStackFloat(args + 3);
+
+    if (argc > 3) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 4) {
+
+    if (value != -99999.9 && argc > 3) {
         param->rest_max_height = value;
     }
-    if (argc >= 5) {
-        value = GetStackFloat(args + 4);
+
+    if (argc > 4) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 5) {
+
+    if (value != -99999.9 && argc > 4) {
         param->rest_min_height = value;
     }
-    if (argc >= 6) {
-        value = GetStackFloat(args + 5);
+
+    if (argc > 5) {
+        value = GetStackFloat(args++);
     }
-    if (value != -99999.9 && argc >= 6) {
+
+    if (value != -99999.9 && argc > 5) {
         param->ground_space = value;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CAMERA_CTRL_PARAM2__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Restores the active controlled camera's distance and height limits.
+ *
+ * Restores default active camera control distances and heights.
+ *
  */
-static int _RESET_CAMERA_CTRL_PARAM(RS_STACKDATA *args, int argc) {
+int _RESET_CAMERA_CTRL_PARAM(RS_STACKDATA *stack, int argc) {
+
     CameraCtrlParam *param;
 
-    param = ((CCameraControl *)nowScene->GetCamera(nowScene->active_camera))->GetActiveParam();
+    param = ((CCameraControl *) nowScene->GetCamera(nowScene->active_camera))->GetActiveParam();
     param->min_dist = 100.0f;
     param->max_dist = 160.0f;
     param->near_height = 18.0f;
@@ -1953,693 +1586,701 @@ static int _RESET_CAMERA_CTRL_PARAM(RS_STACKDATA *args, int argc) {
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _RESET_CAMERA_CTRL_PARAM__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads a random integer scaled by the given limit.
+ *
+ * Writes a random integer below the requested range.
+ *
  */
-static int _GET_RND(RS_STACKDATA *args, int argc) {
-    int limit;
-
+int _GET_RND(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    limit = GetStackInt(args);
-    SetStack(args + 1, (int)(((float)limit * (float)rand()) / 2147483648.0f));
+
+    int range = GetStackInt(stack++);
+
+    argc = fptosi((float) range * (float) rand() / 2147483648.0f);
+    SetStack(stack, argc);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_RND__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads a random whole-number float scaled by the given limit.
+ *
+ * Writes a float holding a random integer below the requested range.
+ *
  */
-static int _GET_RNDF(RS_STACKDATA *args, int argc) {
-    float limit;
-
+int _GET_RNDF(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    limit = GetStackFloat(args);
-    SetStack(args + 1, (float)(int)((limit * (float)rand()) / 2147483648.0f));
+
+    float range = GetStackFloat(stack++);
+    SetStack(stack, (float) fptosi(range * (float) rand() / 2147483648.0f));
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_RNDF__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Stores a monster script variable.
+ *
+ * Stores an integer or float in a monster-local or shared script variable.
+ *
  */
-static int _V_PUSH(RS_STACKDATA *args, int argc) {
-    int index;
-
+int _V_PUSH(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    index = GetStackInt(args);
+
+    int index = GetStackInt(stack++);
+
     if (index < 0) {
         return 0;
     }
-    switch (args[1].type) {
-        case RS_INT:
-            if (index < MONSTER_VAR_MAX) {
-                nowMonster->var[index] = GetStackInt(args + 1);
-            } else if (index < MONSTER_VAR_MAX + MONSTER_SHARE_MAX) {
-                ActiveMonster->share_var[index - MONSTER_VAR_MAX] = GetStackInt(args + 1);
-            }
-            break;
-        case RS_FLOAT:
-            if (index < MONSTER_VAR_MAX) {
-                ((float *)nowMonster->var)[index] = GetStackFloat(args + 1);
-            } else if (index < MONSTER_VAR_MAX + MONSTER_SHARE_MAX) {
-                ((float *)ActiveMonster->share_var)[index - MONSTER_VAR_MAX] = GetStackFloat(args + 1);
-            }
-            break;
+
+    if (stack->type == RS_INT) {
+        if (index < MONSTER_VAR_MAX) {
+            int             value = GetStackInt(stack);
+            ScriptVariable *vars = nowMonster->script_vars;
+            vars[index].i = value;
+        }
+
+        if (index >= MONSTER_VAR_MAX && index < 0x88) {
+            int             value = GetStackInt(stack);
+            ScriptVariable *vars = ActiveMonster->shared_script_vars - MONSTER_VAR_MAX;
+            vars[index].i = value;
+        }
+
+        return 1;
     }
+
+    if (stack->type == RS_FLOAT) {
+        if (index < MONSTER_VAR_MAX) {
+            float           value = GetStackFloat(stack);
+            ScriptVariable *vars = nowMonster->script_vars;
+            vars[index].f = value;
+        }
+
+        if (index >= MONSTER_VAR_MAX && index < 0x88) {
+            float           value = GetStackFloat(stack);
+            ScriptVariable *vars = ActiveMonster->shared_script_vars - MONSTER_VAR_MAX;
+            vars[index].f = value;
+        }
+
+        return 1;
+    }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _V_PUSH__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads a stored monster script variable.
+ *
+ * Reads a monster-local or shared script variable into an output slot.
+ *
  */
-static int _V_POP(RS_STACKDATA *args, int argc) {
-    int index;
-
+int _V_POP(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    index = GetStackInt(args);
+
+    int index = GetStackInt(stack++);
+
     if (index < 0) {
         return 0;
     }
-    if (args[1].type != RS_PTR) {
+
+    if (stack->type != RS_PTR) {
         return 0;
     }
-    switch (args[1].p->type) {
-        case RS_INT:
-            if (index < MONSTER_VAR_MAX) {
-                SetStack(args + 1, nowMonster->var[index]);
-            } else if (index < MONSTER_VAR_MAX + MONSTER_SHARE_MAX) {
-                SetStack(args + 1, ActiveMonster->share_var[index - MONSTER_VAR_MAX]);
-            }
-            break;
-        case RS_FLOAT:
-            if (index < MONSTER_VAR_MAX) {
-                SetStack(args + 1, ((float *)nowMonster->var)[index]);
-            } else if (index < MONSTER_VAR_MAX + MONSTER_SHARE_MAX) {
-                SetStack(args + 1, ((float *)ActiveMonster->share_var)[index - MONSTER_VAR_MAX]);
-            }
-            break;
+
+    RS_STACKDATA *slot = stack->val.p;
+
+    if (slot->type == RS_INT) {
+        if (index < MONSTER_VAR_MAX) {
+            ScriptVariable *vars = nowMonster->script_vars;
+            SetStack(stack, vars[index].i);
+        }
+
+        if (index >= MONSTER_VAR_MAX && index < 0x88) {
+            ScriptVariable *vars = ActiveMonster->shared_script_vars - MONSTER_VAR_MAX;
+            SetStack(stack, vars[index].i);
+        }
+
+        return 1;
+    } else if (slot->type == RS_FLOAT) {
+        if (index < MONSTER_VAR_MAX) {
+            ScriptVariable *vars = nowMonster->script_vars;
+            SetStack(stack, vars[index].f);
+        }
+
+        if (index >= MONSTER_VAR_MAX && index < 0x88) {
+            ScriptVariable *vars = ActiveMonster->shared_script_vars - MONSTER_VAR_MAX;
+            SetStack(stack, vars[index].f);
+        }
+
+        return 1;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _V_POP__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Stores a monster script variable.
+ *
+ * Stores an integer or float in the active monster secondary variable table.
+ *
  */
-static int _V_PUSH2(RS_STACKDATA *args, int argc) {
-    int index;
-
+int _V_PUSH2(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    index = GetStackInt(args);
+
+    int index = GetStackInt(stack++);
+
     if (index < 0) {
         return 0;
     }
-    switch (args[1].type) {
-        case RS_INT:
-            if (index < MONSTER_VAR2_MAX) {
-                nowMonster->var2[index] = GetStackInt(args + 1);
-            } else {
-                return 0;
-            }
-            break;
-        case RS_FLOAT:
-            if (index < MONSTER_VAR2_MAX) {
-                ((float *)nowMonster->var2)[index] = GetStackFloat(args + 1);
-            } else {
-                return 0;
-            }
-            break;
+
+    if (stack->type == RS_INT) {
+        if (index < MONSTER_VAR2_MAX) {
+            int             value = GetStackInt(stack);
+            ScriptVariable *vars = nowMonster->secondary_script_vars;
+            vars[index].i = value;
+        } else {
+            return 0;
+        }
+
+        return 1;
+    } else if (stack->type == RS_FLOAT) {
+        if (index < MONSTER_VAR2_MAX) {
+            float           value = GetStackFloat(stack);
+            ScriptVariable *vars = nowMonster->secondary_script_vars;
+            vars[index].f = value;
+        } else {
+            return 0;
+        }
+
+        return 1;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _V_PUSH2__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads a stored monster script variable.
+ *
+ * Reads an active monster secondary variable into an output slot.
+ *
  */
-static int _V_POP2(RS_STACKDATA *args, int argc) {
-    int index;
-
+int _V_POP2(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    index = GetStackInt(args);
+
+    int index = GetStackInt(stack++);
+
     if (index < 0) {
         return 0;
     }
-    if (args[1].type != RS_PTR) {
+
+    if (stack->type != RS_PTR) {
         return 0;
     }
-    switch (args[1].p->type) {
-        case RS_INT:
-            if (index < MONSTER_VAR2_MAX) {
-                SetStack(args + 1, nowMonster->var2[index]);
-            } else {
-                return 0;
-            }
-            break;
-        case RS_FLOAT:
-            if (index < MONSTER_VAR2_MAX) {
-                SetStack(args + 1, ((float *)nowMonster->var2)[index]);
-            } else {
-                return 0;
-            }
-            break;
+
+    RS_STACKDATA *slot = stack->val.p;
+
+    if (slot->type == RS_INT) {
+        if (index < MONSTER_VAR2_MAX) {
+            ScriptVariable *vars = nowMonster->secondary_script_vars;
+            SetStack(stack, vars[index].i);
+        } else {
+            return 0;
+        }
+
+        return 1;
+    } else if (slot->type == RS_FLOAT) {
+        if (index < MONSTER_VAR2_MAX) {
+            ScriptVariable *vars = nowMonster->secondary_script_vars;
+            SetStack(stack, vars[index].f);
+        } else {
+            return 0;
+        }
+
+        return 1;
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _V_POP2__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Changes the dungeon's monster lock-on mode.
+ *
+ * Sets the battle area lock-on mode.
+ *
  */
-static int _SET_LOCKON_MODE(RS_STACKDATA *args, int argc) {
+int _SET_LOCKON_MODE(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    nowScene->battle_area.unk_9e = GetStackInt(args);
+
+    s16 v = (s16) GetStackInt(stack);
+    nowScene->battle_area.lock_on_mode = v;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_LOCKON_MODE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the number of active monsters on the floor.
+ *
+ * Writes the number of active monsters.
+ *
  */
-static int _GET_MONSTER_NUM(RS_STACKDATA *args, int argc) {
+int _GET_MONSTER_NUM(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    SetStack(args, ActiveMonster->GetMonsterNum(-1.0f));
+
+    argc = ActiveMonster->GetMonsterNum(-1.0f);
+    SetStack(stack, argc);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MONSTER_NUM__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the distance from a point to the running monster.
+ *
+ * Writes the distance from the active monster to a script position.
+ *
  */
-static int _GET_DIST(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR point;
-    sceVu0FVECTOR position;
+int _GET_DIST(RS_STACKDATA *stack, int argc) {
+    float target[4];
+    float self_pos[4];
 
     if (argc != 4) {
         return 0;
     }
-    point[0] = GetStackFloat(args);
-    point[1] = GetStackFloat(args + 1);
-    point[2] = GetStackFloat(args + 2);
-    nowMonster->GetPosition(position);
-    SetStack(args + 3, mgDistVector(point, position));
+
+    target[0] = GetStackFloat(stack++);
+    target[1] = GetStackFloat(stack++);
+    target[2] = GetStackFloat(stack++);
+    nowMonster->GetPosition(self_pos);
+    SetStack(stack, mgDistVector(target, self_pos));
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_DIST__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Enters a named object of the running monster into a script object slot.
+ *
+ * Registers a named object on the active monster at a requested index.
+ *
  */
-static int _SET_OBJ(RS_STACKDATA *args, int argc) {
-    int   index;
-    char *name;
-
+int _SET_OBJ(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    index = GetStackInt(args);
-    name = GetStackString(args + 1);
-    return nowMonster->EntryObject(name, index) != NULL;
+
+    int   index = GetStackInt(stack++);
+    char *name = GetStackString(stack);
+    return nowMonster->EntryObject(name, index) != 0;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_OBJ__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reports that the legacy body opcode is unavailable.
+ *
+ * Prints the body command diagnostic.
+ *
  */
-static int _SET_BODY(RS_STACKDATA *args, int argc) {
+int _SET_BODY(RS_STACKDATA *stack, int argc) {
     printf("NOT FOUND (_SET_BODY)\n");
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_BODY__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reports that the legacy damage opcode is unavailable.
+ *
+ * Prints the damage command diagnostic.
+ *
  */
-static int _SET_DMG(RS_STACKDATA *args, int argc) {
+int _SET_DMG(RS_STACKDATA *stack, int argc) {
     printf("NOT FOUND (_SET_DMG)\n");
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_DMG__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Enters damage between one or two numbered frames of the running monster.
+ *
+ * Registers a damage hit using named motion and entry-object frames.
+ *
  */
-static int _SET_DMG2(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR       position;
+int _SET_DMG2(RS_STACKDATA *stack, int argc) {
+    float               pos[4];
+    mgCFrame           *frame_a;
+    mgCFrame           *frame_b;
     CHARA_ENTRY_OBJECT *object;
-    mgCFrame           *first;
-    mgCFrame           *second;
-    char               *damage;
-    char               *motion;
-    float               radius;
-    float               start;
-    float               end;
-    int                 first_index;
-    int                 second_index;
+    char               *hit_name = GetStackString(stack++);
+    float               power = 2.0f * GetStackFloat(stack++);
+    char               *motion = GetStackString(stack++);
+    float               start_ratio = GetStackFloat(stack++);
+    float               end_ratio = GetStackFloat(stack++);
+    int                 index_a = GetStackInt(stack++);
+    int                 index_b = -1;
 
-    damage = GetStackString(args);
-    radius = 2.0f * GetStackFloat(args + 1);
-    motion = GetStackString(args + 2);
-    start = GetStackFloat(args + 3);
-    end = GetStackFloat(args + 4);
-    first_index = GetStackInt(args + 5);
-    second_index = -1;
     if (argc == 7) {
-        second_index = GetStackInt(args + 6);
+        index_b = GetStackInt(stack);
     }
-    second = NULL;
-    object = nowMonster->GetEntryObjectPos(3, first_index, position);
+
+    frame_b = NULL;
+    object = nowMonster->GetEntryObjectPos(CHARA_ENTRY_GROUP_DAMAGE, index_a, pos);
+
     if (object == NULL) {
         return 0;
     }
-    first = object->frame;
-    if (radius <= 0.0f) {
-        radius = object->unk_04;
+
+    frame_a = object->frame;
+
+    if (power <= 0.0f) {
+        power = object->size;
     }
-    if (second_index >= 0) {
-        object = nowMonster->GetEntryObjectPos(3, second_index, position);
+
+    if (index_b >= 0) {
+        object = nowMonster->GetEntryObjectPos(CHARA_ENTRY_GROUP_DAMAGE, index_b, pos);
+
         if (object != NULL) {
-            second = object->frame;
+            frame_b = object->frame;
         }
     }
-    LastCInfo2 = nowMonster->EntryDamage2(first, second, damage, radius, motion, start, end, NULL);
+
+    LastCInfo2 = nowMonster->EntryDamage2(frame_a, frame_b, hit_name, power, motion, start_ratio, end_ratio, NULL);
     return LastCInfo2 != NULL;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_DMG2__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the world position of a named object on the monster or one of its parts.
+ *
+ * Writes the world position of a named character object.
+ *
  */
-static int _GET_OBJ_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
-    CActionChara *chara;
-    mgCFrame     *frame;
+int _GET_OBJ_POS(RS_STACKDATA *stack, int argc) {
+    float         pos[4];
     char         *object_name;
+    mgCFrame     *object PORT_INIT(NULL);
+    CActionChara *chara;
     char         *chara_name;
 
-    if (argc < 4 || argc >= 6) {
+    if (argc < 4 || argc > 5) {
         return 0;
     }
-    object_name = GetStackString(args);
+
+    object_name = GetStackString(stack++);
     chara_name = NULL;
+
     if (argc == 5) {
-        chara_name = GetStackString(args + 4);
+        chara_name = GetStackString(stack + 3);
     }
+
     if (argc == 5) {
         chara = nowMonster->SearchChara(chara_name);
+
         if (chara != NULL) {
-            frame = chara->SearchObject(object_name);
+            object = chara->SearchObject(object_name);
         }
     } else {
-        frame = nowMonster->SearchObject(object_name);
+        object = nowMonster->SearchObject(object_name);
     }
-    if (frame == NULL) {
+
+    if (object == NULL) {
         return 0;
     }
-    frame->GetWorldPosition0(position);
-    SetStack(args + 1, position[0]);
-    SetStack(args + 2, position[1]);
-    SetStack(args + 3, position[2]);
+
+    object->GetWorldPosition0(pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_OBJ_POS__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the world position of a named frame of the linked map piece.
+ *
+ * Writes the world position of a named frame on the linked map piece.
+ *
  */
-static int _GET_MAPOBJ_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
-    sceVu0FMATRIX matrix;
-    mgCFrame     *frame;
-    char         *name;
+int _GET_MAPOBJ_POS(RS_STACKDATA *stack, int argc) {
+    float matrix[4][4];
+    float pos[4];
 
     if (argc != 4) {
         return 0;
     }
+
     if (nowMonster->link_piece == NULL || nowMonster->link_parts == NULL) {
         return 0;
     }
-    name = GetStackString(args);
-    nowMonster->link_piece->UpDatePosition();
-    frame = nowMonster->link_piece->frame->SearchFrame(name);
+
+    char      *name = GetStackString(stack++);
+    CMapPiece *piece = nowMonster->link_piece;
+    piece->UpDatePosition();
+    piece = nowMonster->link_piece;
+    mgCFrame *frame = piece->frame->SearchFrame(name);
+
     if (frame == NULL) {
         printf("ERR\n");
     }
+
     if (frame == NULL) {
         return 0;
     }
-    frame->GetWorldPosition0(position);
+
+    frame->GetWorldPosition0(pos);
     nowMonster->link_parts->GetLWMatrix(matrix);
-    sceVu0ApplyMatrix(position, matrix, position);
-    SetStack(args + 1, position[0]);
-    SetStack(args + 2, position[1]);
-    SetStack(args + 3, position[2]);
+    sceVu0ApplyMatrix(pos, matrix, pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MAPOBJ_POS__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Makes a named map part follow the running monster.
+ *
+ * Links the active monster to a named map part.
+ *
  */
-static int _LINK_MAP_TO_OBJECT(RS_STACKDATA *args, int argc) {
+int _LINK_MAP_TO_OBJECT(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
+
     if (DngMainMap == NULL) {
         return 0;
     }
-    nowMonster->link_parts = DngMainMap->GetPlaceParts(GetStackString(args));
+
+    nowMonster->link_parts = DngMainMap->GetPlaceParts(GetStackString(stack));
+
     if (nowMonster->link_parts == NULL) {
         return 0;
     }
+
     nowMonster->link_type = MONSTER_LINK_PARTS;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _LINK_MAP_TO_OBJECT__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Links the running monster to a named piece of a map part.
+ *
+ * Links the active monster to a named piece of a map part.
+ *
  */
-static int _LINK_OBJECT_TO_PIECE(RS_STACKDATA *args, int argc) {
-    char *parts_name;
-    char *piece_name;
-
+int _LINK_OBJECT_TO_PIECE(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
+
     if (DngMainMap == NULL) {
         return 0;
     }
-    parts_name = GetStackString(args);
-    piece_name = GetStackString(args + 1);
-    nowMonster->link_parts = DngMainMap->GetPlaceParts(parts_name);
+
+    char *part_name = GetStackString(stack++);
+    char *piece_name = GetStackString(stack);
+    nowMonster->link_parts = DngMainMap->GetPlaceParts(part_name);
+
     if (nowMonster->link_parts == NULL) {
         return 0;
     }
+
     nowMonster->link_piece = nowMonster->link_parts->SearchPiece(piece_name);
+
     if (nowMonster->link_piece == NULL) {
         return 0;
     }
+
     nowMonster->link_type = MONSTER_LINK_PIECE;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _LINK_OBJECT_TO_PIECE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Sets the running monster's photo scoop for all time or a motion interval.
+ *
+ * Configures the active monster scoop trigger or motion interval.
+ *
  */
-static int _SET_SCOOP(RS_STACKDATA *args, int argc) {
+int _SET_SCOOP(RS_STACKDATA *stack, int argc) {
     if (argc != 1 && argc != 4) {
         return 0;
     }
+
     if (argc == 1) {
-        nowMonster->scoop.type = MONSTER_SCOOP_ALWAYS;
-        nowMonster->scoop.no = GetStackInt(args);
+        nowMonster->scoop.type = 2;
+        nowMonster->scoop.no = GetStackInt(stack++);
     }
+
     if (argc == 4) {
-        nowMonster->scoop.type = MONSTER_SCOOP_MOTION;
-        nowMonster->scoop.motion = GetStackString(args);
-        nowMonster->scoop.start = GetStackFloat(args + 1);
-        nowMonster->scoop.end = GetStackFloat(args + 2);
-        nowMonster->scoop.no = GetStackInt(args + 3);
+        nowMonster->scoop.type = 1;
+        nowMonster->scoop.motion = GetStackString(stack++);
+        nowMonster->scoop.start = GetStackFloat(stack++);
+        nowMonster->scoop.end = GetStackFloat(stack++);
+        nowMonster->scoop.no = GetStackInt(stack);
     }
+
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_SCOOP__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Loads an image into one of the running monster's reserved image slots.
+ *
+ * Loads an image file into one of the active monster reserved image slots.
+ *
  */
-static int _LOAD_RESERV_IMG(RS_STACKDATA *args, int argc) {
-    mgCMemory *memory;
-    void      *image;
-    int        index;
-    int        size;
+int _LOAD_RESERV_IMG(RS_STACKDATA *stack, int argc) {
+    int file_size;
 
     if (argc != 2) {
         return 0;
     }
-    index = GetStackInt(args);
-    if (index < 0 || index >= 2) {
+
+    int slot = GetStackInt(stack++);
+
+    if (slot < 0 || slot > 1) {
         return 0;
     }
-    if (LoadFile2(GetStackString(args + 1), BuffReadData, &size, LOAD_FILE_READ) == 0) {
+
+    if (LoadFile2(GetStackString(stack), BuffReadData, &file_size, 0) == 0) {
         return 0;
     }
-    memory = nowScene->GetStack(3);
+
+    mgCMemory *memory = nowScene->GetStack(3);
+
     if (memory == NULL) {
         return 0;
     }
-    image = memory->Alloc(size / 16 + 1);
+
+    void *image = memory->Alloc(file_size / 16 + 1);
+
     if (image == NULL) {
         return 0;
     }
-    memcpy(image, BuffReadData, size);
-    nowMonster->reserv_img[index] = image;
-    nowMonster->reserv_img_size[index] = size;
+
+    memcpy(image, BuffReadData, file_size);
+    nowMonster->reserv_img[slot] = image;
+    nowMonster->reserv_img_size[slot] = file_size;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _LOAD_RESERV_IMG__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Limits the number of nearest monsters allowed to come into sight.
+ *
+ * Sets the active monster priority limit within its supported range.
+ *
  */
-static int _SET_PRIORITY_LIMMIT(RS_STACKDATA *args, int argc) {
-    int limit;
-
+int _SET_PRIORITY_LIMMIT(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    limit = GetStackInt(args);
-    if (limit < 0 || limit >= MONSTER_ACTIVE_MAX) {
+
+    int value = GetStackInt(stack);
+
+    if (value < 0 || value >= MONSTER_ACTIVE_MAX) {
         return 0;
     }
-    ActiveMonster->priority_limit = limit;
+
+    ActiveMonster->priority_limit = value;
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_PRIORITY_LIMMIT__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads the position at which the running monster was placed.
+ *
+ * Writes the active monster configured place position.
+ *
  */
-static int _GET_PLACE_POS(RS_STACKDATA *args, int argc) {
+int _GET_PLACE_POS(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    SetStack(args, nowMonster->place_pos[0]);
-    SetStack(args + 1, nowMonster->place_pos[1]);
-    SetStack(args + 2, nowMonster->place_pos[2]);
+
+    SetStack(stack++, nowMonster->place_pos[0]);
+    SetStack(stack++, nowMonster->place_pos[1]);
+    SetStack(stack, nowMonster->place_pos[2]);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_PLACE_POS__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Changes the position at which the running monster was placed.
+ *
+ * Sets the active monster configured place position.
+ *
  */
-static int _SET_PLACE_POS(RS_STACKDATA *args, int argc) {
+int _SET_PLACE_POS(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    nowMonster->place_pos[0] = GetStackFloat(args);
-    nowMonster->place_pos[1] = GetStackFloat(args + 1);
-    nowMonster->place_pos[2] = GetStackFloat(args + 2);
+
+    nowMonster->place_pos[0] = GetStackFloat(stack++);
+    nowMonster->place_pos[1] = GetStackFloat(stack++);
+    nowMonster->place_pos[2] = GetStackFloat(stack);
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_PLACE_POS__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reads how far a ray at an offset from the monster's facing reaches before hitting the map.
+ *
+ * Searches from the active monster along a rotated horizontal direction.
+ *
  */
-static int _SEARCH_AREA(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR end = { 0.0f, 0.0f, 1.0f, 0.0f };
-    sceVu0FVECTOR start;
-    sceVu0FVECTOR rotation;
-    sceVu0FMATRIX matrix;
-    float         distance;
-    float         angle;
-
+int _SEARCH_AREA(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    distance = GetStackFloat(args);
-    angle = GetStackFloat(args + 1);
-    nowMonster->GetPosition(start);
-    nowMonster->GetRotation(rotation);
-    rotation[1] = mgAngleLimit(rotation[1] + angle);
+
+    float         distance = GetStackFloat(stack++);
+    float         angle = GetStackFloat(stack++);
+    sceVu0FVECTOR dir = {0.0f, 0.0f, 1.0f, 0.0f};
+    float         pos[4];
+    float         rot[4];
+    float         matrix[4][4];
+    nowMonster->GetPosition(pos);
+    nowMonster->GetRotation(rot);
+    rot[1] = mgAngleLimit(rot[1] + angle);
     sceVu0UnitMatrix(matrix);
-    sceVu0RotMatrixY(matrix, matrix, rotation[1]);
-    sceVu0ApplyMatrix(end, matrix, end);
-    sceVu0ScaleVector(end, end, distance);
-    sceVu0AddVector(end, end, start);
-    start[1] += 100.0f;
-    end[1] += 100.0f;
-    SetStack(args + 2, SearchArea(nowScene, start, end, distance));
+    sceVu0RotMatrixY(matrix, matrix, rot[1]);
+    sceVu0ApplyMatrix(dir, matrix, dir);
+    sceVu0ScaleVector(dir, dir, distance);
+    sceVu0AddVector(dir, dir, pos);
+    pos[1] += 100.0f;
+    dir[1] += 100.0f;
+    SetStack(stack, SearchArea(nowScene, pos, dir, distance));
     return 1;
 }
 
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SEARCH_AREA__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
 /**
- * Reports the map distance along a line between two script positions.
+ *
+ * Searches the scene along a segment between two script positions.
+ *
  */
-static int _SEARCH_AREA2(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR from;
-    sceVu0FVECTOR to;
-    float         distance;
+int _SEARCH_AREA2(RS_STACKDATA *stack, int argc) {
+    float from[4];
+    float to[4];
 
     if (argc != 7) {
         return 0;
     }
-    GetStackVector(from, &args);
-    GetStackVector(to, &args);
-    distance = SearchArea(nowScene, from, to, mgDistVector(from, to));
-    SetStack(args++, distance);
+
+    GetStackVector(from, &stack);
+    GetStackVector(to, &stack);
+    SetStack(stack++, SearchArea(nowScene, from, to, mgDistVector(from, to)));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SEARCH_AREA2__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Enables or disables scene lighting on the monster's model or a named frame.
+ *
+ * Enables or disables model lighting on the root or a named frame.
+ *
  */
-static int _SET_MODEL_LIGHT_SWITCH(RS_STACKDATA *args, int argc) {
-    int           enabled;
-    char         *name;
+int _SET_MODEL_LIGHT_SWITCH(RS_STACKDATA *stack, int argc) {
     mgCFrame     *frame;
+    char         *name;
+    int           flag;
     mgCFrameAttr *attr;
 
-    if (argc < 1 || argc > 2) {
+    if (argc <= 0 || argc > 2) {
         return 0;
     }
-    enabled = GetStackInt(args++);
+
+    flag = GetStackInt(stack++);
     name = NULL;
+
     if (argc == 2) {
-        name = GetStackString(args);
+        name = GetStackString(stack);
     }
+
     frame = nowMonster->CObjectFrame::frame;
+
     if (name != NULL) {
         frame = frame->SearchFrame(name);
     }
+
     if (frame == NULL) {
         return 0;
     }
+
     attr = frame->attr;
-    if (enabled != 0) {
+
+    if (flag != 0) {
         attr->no_light = 0;
         frame->SetAttrParam(*attr, 1, MG_FRAME_ATTR_NO_LIGHT);
     } else {
@@ -2650,43 +2291,48 @@ static int _SET_MODEL_LIGHT_SWITCH(RS_STACKDATA *args, int argc) {
         attr->color[3] = 128.0f;
         frame->SetAttrParam(*attr, 1, MG_FRAME_ATTR_NO_LIGHT | MG_FRAME_ATTR_COLOR);
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MODEL_LIGHT_SWITCH__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the unlit colour of the monster's model or a named frame.
+ *
+ * Sets model lighting color on the root or a named frame.
+ *
  */
-static int _SET_MODEL_LIGHT_COLOR(RS_STACKDATA *args, int argc) {
+int _SET_MODEL_LIGHT_COLOR(RS_STACKDATA *stack, int argc) {
+    mgCFrame     *frame;
+    char         *name;
+    mgCFrameAttr *attr;
     float         red;
     float         green;
     float         blue;
     float         alpha;
-    char         *name;
-    mgCFrame     *frame;
-    mgCFrameAttr *attr;
 
     if (argc < 4 || argc > 5) {
         return 0;
     }
+
     name = NULL;
-    red = GetStackFloat(args++);
-    green = GetStackFloat(args++);
-    blue = GetStackFloat(args++);
-    alpha = GetStackFloat(args++);
+    red = GetStackFloat(stack++);
+    green = GetStackFloat(stack++);
+    blue = GetStackFloat(stack++);
+    alpha = GetStackFloat(stack++);
+
     if (argc == 5) {
-        name = GetStackString(args);
+        name = GetStackString(stack);
     }
+
     frame = nowMonster->CObjectFrame::frame;
+
     if (name != NULL) {
         frame = frame->SearchFrame(name);
     }
+
     if (frame == NULL) {
         return 0;
     }
+
     attr = frame->attr;
     attr->no_light = 1;
     attr->color[0] = red;
@@ -2696,666 +2342,675 @@ static int _SET_MODEL_LIGHT_COLOR(RS_STACKDATA *args, int argc) {
     frame->SetAttrParam(*attr, 1, MG_FRAME_ATTR_COLOR);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MODEL_LIGHT_COLOR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Scales the monster's defence from its table value.
+ *
+ * Scales active monster defense from its table value.
+ *
  */
-static int _SET_DEF_RATE(RS_STACKDATA *args, int argc) {
-    float rate;
-
+int _SET_DEF_RATE(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    rate = GetStackFloat(args);
-    nowMonster->defense = (unsigned int)(nowMonster->tbl->defense * rate);
+
+    float           rate = GetStackFloat(stack);
+    CActiveMonster *self = nowMonster;
+    u32             base = self->tbl->defense;
+    self->defense = fptoui((float) base * rate);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_DEF_RATE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the running monster's world position to the script.
+ *
+ * Writes the active monster position to three output slots.
+ *
  */
-static int _GET_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
+int _GET_POS(RS_STACKDATA *stack, int argc) {
+    float pos[4];
 
     if (argc != 3) {
         return 0;
     }
-    nowMonster->GetPosition(position);
-    SetStack(args++, position[0]);
-    SetStack(args++, position[1]);
-    SetStack(args, position[2]);
+
+    nowMonster->GetPosition(pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Places the running monster at the script's world position.
+ *
+ * Teleports the active monster to a script position.
+ *
  */
-static int _SET_POS(RS_STACKDATA *args, int argc) {
-    float x;
-    float y;
-    float z;
-
+int _SET_POS(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    x = GetStackFloat(args++);
-    y = GetStackFloat(args++);
-    z = GetStackFloat(args);
+
+    float x = GetStackFloat(stack++);
+    float y = GetStackFloat(stack++);
+    float z = GetStackFloat(stack);
     nowMonster->SetPosition(x, y, z);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the rotation of the running monster or a numbered monster to the script.
+ *
+ * Writes rotation of the active monster or a selected monster.
+ *
  */
-static int _GET_ROT(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR rotation;
-    CCharacter2  *chara;
-    int           index;
+int _GET_ROT(RS_STACKDATA *stack, int argc) {
+    float rot[4];
 
     if (argc < 3 || argc > 4) {
         return 0;
     }
+
     if (argc == 4) {
-        index = GetStackInt(args++);
-        chara = nowScene->GetCharacter(index + MONSTER_ACTIVE_MAX);
+        int           id = GetStackInt(stack++);
+        CActionChara *chara = (CActionChara *) nowScene->GetCharacter(id + 24);
+
         if (chara == NULL) {
             return 0;
         }
-        chara->GetRotation(rotation);
+
+        chara->GetRotation(rot);
     } else {
-        nowMonster->GetRotation(rotation);
+        nowMonster->GetRotation(rot);
     }
-    SetStack(args++, rotation[0]);
-    SetStack(args++, rotation[1]);
-    SetStack(args, rotation[2]);
+
+    SetStack(stack++, rot[0]);
+    SetStack(stack++, rot[1]);
+    SetStack(stack, rot[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ROT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the monster's rotation and stops its scripted turn.
+ *
+ * Sets active monster rotation and clears its turn speed.
+ *
  */
-static int _SET_ROT(RS_STACKDATA *args, int argc) {
-    float x;
-    float y;
-    float z;
-
+int _SET_ROT(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    x = GetStackFloat(args++);
-    y = GetStackFloat(args++);
-    z = GetStackFloat(args);
+
+    float x = GetStackFloat(stack++);
+    float y = GetStackFloat(stack++);
+    float z = GetStackFloat(stack);
     nowMonster->SetRotation(x, y, z);
     nowMonster->rot_speed = 0.0f;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ROT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the angle and speed of the monster's next turn.
+ *
+ * Sets the active monster target facing and turn speed.
+ *
  */
-static int _SET_NEXT_ROT(RS_STACKDATA *args, int argc) {
+int _SET_NEXT_ROT(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    nowMonster->next_rot = GetStackFloat(args++);
-    nowMonster->rot_speed = GetStackFloat(args);
+
+    nowMonster->next_rot = GetStackFloat(stack++);
+    nowMonster->rot_speed = GetStackFloat(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_NEXT_ROT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the monster's next walk position, speed and arrival distance.
+ *
+ * Sets an active monster movement target, speed, and arrival distance.
+ *
  */
-static int _SET_NEXT_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR next_position;
-    sceVu0FVECTOR position;
+int _SET_NEXT_POS(RS_STACKDATA *stack, int argc) {
+    float target[4];
+    float pos[4];
 
     if (argc < 3 || argc > 5) {
         return 0;
     }
-    next_position[0] = GetStackFloat(args++);
-    next_position[1] = GetStackFloat(args++);
-    next_position[2] = GetStackFloat(args++);
-    nowMonster->next_pos[0] = next_position[0];
-    nowMonster->next_pos[1] = next_position[1];
-    nowMonster->next_pos[2] = next_position[2];
-    nowMonster->move_speed = GetStackFloat(args++);
+
+    target[0] = GetStackFloat(stack++);
+    target[1] = GetStackFloat(stack++);
+    target[2] = GetStackFloat(stack++);
+    nowMonster->next_pos[0] = target[0];
+    nowMonster->next_pos[1] = target[1];
+    nowMonster->next_pos[2] = target[2];
+    nowMonster->move_speed = GetStackFloat(stack++);
     nowMonster->arrive_dist = 20.0f;
+
     if (argc >= 5) {
-        nowMonster->arrive_dist = GetStackFloat(args);
+        nowMonster->arrive_dist = GetStackFloat(stack);
     }
-    nowMonster->GetPosition(position);
-    if (mgDistVector(next_position, position) < nowMonster->arrive_dist) {
+
+    nowMonster->GetPosition(pos);
+
+    if (mgDistVector(target, pos) < nowMonster->arrive_dist) {
         nowMonster->move_speed = 0.0f;
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_NEXT_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reports whether the monster has reached the arrival distance of its next position.
+ *
+ * Writes whether the active monster is within arrival distance of its target.
+ *
  */
-static int _CHK_MOVE_END(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
-    int           arrived;
+int _CHK_MOVE_END(RS_STACKDATA *stack, int argc) {
+    float pos[4];
+    int   arrived;
 
     if (argc != 1) {
         return 0;
     }
+
     arrived = 0;
-    nowMonster->GetPosition(position);
-    if (mgDistVector(position, nowMonster->next_pos) < nowMonster->arrive_dist) {
+    nowMonster->GetPosition(pos);
+
+    if (mgDistVector(pos, nowMonster->next_pos) < nowMonster->arrive_dist) {
         arrived = 1;
     }
-    SetStack(args, arrived);
+
+    SetStack(stack, arrived);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CHK_MOVE_END__FP12RS_STACKDATAi);
-#endif
 
-s32 _RESET_MOVE(RS_STACKDATA *stack, s32 argument_count) {
+/**
+ *
+ * Stops active monster movement by clearing its movement speed.
+ *
+ */
+int _RESET_MOVE(RS_STACKDATA *stack, int argument_count) {
     nowMonster->move_speed = 0.0f;
     return 1;
 }
-#ifdef NONMATCHING
+
 /**
- * Writes the target's position and optionally its distance from the monster.
+ *
+ * Writes the target position and optionally its distance from the monster.
+ *
  */
-static int _GET_TARGET_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR target_position;
-    sceVu0FVECTOR position;
-    CCharacter2  *target;
+int _GET_TARGET_POS(RS_STACKDATA *stack, int argc) {
+    float pos[4];
+    float self_pos[4];
 
     if (argc < 3 || argc > 4) {
         return 0;
     }
-    target = nowScene->GetCharacter(nowMonster->target_no);
+
+    CActionChara *target = (CActionChara *) nowScene->GetCharacter(nowMonster->target_no);
+
     if (target == NULL) {
         return 0;
     }
-    target->GetPosition(target_position);
-    SetStack(args++, target_position[0]);
-    SetStack(args++, target_position[1]);
-    SetStack(args++, target_position[2]);
+
+    target->GetPosition(pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack++, pos[2]);
+
     if (argc == 4) {
-        nowMonster->GetPosition(position);
-        SetStack(args, mgDistVector(position, target_position));
+        nowMonster->GetPosition(self_pos);
+        SetStack(stack, mgDistVector(self_pos, pos));
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the distance between the monster and its target.
+ *
+ * Writes the distance from the active monster to its target.
+ *
  */
-static int _GET_TARGET_DIST(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR target_position;
-    sceVu0FVECTOR position;
-    CCharacter2  *target;
+int _GET_TARGET_DIST(RS_STACKDATA *stack, int argc) {
+    float target_pos[4];
+    float self_pos[4];
 
     if (argc != 1) {
         return 0;
     }
-    target = nowScene->GetCharacter(nowMonster->target_no);
+
+    CActionChara *target = (CActionChara *) nowScene->GetCharacter(nowMonster->target_no);
+
     if (target == NULL) {
         return 0;
     }
-    target->GetPosition(target_position);
-    nowMonster->GetPosition(position);
-    SetStack(args, mgDistVector(target_position, position));
+
+    target->GetPosition(target_pos);
+    nowMonster->GetPosition(self_pos);
+    SetStack(stack, mgDistVector(target_pos, self_pos));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_DIST__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the world angle from the monster to its target.
+ *
+ * Writes the horizontal angle from the active monster to its target.
+ *
  */
-static int _GET_TARGET_ANGLE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR target_position;
-    sceVu0FVECTOR position;
-    CCharacter2  *target;
+int _GET_TARGET_ANGLE(RS_STACKDATA *stack, int argc) {
+    float delta[4];
+    float self_pos[4];
 
     if (argc != 1) {
         return 0;
     }
-    target = nowScene->GetCharacter(nowMonster->target_no);
+
+    CActionChara *target = (CActionChara *) nowScene->GetCharacter(nowMonster->target_no);
+
     if (target == NULL) {
         return 0;
     }
-    target->GetPosition(target_position);
-    nowMonster->GetPosition(position);
-    sceVu0SubVector(target_position, target_position, position);
-    SetStack(args, atan2f(target_position[0], target_position[2]));
+
+    target->GetPosition(delta);
+    nowMonster->GetPosition(self_pos);
+    sceVu0SubVector(delta, delta, self_pos);
+    SetStack(stack, atan2f(delta[0], delta[2]));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_ANGLE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes a position offset from the target by a world angle and distance.
+ *
+ * Writes a point at a given angle and distance from the target.
+ *
  */
-static int _GET_TARGET_REF_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FMATRIX matrix;
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR direction;
-    float         angle;
-    float         distance;
-    CCharacter2  *target;
+int _GET_TARGET_REF_POS(RS_STACKDATA *stack, int argc) {
+    float matrix[4][4];
+    float pos[4];
+
+    float offset[4];
 
     if (argc != 5) {
         return 0;
     }
-    angle = GetStackFloat(args++);
-    distance = GetStackFloat(args++);
-    target = nowScene->GetCharacter(nowMonster->target_no);
+
+    float         angle = GetStackFloat(stack++);
+    float         distance = GetStackFloat(stack++);
+    CActionChara *target = (CActionChara *) nowScene->GetCharacter(nowMonster->target_no);
+
     if (target == NULL) {
         return 0;
     }
-    target->GetPosition(position);
-    direction[0] = 0.0f;
-    direction[1] = 0.0f;
-    direction[2] = 1.0f;
-    sceVu0Normalize(direction, direction);
+
+    target->GetPosition(pos);
+    offset[0] = 0.0f;
+    offset[1] = 0.0f;
+    offset[2] = 1.0f;
+    sceVu0Normalize(offset, offset);
     sceVu0UnitMatrix(matrix);
     sceVu0RotMatrixY(matrix, matrix, angle);
-    sceVu0ApplyMatrix(direction, matrix, direction);
-    sceVu0ScaleVector(direction, direction, distance);
-    sceVu0AddVector(position, position, direction);
-    SetStack(args++, position[0]);
-    SetStack(args++, position[1]);
-    SetStack(args, position[2]);
+    sceVu0ApplyMatrix(offset, matrix, offset);
+    sceVu0ScaleVector(offset, offset, distance);
+    sceVu0AddVector(pos, pos, offset);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_TARGET_REF_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Classifies a position's direction relative to the monster's facing.
+ *
+ * Classifies a point as ahead, behind, left, or right of the monster.
+ *
  */
-static int _GET_REF_DIR(RS_STACKDATA *args, int argc) {
+int _GET_REF_DIR(RS_STACKDATA *args, int argc) {
     sceVu0FVECTOR target_position;
     sceVu0FVECTOR position;
     sceVu0FVECTOR front;
     float         distance;
     float         front_angle;
-    float         angle;
     int           direction;
 
     if (argc < 4 || argc > 5) {
         return 0;
     }
+
     target_position[0] = GetStackFloat(args++);
     target_position[1] = GetStackFloat(args++);
     target_position[2] = GetStackFloat(args++);
     target_position[3] = 1.0f;
     distance = GetStackFloat(args++);
     nowMonster->GetPosition(position);
+
     if (mgDistVector(position, target_position) < distance) {
         SetStack(args++, 0);
     }
+
     sceVu0SubVector(target_position, target_position, position);
     sceVu0Normalize(target_position, target_position);
     sceVu0CopyVector(front, nowMonster->front_vec);
     front_angle = atan2f(front[0], front[2]);
-    angle = atan2f(target_position[0], target_position[2]) - front_angle;
-    if (angle < -3.1415927f) {
-        angle += 6.2831855f;
+    float angle = atan2f(target_position[0], target_position[2]);
+    angle -= front_angle;
+
+    if (angle < -PI) {
+        angle += TWO_PI;
     }
+
     direction = 0;
+
     if (angle > -0.8f && angle < 0.8f) {
         direction = 1;
     }
+
     if (angle < -2.2f || angle > 2.2f) {
         direction = 2;
     }
+
     if (angle < -0.8f && angle > -3.0f) {
         direction = 3;
     }
+
     if (angle > 0.8f && angle < 3.0f) {
         direction = 4;
     }
+
     SetStack(args, direction);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_REF_DIR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes a position offset from the monster's facing by an angle and distance.
+ *
+ * Writes a point offset from the monster along its rotated facing direction.
+ *
  */
-static int _GET_REFANGLE_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FMATRIX matrix;
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR direction;
-    float         angle;
-    float         distance;
+int _GET_REFANGLE_POS(RS_STACKDATA *stack, int argc) {
+    float matrix[4][4];
+    float pos[4];
+    float offset[4];
 
     if (argc != 5) {
         return 0;
     }
-    angle = GetStackFloat(args++);
-    distance = GetStackFloat(args++);
-    nowMonster->GetPosition(position);
-    sceVu0CopyVector(direction, nowMonster->front_vec);
-    sceVu0Normalize(direction, direction);
+
+    float angle = GetStackFloat(stack++);
+    float distance = GetStackFloat(stack++);
+    nowMonster->GetPosition(pos);
+    sceVu0CopyVector(offset, nowMonster->front_vec);
+    sceVu0Normalize(offset, offset);
     sceVu0UnitMatrix(matrix);
     sceVu0RotMatrixY(matrix, matrix, angle);
-    sceVu0ApplyMatrix(direction, matrix, direction);
-    sceVu0ScaleVector(direction, direction, distance);
-    sceVu0AddVector(position, position, direction);
-    SetStack(args++, position[0]);
-    SetStack(args++, position[1]);
-    SetStack(args, position[2]);
+    sceVu0ApplyMatrix(offset, matrix, offset);
+    sceVu0ScaleVector(offset, offset, distance);
+    sceVu0AddVector(pos, pos, offset);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack, pos[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_REFANGLE_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the world angle from the monster to a script position.
+ *
+ * Writes the horizontal angle from the monster toward a script position.
+ *
  */
-static int _GET_REF_ANGLE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR target_position;
-    sceVu0FVECTOR position;
+int _GET_REF_ANGLE(RS_STACKDATA *stack, int argc) {
+    float self_pos[4];
+    float target[4];
 
     if (argc != 4) {
         return 0;
     }
-    target_position[0] = GetStackFloat(args++);
-    target_position[1] = GetStackFloat(args++);
-    target_position[2] = GetStackFloat(args++);
-    target_position[3] = 1.0f;
-    nowMonster->GetPosition(position);
-    sceVu0SubVector(target_position, target_position, position);
-    SetStack(args, atan2f(target_position[0], target_position[2]));
+
+    target[0] = GetStackFloat(stack++);
+    target[1] = GetStackFloat(stack++);
+    target[2] = GetStackFloat(stack++);
+    target[3] = 1.0f;
+    nowMonster->GetPosition(self_pos);
+    sceVu0SubVector(target, target, self_pos);
+    SetStack(stack, atan2f(target[0], target[2]));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_REF_ANGLE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's height above the ground, or zero when landed.
+ *
+ * Writes zero when grounded or the monster height when airborne.
+ *
  */
-static int _GET_HIGH(RS_STACKDATA *args, int argc) {
+int _GET_HIGH(RS_STACKDATA *stack, int argc) {
     float height;
 
     if (argc != 1) {
         return 0;
     }
+
     if (nowMonster->mons_move_check.landed != 0) {
         height = 0.0f;
     } else {
         height = nowMonster->height;
     }
-    SetStack(args, height);
+
+    SetStack(stack, height);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_HIGH__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes a scene monster's position and optionally its distance from the running monster.
+ *
+ * Writes a selected monster position and optionally its distance from the active monster.
+ *
  */
-static int _GET_ACTIVE_MONS_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR   target_position;
-    sceVu0FVECTOR   position;
-    CActiveMonster *monster;
+int _GET_ACTIVE_MONS_POS(RS_STACKDATA *stack, int argc) {
+    float pos[4];
+    float self_pos[4];
 
     if (argc < 4 || argc > 5) {
         return 0;
     }
-    monster = ActiveMonster->active[GetStackInt(args++) - MONSTER_ACTIVE_MAX];
+
+    int id = GetStackInt(stack++);
+    id -= 24;
+    CActionChara *monster = ActiveMonster->active[id];
+
     if (monster == NULL) {
         return 0;
     }
-    monster->GetPosition(target_position);
-    SetStack(args++, target_position[0]);
-    SetStack(args++, target_position[1]);
-    SetStack(args++, target_position[2]);
+
+    monster->GetPosition(pos);
+    SetStack(stack++, pos[0]);
+    SetStack(stack++, pos[1]);
+    SetStack(stack++, pos[2]);
+
     if (argc == 5) {
-        nowMonster->GetPosition(position);
-        SetStack(args, mgDistVector(target_position, position));
+        nowMonster->GetPosition(self_pos);
+        SetStack(stack, mgDistVector(pos, self_pos));
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes a scene monster's rotation to the script.
+ *
+ * Writes the rotation of a selected active monster.
+ *
  */
-static int _GET_ACTIVE_MONS_ROT(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR   rotation;
-    CActiveMonster *monster;
+int _GET_ACTIVE_MONS_ROT(RS_STACKDATA *stack, int argc) {
+    float rot[4];
 
     if (argc != 4) {
         return 0;
     }
-    monster = ActiveMonster->active[GetStackInt(args++) - MONSTER_ACTIVE_MAX];
+
+    int id = GetStackInt(stack++);
+    id -= 24;
+    CActionChara *monster = ActiveMonster->active[id];
+
     if (monster == NULL) {
         return 0;
     }
-    monster->GetRotation(rotation);
-    SetStack(args++, rotation[0]);
-    SetStack(args++, rotation[1]);
-    SetStack(args, rotation[2]);
+
+    monster->GetRotation(rot);
+    SetStack(stack++, rot[0]);
+    SetStack(stack++, rot[1]);
+    SetStack(stack, rot[2]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_ROT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the distance from the running monster to a scene monster.
+ *
+ * Writes the distance to a selected active monster.
+ *
  */
-static int _GET_ACTIVE_MONS_DIST(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR   position;
-    sceVu0FVECTOR   target_position;
-    CActiveMonster *monster;
+int _GET_ACTIVE_MONS_DIST(RS_STACKDATA *stack, int argc) {
+    float self_pos[4];
+    float other_pos[4];
 
     if (argc != 2) {
         return 0;
     }
-    monster = ActiveMonster->active[GetStackInt(args++) - MONSTER_ACTIVE_MAX];
-    if (monster == NULL) {
+
+    int id = GetStackInt(stack++);
+    id -= 24;
+    CActionChara *other = ActiveMonster->active[id];
+
+    if (other == NULL) {
         return 0;
     }
-    nowMonster->GetPosition(position);
-    monster->GetPosition(target_position);
-    SetStack(args, mgDistVector(target_position, position));
+
+    nowMonster->GetPosition(self_pos);
+    other->GetPosition(other_pos);
+    SetStack(stack, mgDistVector(other_pos, self_pos));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_DIST__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the yaw of a scene monster to the script.
+ *
+ * Writes the yaw angle of a selected active monster.
+ *
  */
-static int _GET_ACTIVE_MONS_ANGLE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR   rotation;
-    CActiveMonster *monster;
+int _GET_ACTIVE_MONS_ANGLE(RS_STACKDATA *stack, int argc) {
+    float rot[4];
 
     if (argc != 2) {
         return 0;
     }
-    monster = ActiveMonster->active[GetStackInt(args++) - MONSTER_ACTIVE_MAX];
+
+    int id = GetStackInt(stack++);
+    id -= 24;
+    CActionChara *monster = ActiveMonster->active[id];
+
     if (monster == NULL) {
         return 0;
     }
-    monster->GetRotation(rotation);
-    SetStack(args, rotation[1]);
+
+    monster->GetRotation(rot);
+    SetStack(stack, rot[1]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ACTIVE_MONS_ANGLE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the pitch and yaw that face a script position from the monster.
+ *
+ * Writes pitch and yaw from the monster toward a script position.
+ *
  */
-static int _GET_REF_ROT(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR direction;
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR rotation;
+int _GET_REF_ROT(RS_STACKDATA *stack, int argc) {
+    float self_pos[4];
+    float target[4];
+    float rot[4];
 
     if (argc != 6) {
         return 0;
     }
-    GetStackVector(direction, &args);
-    nowMonster->GetPosition(position);
-    sceVu0SubVector(direction, direction, position);
-    sceVu0Normalize(direction, direction);
-    rotation[1] = atan2f(direction[0], direction[2]);
-    rotation[0] = -atan2f(direction[1], sqrtf(direction[0] * direction[0] + direction[2] * direction[2]));
-    rotation[2] = 0.0f;
-    SetStackVector(rotation, &args);
+
+    GetStackVector(target, &stack);
+    nowMonster->GetPosition(self_pos);
+    sceVu0SubVector(target, target, self_pos);
+    sceVu0Normalize(target, target);
+    rot[1] = atan2f(target[0], target[2]);
+    rot[0] = -atan2f(target[1], sqrtf(target[0] * target[0] + target[2] * target[2]));
+    rot[2] = 0;
+    SetStackVector(rot, &stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_REF_ROT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the yaw or normalised direction between two script positions.
+ *
+ * Writes yaw or the normalized direction between two script positions.
+ *
  */
-static int _GET_REF_ROT2(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR direction;
-    sceVu0FVECTOR position;
-    float         yaw;
+int _GET_REF_ROT2(RS_STACKDATA *stack, int argc) {
+    float start[4];
+    float target[4];
 
     if (argc != 7 && argc != 9) {
         return 0;
     }
-    GetStackVector(direction, &args);
-    GetStackVector(position, &args);
-    sceVu0SubVector(direction, direction, position);
-    sceVu0Normalize(direction, direction);
-    yaw = atan2f(direction[0], direction[2]);
-    atan2f(direction[1], sqrtf(direction[0] * direction[0] + direction[2] * direction[2]));
+
+    GetStackVector(target, &stack);
+    GetStackVector(start, &stack);
+    sceVu0SubVector(target, target, start);
+    sceVu0Normalize(target, target);
+    float yaw = atan2f(target[0], target[2]);
+    atan2f(target[1], sqrtf(target[0] * target[0] + target[2] * target[2]));
+
     if (argc == 7) {
-        SetStack(args++, yaw);
+        SetStack(stack++, yaw);
     }
+
     if (argc == 9) {
-        SetStackVector(direction, &args);
+        SetStackVector(target, &stack);
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_REF_ROT2__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reports the map distance from the monster along a horizontal angle.
+ *
+ * Searches from the monster along a horizontal flight direction.
+ *
  */
-static int _FLYING_SEARCH_AREA(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR direction = { 0.0f, 0.0f, 1.0f, 0.0f };
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR rotation;
-    sceVu0FMATRIX matrix;
-    float         distance;
-    float         angle;
-
+int _FLYING_SEARCH_AREA(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    distance = GetStackFloat(args++);
-    angle = GetStackFloat(args++);
-    nowMonster->GetPosition(position);
-    nowMonster->GetRotation(rotation);
-    rotation[1] = mgAngleLimit(angle);
+
+    float         distance = GetStackFloat(stack++);
+    float         angle = GetStackFloat(stack++);
+    sceVu0FVECTOR dir = {0.0f, 0.0f, 1.0f, 0.0f};
+    float         pos[4];
+    float         rot[4];
+    float         matrix[4][4];
+    nowMonster->GetPosition(pos);
+    nowMonster->GetRotation(rot);
+    rot[1] = mgAngleLimit(angle);
     sceVu0UnitMatrix(matrix);
-    sceVu0RotMatrixY(matrix, matrix, rotation[1]);
-    sceVu0ApplyMatrix(direction, matrix, direction);
-    sceVu0ScaleVector(direction, direction, distance);
-    sceVu0AddVector(direction, direction, position);
-    SetStack(args, SearchArea(nowScene, position, direction, distance));
+    sceVu0RotMatrixY(matrix, matrix, rot[1]);
+    sceVu0ApplyMatrix(dir, matrix, dir);
+    sceVu0ScaleVector(dir, dir, distance);
+    sceVu0AddVector(dir, dir, pos);
+    SetStack(stack, SearchArea(nowScene, pos, dir, distance));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _FLYING_SEARCH_AREA__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the height above the nearest map polygon below a script position.
+ *
+ * Writes the height above collision geometry below a script position.
+ *
  */
 static int _GET_HIGH2(RS_STACKDATA *args, int argc) {
     CCPoly        polygons[128];
     sceVu0FVECTOR position;
-    sceVu0FVECTOR hit;
+    sceVu0FVECTOR hit_position;
     mgVu0FBOX     box;
-    sceVu0FVECTOR from;
-    sceVu0FVECTOR to;
+    sceVu0FVECTOR ray_start;
+    sceVu0FVECTOR ray_end;
     CMap         *map;
     int           count;
-    float         height;
+    float         height_difference;
 
     if (argc != 4) {
         return 0;
     }
+
     GetStackVector(position, &args);
     map = nowScene->GetMap(nowScene->active_map);
+
     if (map == NULL) {
         return 0;
     }
+
     box.max[0] = 40.0f + position[0];
     box.min[0] = position[0] - 40.0f;
     box.max[2] = 40.0f + position[2];
@@ -3365,250 +3020,256 @@ static int _GET_HIGH2(RS_STACKDATA *args, int argc) {
     box.max[3] = 1.0f;
     box.min[3] = 1.0f;
     count = map->GetColPoly(polygons, box, 128);
-    sceVu0CopyVector(from, position);
-    sceVu0CopyVector(to, position);
-    from[1] += 1.0f;
-    to[1] -= 300.0f;
-    if (CheckHit(polygons, count, from, to, hit, 1, 2) >= 0) {
-        height = position[1] - hit[1];
+    sceVu0CopyVector(ray_start, position);
+    sceVu0CopyVector(ray_end, position);
+    ray_start[1] += 1.0f;
+    ray_end[1] -= 300.0f;
+
+    if (CheckHit(polygons, count, ray_start, ray_end, hit_position, 1, 2) >= 0) {
+        height_difference = position[1] - hit_position[1];
     } else {
-        height = -3.4028235e38f;
+        height_difference = -3.4028235e38f;
     }
-    SetStack(args++, height);
+
+    SetStack(args++, height_difference);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_HIGH2__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the scene number of a ranked monster within a script distance.
+ *
+ * Writes the ranked identifier of a different-type monster within range.
+ *
  */
-static int _GET_RANGE_MONS_ID(RS_STACKDATA *args, int argc) {
-    /**
-     * Pairs a nearby monster's distance with its scene number.
-     */
-    struct MONSTER_RANGE_ENTRY {
-        float distance; /**< Distance from the running monster. */
-        int   no;       /**< Scene number of the monster. */
-    };
-    MONSTER_RANGE_ENTRY nearby[MONSTER_ACTIVE_MAX];
-    sceVu0FVECTOR       position;
-    sceVu0FVECTOR       target_position;
-    CActionChara       *monster;
-    float               range;
-    float               distance;
-    float               swap_distance;
-    int                 rank;
-    int                 count;
-    int                 i;
-    int                 j;
-    int                 swap_no;
+int _GET_RANGE_MONS_ID(RS_STACKDATA *stack, int argc) {
+    RangeEntry  entries[24];
+    float       self_pos[4];
+    float       other_pos[4];
+    int         i;
+    int         j;
+    int         count;
+    RangeEntry *entry = entries;
 
-    for (i = 0; i < MONSTER_ACTIVE_MAX; i++) {
-        nearby[i].distance = -1.0f;
-        nearby[i].no = -1;
-    }
-    range = GetStackFloat(args++);
-    rank = GetStackInt(args++);
-    nowMonster->GetPosition(position);
-    mgZeroVector(target_position);
-    count = 0;
-    for (i = 0; i < MONSTER_ACTIVE_MAX; i++) {
-        monster = (CActionChara *)nowScene->GetCharacter(i + MONSTER_ACTIVE_MAX);
-        if (monster != NULL && monster->chara_kind == ACTION_KIND_SCRIPT && nowMonster->chara_type != monster->chara_type) {
-            monster->GetPosition(target_position);
-            distance = mgDistVector(position, target_position);
+    do {
+        entry->distance = -1.0f;
+        entry->id = -1;
+        entry++;
+    } while (entry < entries + 24);
+
+    float range = GetStackFloat(stack++);
+    int   rank = GetStackInt(stack++);
+    nowMonster->GetPosition(self_pos);
+    mgZeroVector(other_pos);
+
+    for (i = 0, count = 0; i < 24; i++) {
+        CActiveMonster *other;
+
+        if ((other = (CActiveMonster *) nowScene->GetCharacter(i + 24)) != NULL &&
+            other->chara_kind == ACTION_KIND_SCRIPT && nowMonster->chara_type != other->chara_type) {
+            other->GetPosition(other_pos);
+            float distance = mgDistVector(self_pos, other_pos);
+
             if (distance <= range) {
-                nearby[count].distance = distance;
-                nearby[count].no = monster->chara_type;
+                entries[count].distance = distance;
+                entries[count].id = other->chara_type;
                 count++;
             }
         }
     }
-    for (i = 0; i < count - 1; i++) {
-        for (j = i + 1; j < count; j++) {
-            if (nearby[i].distance > nearby[j].distance) {
-                swap_distance = nearby[i].distance;
-                swap_no = nearby[i].no;
-                nearby[i].distance = nearby[j].distance;
-                nearby[i].no = nearby[j].no;
-                nearby[j].distance = swap_distance;
-                nearby[j].no = swap_no;
+
+    for (int m = 0; m < count - 1; m++) {
+        for (int n = m + 1; n < count; n++) {
+            float       first_distance = entries[m].distance;
+            float       second_distance = entries[n].distance;
+            RangeEntry *first = &entries[m];
+            RangeEntry *second = &entries[n];
+
+            if (!(first_distance <= second_distance)) {
+                int id = first->id;
+                first->distance = second_distance;
+                first->id = second->id;
+                second->distance = first_distance;
+                second->id = id;
             }
         }
     }
-    SetStack(args, nearby[rank].no);
+
+    SetStack(stack, entries[rank].id);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_RANGE_MONS_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes an entered object's position from the running monster or a scene monster.
+ *
+ * Writes the position of a selected entry object on a monster.
+ *
  */
-static int _GET_ENTRY_OBJ_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR   position;
-    CActiveMonster *monster;
-    int             no;
-    int             object;
+int _GET_ENTRY_OBJ_POS(RS_STACKDATA *stack, int argc) {
+    float pos[4];
 
     if (argc != 5) {
         return 0;
     }
-    no = GetStackInt(args++);
-    object = GetStackInt(args++);
-    if (no != -1) {
-        monster = ActiveMonster->active[no - MONSTER_ACTIVE_MAX];
+
+    int          id = GetStackInt(stack++);
+    int          entry_index = GetStackInt(stack++);
+    CCharacter2 *monster;
+
+    if (id != -1) {
+        id -= 24;
+        CActiveMonster **slots = ActiveMonster->active;
+        monster = ActiveMonster->active[id];
+
         if (monster == NULL) {
             return 0;
         }
     } else {
         monster = nowMonster;
     }
-    monster->GetEntryObjectPos(object, position);
-    SetStackVector(position, &args);
+
+    monster->GetEntryObjectPos(entry_index, pos);
+    SetStackVector(pos, &stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ENTRY_OBJ_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts the monster's knock-back with the script's speed, deceleration and duration.
+ *
+ * Starts a monster knockback with scaled speed, deceleration, and duration.
+ *
  */
-static int _BLOW_START(RS_STACKDATA *args, int argc) {
+int _BLOW_START(RS_STACKDATA *stack, int argc) {
     if (argc != 3) {
         return 0;
     }
-    nowMonster->blow_speed = GetStackFloat(args++);
-    nowMonster->blow_speed *= nowMonster->blow_rate;
-    nowMonster->blow_decel = GetStackFloat(args++);
-    nowMonster->blow_time = GetStackInt(args);
+
+    nowMonster->blow_speed = GetStackFloat(stack++);
+    nowMonster->blow_speed = nowMonster->blow_speed * nowMonster->blow_rate;
+    nowMonster->blow_decel = GetStackFloat(stack++);
+    nowMonster->blow_time = GetStackInt(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _BLOW_START__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the action status that other scripts read from the monster.
+ *
+ * Sets the active monster action status value.
+ *
  */
-static int _SET_ACT_STATUS(RS_STACKDATA *args, int argc) {
+int _SET_ACT_STATUS(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    nowMonster->now_status = GetStackInt(args);
+
+    nowMonster->now_status = GetStackInt(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ACT_STATUS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets or clears the monster's script mask flags.
+ *
+ * Sets or clears a bit mask on the active monster.
+ *
  */
-static int _SET_INT_FLAG(RS_STACKDATA *args, int argc) {
-    int mask;
-    int enabled;
-
+int _SET_INT_FLAG(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    mask = GetStackInt(args++);
-    enabled = GetStackInt(args);
-    nowMonster->SetMaskFlag(mask, enabled);
+
+    int flag = GetStackInt(stack++);
+    nowMonster->SetMaskFlag(flag, GetStackInt(stack));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_INT_FLAG__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts the monster's death and scatters its money, badge and item drops.
+ *
+ * Marks the monster dead and spawns its money, badge, and item rewards.
+ *
  */
-static int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
+int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
     sceVu0FVECTOR     position;
     sceVu0FVECTOR     velocity;
+    int               total;
     CBattleCharaInfo *battle;
+    int               i;
+    int               large_coin;
     CPalletAnime     *pallet;
-    CPullItem        *item;
     BASE_MONSTER_TBL *table;
     float             money_rate;
-    int               total;
-    int               large_coin;
-    int               small_coin;
     int               roll;
     int               drop_index;
     int               drop_second;
-    int               i;
 
     if (argc != 0) {
         return 0;
     }
+
     nowMonster->state = ACTIVE_MONSTER_DEAD;
-    pallet = &nowMonster->unk_67c;
+    pallet = &nowMonster->script_pallet;
     pallet->duration = 0;
     pallet->elapsed = 0;
+
     if (nowMonster->reward_money <= 0) {
         return 1;
     }
+
     nowMonster->GetEntryObjectPos(0, position);
+    int reward = nowMonster->reward_money;
     money_rate = 1.0f;
-    total = nowMonster->reward_money;
     battle = GetBattleCharaInfo();
+
     if (battle->GetNowNPC() == 17) {
         money_rate += 0.3f;
     }
-    if (nowMonster->last_hit_attr & 0x1) {
+
+    if (nowMonster->last_hit_attr & WEAPON_SPECIAL_WEALTH) {
         money_rate += 0.3f;
     }
-    if (nowMonster->last_hit_attr & 0x2) {
+
+    if (nowMonster->last_hit_attr & WEAPON_SPECIAL_LESS_MONEY) {
         money_rate -= 0.3f;
     }
-    total = (int)(total * money_rate);
-    large_coin = (int)(0.7f * total);
+
+    total = (int) (reward * money_rate);
+    large_coin = (int) (0.7f * total);
     large_coin += (total - large_coin) % 5;
+
     if (large_coin > 0) {
-        item = PullItemMan.GetList(2);
+        CPullItem *item = PullItemMan.GetList(2);
+
         if (item != NULL) {
-            velocity[0] = 0.0f;
             velocity[1] = 4.0f;
             velocity[2] = 0.0f;
             velocity[3] = 1.0f;
+            velocity[0] = 0.0f;
             item->SetItem(position, velocity, PULL_ITEM_MONEY_LARGE);
             item->item_no = large_coin;
         }
     }
+
     printf("total = %d (%d)\n", total, large_coin);
-    small_coin = (total - large_coin) / 5;
-    printf("num = %d (%d)\n", 5, small_coin);
+    printf("num = %d (%d)\n", 5, (total - large_coin) / 5);
+
     for (i = 0; i < 5; i++) {
-        item = PullItemMan.GetList(2);
+        CPullItem *item = PullItemMan.GetList(2);
+
         if (item != NULL) {
             velocity[0] = 0.3f + fRand(0.6f);
             velocity[1] = 2.0f + fRand(3.0f);
             velocity[2] = 0.3f + fRand(0.6f);
+
             if (iRand(100) < 50) {
                 velocity[0] *= -1.0f;
             }
+
             if (iRand(100) < 50) {
                 velocity[2] *= -1.0f;
             }
+
             velocity[3] = 1.0f;
             item->SetItem(position, velocity, PULL_ITEM_MONEY);
-            item->item_no = small_coin;
+            item->item_no = (total - large_coin) / 5;
         }
     }
+
     if (nowMonster->drop_badge != 0) {
-        item = PullItemMan.GetList(1);
+        CPullItem *item = PullItemMan.GetList(1);
+
         if (item != NULL) {
             velocity[0] = fRand(0.5f) - 0.25f;
             velocity[2] = fRand(0.5f) - 0.25f;
@@ -3618,18 +3279,25 @@ static int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
             item->item_no = nowMonster->tbl->user_mons_id;
         }
     }
+
     roll = iRand(100);
+
     if (roll % 6 == 0) {
         table = nowMonster->tbl;
+
         if (table->drop_item[0] > 0 || table->drop_item[1] > 0) {
             drop_index = 0;
+
             if (roll < 20 && table->drop_item[1] > 0) {
                 drop_index = 1;
             }
+
             if (table->drop_item[0] <= 0) {
                 drop_index = 1;
             }
-            item = PullItemMan.GetList(2);
+
+            CPullItem *item = PullItemMan.GetList(2);
+
             if (item != NULL) {
                 velocity[0] = fRand(0.5f) - 0.25f;
                 velocity[2] = fRand(0.5f) - 0.25f;
@@ -3640,15 +3308,20 @@ static int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
             }
         }
     }
+
     drop_second = 0;
+
     if (iRand(100) % 4 == 0) {
         drop_second = 1;
     }
+
     if (battle->GetNowNPC() == 2) {
         drop_second = 1;
     }
+
     if (drop_second != 0 && nowMonster->tbl->drop_item[2] > 0) {
-        item = PullItemMan.GetList(2);
+        CPullItem *item = PullItemMan.GetList(2);
+
         if (item != NULL) {
             velocity[0] = fRand(1.0f) - 0.5f;
             velocity[2] = fRand(1.0f) - 0.5f;
@@ -3658,22 +3331,20 @@ static int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
             item->item_no = nowMonster->tbl->drop_item[2];
         }
     }
+
     sndSePlay(nowScene->se_battle_id, 1, 0);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_DEAD_START__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts the monster's death fade, death clouds and weapon-growth pickups.
+ *
+ * Creates monster death effects and weapon experience pickups.
+ *
  */
-static int _SET_DEAD_OFF(RS_STACKDATA *args, int argc) {
+int _SET_DEAD_OFF(RS_STACKDATA *args, int argc) {
     sceVu0FVECTOR position;
     sceVu0FVECTOR velocity;
     CDeadEffect  *effect;
-    CPullItem    *item;
     float         radius;
     float         height;
     float         size;
@@ -3687,73 +3358,98 @@ static int _SET_DEAD_OFF(RS_STACKDATA *args, int argc) {
     if (argc != 0) {
         return 0;
     }
+
     nowMonster->dead_alpha = 128;
-    height = 2.0f * nowMonster->body_height;
-    radius = 3.0f * nowMonster->body_width;
+    radius = 3.0f * nowMonster->GetBodyWidth();
+    height = 2.0f * nowMonster->GetBodyHeight();
+
     if (height >= 60.0f) {
         height = 60.0f;
     }
+
     size = height / 32.0f;
     nowMonster->GetEntryObjectPos(0, position);
-    if ((nowMonster->attrib & MONSTER_ATTRIB_UNK_2) == 0) {
+
+    if ((nowMonster->attrib & MONSTER_ATTRIB_NO_DEAD_EFFECT) == 0) {
         if (BattleFX.dead == NULL) {
             effect = NULL;
         } else {
-            effect = &BattleFX.dead[BattleFX.dead_next++];
+            effect = &BattleFX.dead[BattleFX.dead_next];
+            BattleFX.dead_next++;
+
             if (BattleFX.dead_next >= BattleFX.dead_num) {
                 BattleFX.dead_next = 0;
             }
         }
+
         if (effect != NULL) {
             effect->SetDeadEffect(position, radius, height, size, 35);
         }
+
         if (BattleFX.dead == NULL) {
             effect = NULL;
         } else {
-            effect = &BattleFX.dead[BattleFX.dead_next++];
+            effect = &BattleFX.dead[BattleFX.dead_next];
+            BattleFX.dead_next++;
+
             if (BattleFX.dead_next >= BattleFX.dead_num) {
                 BattleFX.dead_next = 0;
             }
         }
+
         if (effect != NULL) {
             effect->SetDeadEffect(position, 0.5f * radius, 0.5f * height, size, 35);
         }
     }
+
     last_chara = nowMonster->last_hit_chara;
     last_source = nowMonster->last_hit_source;
     experience = nowMonster->reward_exp;
     pickup_count = 0;
-    if (nowMonster->last_hit_attr & 0x800) {
-        experience = (int)(experience * 1.2f);
+
+    if (nowMonster->last_hit_attr & WEAPON_SPECIAL_ABS_UP) {
+        float bonus = 1.2f;
+        experience = (int) ((float) experience * bonus);
     }
+
     if (experience < 6 && experience > 0) {
         pickup_count = 6;
     }
+
     if (experience >= 6) {
         pickup_count = 8;
     }
+
     if (experience >= 50) {
         pickup_count = 10;
     }
+
     if (experience >= 200) {
         pickup_count = 12;
     }
+
     if (experience >= 500) {
         pickup_count = 16;
     }
-    growth = (float)experience / (float)pickup_count;
+
+    growth = (float) experience / (float) pickup_count;
+
     for (i = 0; i < pickup_count; i++) {
-        item = PullItemMan.GetList(2);
+        CPullItem *item = PullItemMan.GetList(2);
+
         if (item != NULL) {
             velocity[0] = 0.3f + fRand(0.6f);
             velocity[1] = 2.0f + fRand(3.0f);
             velocity[2] = 0.3f + fRand(0.6f);
+
             if (iRand(100) < 50) {
                 velocity[0] *= -1.0f;
             }
+
             if (iRand(100) < 50) {
                 velocity[2] *= -1.0f;
             }
+
             velocity[3] = 1.0f;
             item->SetItem(position, velocity, PULL_ITEM_WEAPON_EXP);
             item->exp = growth;
@@ -3761,225 +3457,236 @@ static int _SET_DEAD_OFF(RS_STACKDATA *args, int argc) {
             item->item_no = last_source;
         }
     }
+
     if (pickup_count > 0) {
         sndSePlay(nowScene->se_battle_id, 2, 0);
     }
+
     sndSePlay(nowScene->se_battle_id, 20, 0);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_DEAD_OFF__FP12RS_STACKDATAi);
-#endif
 
-s32 _SET_SHROW_END(RS_STACKDATA *stack, s32 argument_count) {
-    if (argument_count != 0) return 0;
-    nowMonster->catch_state = 0;
-    return 1;
-}
-#ifdef NONMATCHING
 /**
- * Starts a named motion on the monster with optional speed and playback flags.
+ *
+ * Clears the monster catch state when its throw ends.
+ *
  */
-static int _SET_MOS(RS_STACKDATA *args, int argc) {
-    char *name;
-    float speed;
-    int   flags;
-
-    speed = -1.0f;
-    name = NULL;
-    flags = 0;
-    if (argc < 1 || argc > 3) {
+int _SET_SHROW_END(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 0) {
         return 0;
     }
+
+    nowMonster->catch_state = ACTION_CATCH_NONE;
+    return 1;
+}
+
+/**
+ *
+ * Starts a named monster motion with optional step and mode.
+ *
+ */
+int _SET_MOS(RS_STACKDATA *stack, int argc) {
+    RS_STACKDATA *next = stack;
+    int           flag = 0;
+    char         *name = NULL;
+    float         step = -1.0f;
+
+    if (argc <= 0 || argc > 3) {
+        return 0;
+    }
+
     if (argc > 0) {
-        name = GetStackString(args++);
+        name = GetStackString(next++);
     }
+
     if (argc >= 2) {
-        speed = GetStackFloat(args++);
+        step = GetStackFloat(next++);
     }
+
     if (argc == 3) {
-        flags = GetStackInt(args);
+        flag = GetStackInt(next);
     }
+
     if (name == NULL) {
         return 0;
     }
-    nowMonster->SetMotion(name, flags, 1);
-    if (speed > 0.0f) {
-        nowMonster->SetStep(speed);
+
+    nowMonster->SetMotion(name, flag, 1);
+
+    if (step > 0.0f) {
+        nowMonster->SetStep(step);
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MOS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reports whether the monster's motion or a named chained part's motion has ended.
+ *
+ * Writes whether the current or named monster motion has finished.
+ *
  */
-static int _CHECK_MOS_END(RS_STACKDATA *args, int argc) {
+int _CHECK_MOS_END(RS_STACKDATA *stack, int argc) {
+    int   result;
     char *name;
-    int   ended;
 
-    ended = argc;
     if (argc == 1) {
-        ended = nowMonster->CheckMotionEnd(NULL);
+        result = nowMonster->CheckMotionEnd(0);
     }
+
     if (argc == 2) {
-        name = GetStackString(args + 1);
+        name = GetStackString(stack + 1);
+
         if (name == NULL) {
             return 0;
         }
-        ended = nowMonster->CheckMotionEnd(name);
+
+        result = nowMonster->CheckMotionEnd(name);
     }
-    SetStack(args, ended);
+
+    SetStack(stack, result);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CHECK_MOS_END__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the motion wait of the monster or a named chained part.
+ *
+ * Writes the frame wait of the current or named monster motion.
+ *
  */
-static int _NOW_MOS_WAIT(RS_STACKDATA *args, int argc) {
-    char *name;
+int _NOW_MOS_WAIT(RS_STACKDATA *stack, int argc) {
     float wait;
 
     if (argc == 1) {
         wait = nowMonster->GetNowFrameWait(NULL);
     }
+
     if (argc == 2) {
-        name = GetStackString(args + 1);
+        char *name = GetStackString(stack + 1);
+
         if (name == NULL) {
             return 0;
         }
+
         wait = nowMonster->GetNowFrameWait(name);
     }
-    SetStack(args, wait);
+
+    SetStack(stack, wait);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _NOW_MOS_WAIT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the motion status of the monster or a named chained part.
+ *
+ * Writes the status of the current or named monster motion.
+ *
  */
-static int _GET_MOS_STATUS(RS_STACKDATA *args, int argc) {
-    char *name;
-    int   status;
+int _GET_MOS_STATUS(RS_STACKDATA *stack, int argc) {
+    int status;
 
-    status = argc;
     if (argc == 1) {
         status = nowMonster->GetMotionStatus(NULL);
     }
+
     if (argc == 2) {
-        name = GetStackString(args + 1);
+        char *name = GetStackString(stack + 1);
+
         if (name == NULL) {
             return 0;
         }
+
         status = nowMonster->GetMotionStatus(name);
     }
-    SetStack(args, status);
+
+    SetStack(stack, status);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MOS_STATUS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the duration for which the monster takes no damage.
+ *
+ * Sets the active monster invulnerability duration.
+ *
  */
-static int _SET_MUTEKI(RS_STACKDATA *args, int argc) {
+int _SET_MUTEKI(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 1;
     }
-    nowMonster->muteki_time = GetStackInt(args);
+
+    nowMonster->muteki_time = GetStackInt(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MUTEKI__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's remaining hits before rage.
+ *
+ * Writes the active monster gekirin value.
+ *
  */
-static int _GET_GEKIRIN(RS_STACKDATA *args, int argc) {
+int _GET_GEKIRIN(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    SetStack(args, nowMonster->gekirin);
+
+    SetStack(stack, nowMonster->gekirin);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_GEKIRIN__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the player's transformation number when it is this monster's kind.
+ *
+ * Writes the matching user monster identifier when the active user is a monster.
+ *
  */
-static int _GET_USER_MONS_ID(RS_STACKDATA *args, int argc) {
-    int monster_id;
-
+int _GET_USER_MONS_ID(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    monster_id = -1;
-    if (DngUserData->active_chr_no == USER_CHARA_MONSTER) {
-        monster_id = GetBattleCharaInfo()->unk_2;
-        if (nowMonster->tbl->user_mons_id != monster_id) {
-            monster_id = -1;
+
+    int chara_id = -1;
+
+    if (DngUserData->active_chr_no == 3) {
+        chara_id = GetBattleCharaInfo()->user_mons_id;
+
+        if (nowMonster->tbl->user_mons_id != chara_id) {
+            chara_id = -1;
         }
     }
-    SetStack(args, monster_id);
+
+    SetStack(stack, chara_id);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_USER_MONS_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's rank by distance to its target.
+ *
+ * Writes the active monster priority.
+ *
  */
-static int _GET_PRIORITY(RS_STACKDATA *args, int argc) {
+int _GET_PRIORITY(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    SetStack(args, (int)nowMonster->priority);
+
+    SetStack(stack, nowMonster->priority);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_PRIORITY__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Places a monster of a loaded kind with optional position and rotation.
+ *
+ * Creates a monster of the requested kind at an optional position and rotation.
+ *
  */
-static int _CREATE_MONSTER(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR   position;
-    sceVu0FVECTOR   rotation;
-    CActiveMonster *monster;
-    int             id;
-    int             index;
+int _CREATE_MONSTER(RS_STACKDATA *args, int argc) {
+    sceVu0FVECTOR position;
+    sceVu0FVECTOR rotation;
+    int           id;
 
     mgZeroVector(position);
     position[3] = 1.0f;
     mgZeroVector(rotation);
     rotation[3] = 1.0f;
     id = GetStackInt(args++);
+
     if (argc >= 2) {
         position[0] = GetStackFloat(args++);
         position[1] = GetStackFloat(args++);
         position[2] = GetStackFloat(args++);
     }
+
     if (argc == 5) {
         rotation[1] = GetStackFloat(args);
     } else if (argc == 7) {
@@ -3987,485 +3694,463 @@ static int _CREATE_MONSTER(RS_STACKDATA *args, int argc) {
         rotation[1] = GetStackFloat(args++);
         rotation[2] = GetStackFloat(args);
     }
-    index = ActiveMonster->SearchBaseIndex(id);
-    if (index < 0) {
+
+    int index;
+
+    if ((index = ActiveMonster->SearchBaseIndex(id)) <= -1) {
         return 0;
     }
-    monster = ActiveMonster->SetActiveMonster(index, position, rotation, -1);
+
+    CActiveMonster *monster = ActiveMonster->SetActiveMonster(index, position, rotation, -1);
     printf("mons_index = %d\n", index);
     return monster != NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CREATE_MONSTER__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the distance within which the monster is visible in units of twenty.
+ *
+ * Sets the active monster clip distance from a script scale.
+ *
  */
-static int _SET_CLIP_DIST(RS_STACKDATA *args, int argc) {
+int _SET_CLIP_DIST(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    nowMonster->clip_dist = 20.0f * GetStackFloat(args);
+
+    nowMonster->clip_dist = 20.0f * GetStackFloat(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_CLIP_DIST__FP12RS_STACKDATAi);
-#endif
 
-s32 _SET_COLLISION(RS_STACKDATA *stack, int argc) {
-    return 0;
-}
-s32 _SET_GRAVITY(RS_STACKDATA *stack, int argc) {
-    return 0;
-}
-#ifdef NONMATCHING
 /**
- * Sets or clears the monster's behaviour flags.
+ *
+ * Rejects the collision configuration opcode without changing monster state.
+ *
  */
-static int _SET_ATTRIB(RS_STACKDATA *args, int argc) {
-    int flags;
+int _SET_COLLISION(RS_STACKDATA *stack, int argc) {
+    return 0;
+}
 
+/**
+ *
+ * Rejects the gravity configuration opcode without changing monster state.
+ *
+ */
+int _SET_GRAVITY(RS_STACKDATA *stack, int argc) {
+    return 0;
+}
+
+/**
+ *
+ * Sets or clears active monster attribute bits selected by a mask.
+ *
+ */
+int _SET_ATTRIB(RS_STACKDATA *stack, int argc) {
     if (argc != 2) {
         return 0;
     }
-    flags = GetStackInt(args++);
-    if (GetStackInt(args) != 0) {
-        nowMonster->attrib |= flags;
+
+    int mask = GetStackInt(stack++);
+
+    if (GetStackInt(stack)) {
+        nowMonster->attrib |= mask;
     } else {
-        nowMonster->attrib &= ~flags;
+        nowMonster->attrib &= ~mask;
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_ATTRIB__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's scale to three script variables.
+ *
+ * Writes the active monster scale to three output slots.
+ *
  */
-static int _GET_SCALE(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR scale;
+int _GET_SCALE(RS_STACKDATA *stack, int argc) {
+    float scale[4];
 
     if (argc != 3) {
         return 0;
     }
+
     nowMonster->GetScale(scale);
-    SetStackVector(scale, &args);
+    SetStackVector(scale, &stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_SCALE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's movement radius, using the default for a nonpositive radius.
+ *
+ * Writes the monster collision radius, using a default for nonpositive values.
+ *
  */
-static int _GET_MONS_WIDTH(RS_STACKDATA *args, int argc) {
-    float radius;
-
+int _GET_MONS_WIDTH(RS_STACKDATA *stack, int argc) {
     if (argc != 1 || nowMonster == NULL) {
         return 0;
     }
-    radius = nowMonster->mons_move_check.radius;
-    SetStack(args, (float)(radius <= 0.0 ? 15.0 : (double)radius));
+
+    float width = nowMonster->mons_move_check.radius;
+    SetStack(stack, (float) (width <= 0.0 ? 15.0 : width));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_MONS_WIDTH__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts a named effect for the monster and optionally returns its slot.
+ *
+ * Creates a named effect for this monster and optionally returns its slot.
+ *
  */
-static int _ESM_CREATE(RS_STACKDATA *args, int argc) {
-    char *name;
-    int   user_id;
+int _ESM_CREATE(RS_STACKDATA *stack, int argc) {
+    char *name = GetStackString(stack++);
+    int   group = nowMonster->chara_type;
     int   slot;
 
-    name = GetStackString(args++);
-    user_id = nowMonster->chara_type;
     switch (argc) {
         case 1:
-            ActiveMonster->effect_man->CreateEffSpt(name, user_id, 0);
+            ActiveMonster->effect_man->CreateEffSpt(name, group, 0);
             break;
         case 2:
-            slot = ActiveMonster->effect_man->CreateEffSpt(name, user_id, 1);
-            if (slot < 0) {
+            slot = ActiveMonster->effect_man->CreateEffSpt(name, group, 1);
+
+            if (slot <= -1) {
                 return 0;
             }
-            SetStack(args, slot);
+
+            SetStack(stack, slot);
             break;
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_CREATE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts the finishing program of one of the monster's effects.
+ *
+ * Sets an effect script program for this monster effect slot.
+ *
  */
-static int _ESM_FINISH(RS_STACKDATA *args, int argc) {
-    int user_id;
-    int slot;
-
-    user_id = nowMonster->chara_type;
-    slot = GetStackInt(args);
-    return ActiveMonster->effect_man->SetScriptProgNo(300, user_id, slot);
+int _ESM_FINISH(RS_STACKDATA *stack, int argc) {
+    int effect_id = nowMonster->chara_type;
+    return ActiveMonster->effect_man->SetScriptProgNo(EFFECT_SCRIPT_PROG_FINISH, effect_id, GetStackInt(stack));
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_FINISH__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Deletes one of the monster's effects.
+ *
+ * Deletes an effect from this monster effect slot.
+ *
  */
-static int _ESM_DELETE(RS_STACKDATA *args, int argc) {
-    int user_id;
-    int slot;
-
-    user_id = nowMonster->chara_type;
-    slot = GetStackInt(args);
-    return ActiveMonster->effect_man->DeleteEffSpt(user_id, slot);
+int _ESM_DELETE(RS_STACKDATA *stack, int argc) {
+    int effect_id = nowMonster->chara_type;
+    return ActiveMonster->effect_man->DeleteEffSpt(effect_id, GetStackInt(stack));
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_DELETE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the first work vector of one of the monster's effects.
+ *
+ * Sets the first effect script vector for this monster.
+ *
  */
-static int _ESM_SET_VECT1(RS_STACKDATA *args, int argc) {
+int _ESM_SET_VECT1(RS_STACKDATA *stack, int argc) {
     sceVu0FVECTOR vector;
-    int           slot;
-
-    slot = GetStackInt(args++);
-    vector[0] = GetStackFloat(args++);
-    vector[1] = GetStackFloat(args++);
-    vector[2] = GetStackFloat(args);
+    int           slot = GetStackInt(stack++);
+    vector[0] = GetStackFloat(stack++);
+    vector[1] = GetStackFloat(stack++);
+    vector[2] = GetStackFloat(stack);
     vector[3] = 1.0f;
-    return ActiveMonster->effect_man->SetScriptVect1(vector, nowMonster->chara_type, slot);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    return ActiveMonster->effect_man->SetScriptVect1(vector, group, slot);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_SET_VECT1__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the first work vector of one of the monster's effects to script variables.
+ *
+ * Writes the first effect script vector to output slots.
+ *
  */
-static int _ESM_GET_VECT1(RS_STACKDATA *args, int argc) {
+int _ESM_GET_VECT1(RS_STACKDATA *stack, int argc) {
     sceVu0FVECTOR vector;
-    int           slot;
-    int           result;
 
     if (argc != 4) {
         return 0;
     }
-    slot = GetStackInt(args++);
-    result = ActiveMonster->effect_man->GetScriptVect1(vector, nowMonster->chara_type, slot);
-    SetStack(args++, vector[0]);
-    SetStack(args++, vector[1]);
-    SetStack(args, vector[2]);
+
+    int slot = GetStackInt(stack++);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    int result = ActiveMonster->effect_man->GetScriptVect1(vector, group, slot);
+    SetStack(stack++, vector[0]);
+    SetStack(stack++, vector[1]);
+    SetStack(stack, vector[2]);
     return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_GET_VECT1__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the second work vector of one of the monster's effects.
+ *
+ * Sets the second effect script vector for this monster.
+ *
  */
-static int _ESM_SET_VECT2(RS_STACKDATA *args, int argc) {
+int _ESM_SET_VECT2(RS_STACKDATA *stack, int argc) {
     sceVu0FVECTOR vector;
-    int           slot;
 
     if (argc != 4) {
         return 0;
     }
-    slot = GetStackInt(args++);
-    vector[0] = GetStackFloat(args++);
-    vector[1] = GetStackFloat(args++);
-    vector[2] = GetStackFloat(args);
+
+    int slot = GetStackInt(stack++);
+    vector[0] = GetStackFloat(stack++);
+    vector[1] = GetStackFloat(stack++);
+    vector[2] = GetStackFloat(stack);
     vector[3] = 1.0f;
-    return ActiveMonster->effect_man->SetScriptVect2(vector, nowMonster->chara_type, slot);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    return ActiveMonster->effect_man->SetScriptVect2(vector, group, slot);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_SET_VECT2__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the second work vector of one of the monster's effects to script variables.
+ *
+ * Writes the second effect script vector to output slots.
+ *
  */
-static int _ESM_GET_VECT2(RS_STACKDATA *args, int argc) {
+int _ESM_GET_VECT2(RS_STACKDATA *stack, int argc) {
     sceVu0FVECTOR vector;
-    int           slot;
-    int           result;
 
     if (argc != 4) {
         return 0;
     }
-    slot = GetStackInt(args++);
-    result = ActiveMonster->effect_man->GetScriptVect2(vector, nowMonster->chara_type, slot);
-    SetStack(args++, vector[0]);
-    SetStack(args++, vector[1]);
-    SetStack(args, vector[2]);
+
+    int slot = GetStackInt(stack++);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    int result = ActiveMonster->effect_man->GetScriptVect2(vector, group, slot);
+    SetStack(stack++, vector[0]);
+    SetStack(stack++, vector[1]);
+    SetStack(stack, vector[2]);
     return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_GET_VECT2__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the target character of one of the monster's effects.
+ *
+ * Sets an effect target identifier for this monster.
+ *
  */
-static int _ESM_SET_TARGET_ID(RS_STACKDATA *args, int argc) {
-    int slot;
-    int id;
-
-    slot = GetStackInt(args++);
-    id = GetStackInt(args);
-    return ActiveMonster->effect_man->SetScriptTargetId(id, nowMonster->chara_type, slot);
+int _ESM_SET_TARGET_ID(RS_STACKDATA *stack, int argc) {
+    int slot = GetStackInt(stack++);
+    int id = GetStackInt(stack);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    return ActiveMonster->effect_man->SetScriptTargetId(id, group, slot);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_SET_TARGET_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the target character of one of the monster's effects to a script variable.
+ *
+ * Writes an effect target identifier and returns the manager lookup status.
+ *
  */
-static int _ESM_GET_TARGET_ID(RS_STACKDATA *args, int argc) {
-    int slot;
+int _ESM_GET_TARGET_ID(RS_STACKDATA *stack, int argc) {
     int id;
-    int result;
-
-    slot = GetStackInt(args++);
-    result = ActiveMonster->effect_man->GetScriptTargetId(id, nowMonster->chara_type, slot);
-    SetStack(args, id);
+    int slot = GetStackInt(stack++);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    int result = ActiveMonster->effect_man->GetScriptTargetId(id, group, slot);
+    SetStack(stack, id);
     return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_GET_TARGET_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the owner of one of the monster's effects.
+ *
+ * Sets an effect user identifier for this monster.
+ *
  */
-static int _ESM_SET_USER_ID(RS_STACKDATA *args, int argc) {
-    int slot;
-    int id;
-
-    slot = GetStackInt(args++);
-    id = GetStackInt(args);
-    return ActiveMonster->effect_man->SetScriptUserId(id, nowMonster->chara_type, slot);
+int _ESM_SET_USER_ID(RS_STACKDATA *stack, int argc) {
+    int slot = GetStackInt(stack++);
+    int id = GetStackInt(stack);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    return ActiveMonster->effect_man->SetScriptUserId(id, group, slot);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_SET_USER_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the owner of one of the monster's effects to a script variable.
+ *
+ * Writes an effect user identifier to an output slot.
+ *
  */
-static int _ESM_GET_USER_ID(RS_STACKDATA *args, int argc) {
-    int slot;
+int _ESM_GET_USER_ID(RS_STACKDATA *stack, int argc) {
     int id;
-    int result;
-
-    slot = GetStackInt(args++);
-    result = ActiveMonster->effect_man->GetScriptUserId(id, nowMonster->chara_type, slot);
-    SetStack(args, id);
+    int slot = GetStackInt(stack++);
+    int monster_type = nowMonster->chara_type;
+    int group = monster_type;
+    int result = ActiveMonster->effect_man->GetScriptUserId(id, group, slot);
+    SetStack(stack, id);
     return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_GET_USER_ID__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets an integer or float variable of one of the monster's effects.
+ *
+ * Sets an integer or float parameter on a monster effect slot.
+ *
  */
-static int _ESM_SET_VALUE(RS_STACKDATA *args, int argc) {
-    int user_id;
+int _ESM_SET_VALUE(RS_STACKDATA *stack, int argc) {
     int slot;
     int index;
+    int group;
+    int result;
 
-    user_id = nowMonster->chara_type;
-    slot = GetStackInt(args++);
-    index = GetStackInt(args++);
-    switch (args->type) {
+    group = nowMonster->chara_type;
+    slot = GetStackInt(stack++);
+    index = GetStackInt(stack++);
+
+    switch (stack->type) {
         case RS_INT:
-            return ActiveMonster->effect_man->SetValue(index, GetStackInt(args), user_id, slot);
-        case RS_FLOAT:
-            return ActiveMonster->effect_man->SetValue(index, GetStackFloat(args), user_id, slot);
-    }
-    return 0;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_SET_VALUE__FP12RS_STACKDATAi);
-#endif
-
-#ifdef NONMATCHING
-/**
- * Loads an effect base by number or name into the scene memory stack.
- */
-static int _LOAD_EFFECT_SCRIPT(RS_STACKDATA *args, int argc) {
-    mgCMemory *memory;
-    char      *name;
-    int        base_no;
-    int        texture_block;
-    int        result;
-
-    FxScriptMan->level = 3;
-    memory = nowScene->GetStack(3);
-    texture_block = -1;
-    switch (args->type) {
-        case RS_INT:
-            base_no = GetStackInt(args++);
-            if (argc >= 2) {
-                texture_block = GetStackInt(args++);
-            }
-            result = ActiveMonster->effect_man->LoadBaseEffSpt(base_no, memory, texture_block);
+            result =
+                ActiveMonster->effect_man->SetValue(index, GetStackInt(stack), group, slot);
             break;
-        case RS_STR:
-            name = GetStackString(args++);
-            if (argc >= 2) {
-                texture_block = GetStackInt(args++);
-            }
-            result = ActiveMonster->effect_man->LoadBaseEffSpt(name, memory, texture_block);
+        case RS_FLOAT:
+            result =
+                ActiveMonster->effect_man->SetValue(index, GetStackFloat(stack), group, slot);
             break;
         default:
             return 0;
     }
+
+    return result;
+}
+
+/**
+ *
+ * Loads an effect script by number or name into the monster effect manager.
+ *
+ */
+int _LOAD_EFFECT_SCRIPT(RS_STACKDATA *stack, int argc) {
+    int        result;
+    int        level;
+    mgCMemory *memory;
+    FxScriptMan->level = 3;
+    level = -1;
+    memory = nowScene->GetStack(3);
+
+    switch (stack->type) {
+        case RS_INT: {
+            int base_no = GetStackInt(stack++);
+
+            if (argc >= 2) {
+                level = GetStackInt(stack++);
+            }
+
+            result = ActiveMonster->effect_man->LoadBaseEffSpt(base_no, memory, level);
+            break;
+        }
+        case RS_STR: {
+            char *name = GetStackString(stack++);
+
+            if (argc >= 2) {
+                level = GetStackInt(stack++);
+            }
+
+            result = ActiveMonster->effect_man->LoadBaseEffSpt(name, memory, level);
+            break;
+        }
+        default:
+            return 0;
+    }
+
     if (argc >= 3) {
         if (result > 0) {
-            SetStack(args, 1);
+            SetStack(stack, 1);
         } else {
-            SetStack(args, 0);
+            SetStack(stack, 0);
         }
     }
-    return result >= 0;
+
+    return (result < 0) ^ 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _LOAD_EFFECT_SCRIPT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Adds a sword after-image to the monster's motion.
+ *
+ * Configures a sword effect for a monster motion and pair of frames.
+ *
  */
-static int _SW_EFFECT(RS_STACKDATA *args, int argc) {
-    ACTION_SW_EFFECT *effect;
-    char             *motion;
-    char             *frame0;
-    char             *frame1;
-    float             start;
-    float             end;
-    int               sword_no;
-    int               mode0;
-    int               mode1;
-    int               fade_time;
-
+int _SW_EFFECT(RS_STACKDATA *stack, int argc) {
     if (argc != 9) {
         return 0;
     }
-    effect = nowMonster->GetSwEffectPtr();
+
+    ACTION_SW_EFFECT *effect = nowMonster->GetSwEffectPtr();
+
     if (effect == NULL) {
         return 0;
     }
-    sword_no = GetStackInt(args++);
-    if (sword_no < 0 || sword_no >= CHARA_SWORD_EFFECT_MAX) {
+
+    int index = GetStackInt(stack++);
+
+    if (index < 0 || index > 2) {
         return 0;
     }
-    if (nowMonster->sword_effect[sword_no] == NULL) {
+
+    if (nowMonster->sword_effect[index] == NULL) {
         return 0;
     }
-    motion = GetStackString(args++);
-    start = GetStackFloat(args++);
-    end = GetStackFloat(args++);
-    frame0 = GetStackString(args++);
-    frame1 = GetStackString(args++);
-    mode0 = GetStackInt(args++);
-    mode1 = GetStackInt(args++);
-    fade_time = GetStackInt(args);
-    effect->sword_no = sword_no;
-    effect->motion = motion;
-    effect->start = start;
-    effect->end = end;
-    effect->frame0 = frame0;
-    effect->frame1 = frame1;
-    effect->unk_1c = mode0;
-    effect->unk_1d = mode1;
-    effect->fade_time = fade_time;
+
+    char *motion_name = GetStackString(stack++);
+    float start_frame = GetStackFloat(stack++);
+    float end_frame = GetStackFloat(stack++);
+    char *start_name = GetStackString(stack++);
+    char *end_name = GetStackString(stack++);
+    int   arg_a = GetStackInt(stack++);
+    int   arg_c = GetStackInt(stack++);
+    int   arg_b = GetStackInt(stack);
+    effect->sword_no = index;
+    effect->motion = motion_name;
+    effect->start = start_frame;
+    effect->end = end_frame;
+    effect->frame0 = start_name;
+    effect->frame1 = end_name;
+    effect->length = arg_a;
+    effect->hold_time = arg_c;
+    effect->fade_time = arg_b;
     effect->wait = 0;
-    nowMonster->sw_effect_num++;
+    nowMonster->sw_effect_num += 1;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SW_EFFECT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the next free effect texture block to a script variable.
+ *
+ * Writes an unused texture block number from the effect manager.
+ *
  */
-static int _ESM_GET_NOTUESD_TEXB(RS_STACKDATA *args, int argc) {
+int _ESM_GET_NOTUESD_TEXB(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    SetStack(args, ActiveMonster->effect_man->GetNotUsedTexb());
+
+    SetStack(stack, ActiveMonster->effect_man->GetNotUsedTexb());
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_GET_NOTUESD_TEXB__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Reserves another texture block for monster effects.
+ *
+ * Advances the effect manager texture block reservation.
+ *
  */
-static int _ESM_ADD_TEXB(RS_STACKDATA *args, int argc) {
+int _ESM_ADD_TEXB(RS_STACKDATA *stack, int argc) {
     ActiveMonster->effect_man->AddTexb();
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _ESM_ADD_TEXB__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Fires a rocket from a script position and direction with optional homing and damage settings.
+ *
+ * Launches a monster rocket with position, direction, optional homing, and damage.
+ *
  */
-static int _SHOT_ROCKET_LAUNCHER(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR    position;
-    sceVu0FVECTOR    target;
-    sceVu0FVECTOR    direction;
-    CRocketLauncher *rocket;
-    CColPrim        *primitive;
-    float            speed;
-    int              homing_delay;
-    int              homing_time;
-    int              damage;
-    int              primitive_id;
+int _SHOT_ROCKET_LAUNCHER(RS_STACKDATA *args, int argc) {
+    sceVu0FVECTOR position;
+    sceVu0FVECTOR target;
+    sceVu0FVECTOR direction;
+    float         speed;
+    int           damage;
+    int           homing_delay;
+    int           homing_time;
 
-    if (argc != 6 && argc != 10) {
+    if (argc != 10 && argc != 6) {
         return 0;
     }
+
     GetStackVector(position, &args);
     GetStackVector(direction, &args);
+
     if (argc == 10) {
         speed = GetStackFloat(args++);
         homing_delay = GetStackInt(args++);
@@ -4477,581 +4162,746 @@ static int _SHOT_ROCKET_LAUNCHER(RS_STACKDATA *args, int argc) {
         homing_time = 45;
         damage = nowMonster->attack;
     }
+
     sceVu0Normalize(direction, direction);
     sceVu0ScaleVector(target, direction, 500.0f);
     sceVu0AddVector(target, position, target);
     direction[1] += 0.1f;
-    rocket = RocketLauncher.Get();
-    if (rocket == NULL) {
+    CRocketLauncher *rocket = RocketLauncher.Get();
+
+    if (rocket != NULL) {
+        rocket->SetPos(position, target, direction);
+        rocket->target_chara = 0;
+        rocket->speed = speed;
+        rocket->homing_delay = homing_delay;
+        rocket->homing_time = homing_time;
+        CColPrim *primitive = ColPrimMan.GetPrim();
+        int       primitive_id = -1;
+
+        if (primitive != NULL) {
+            primitive->SetDamage("\x83\x8d\x83\x7b\x83\x89\x83\x93\x83\x60\x83\x83", 2);
+            primitive->SetCoord(position, 5.0f);
+            primitive->damage = damage;
+            primitive_id = primitive->id;
+        }
+
+        rocket->col_prim_id = primitive_id;
+    } else {
         return 0;
     }
-    rocket->SetPos(position, target, direction);
-    rocket->target_chara = 0;
-    rocket->speed = speed;
-    rocket->homing_delay = homing_delay;
-    rocket->homing_time = homing_time;
-    primitive = ColPrimMan.GetPrim();
-    primitive_id = -1;
-    if (primitive != NULL) {
-        primitive->SetDamage("\x83\x8d\x83\x7b\x83\x89\x83\x93\x83\x60\x83\x83", 2);
-        primitive->SetCoord(position, 5.0f);
-        primitive->damage = damage;
-        primitive_id = primitive->id;
-    }
-    rocket->col_prim_id = primitive_id;
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SHOT_ROCKET_LAUNCHER__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Requests an event script from the monster.
+ *
+ * Sets the event script number requested by the active monster.
+ *
  */
-static int _RUN_EVENT_SCRIPT(RS_STACKDATA *args, int argc) {
+int _RUN_EVENT_SCRIPT(RS_STACKDATA *stack, int argc) {
     if (argc != 1) {
         return 0;
     }
-    nowMonster->event_no = GetStackInt(args);
+
+    s16 v = (s16) GetStackInt(stack);
+    nowMonster->event_no = v;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _RUN_EVENT_SCRIPT__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets or clears the scene status of the monster's character slot.
+ *
+ * Sets or clears character status bits for the active monster in the scene.
+ *
  */
-static int _SET_STATUS(RS_STACKDATA *args, int argc) {
-    int flags;
-    int on;
+int _SET_STATUS(RS_STACKDATA *stack, int argc) {
+    int           status;
+    RS_STACKDATA *next = stack + 1;
+    status = GetStackInt(stack);
+    int enable = 1;
 
-    flags = GetStackInt(args++);
-    on = 1;
     if (argc >= 2) {
-        on = GetStackInt(args);
+        enable = GetStackInt(next);
     }
-    if (on != 0) {
-        nowScene->SetStatus(SCENE_DATA_CHARA, nowMonster->chara_type, flags);
+
+    if (enable != 0) {
+        nowScene->SetStatus(SCENE_DATA_CHARA, nowMonster->chara_type, status);
     } else {
-        nowScene->ResetStatus(SCENE_DATA_CHARA, nowMonster->chara_type, flags);
+        nowScene->ResetStatus(SCENE_DATA_CHARA, nowMonster->chara_type, status);
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_STATUS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets or clears the dungeon pause flags.
+ *
+ * Sets or clears battle-area pause bits selected by a mask.
+ *
  */
-static int _SET_PAUSE(RS_STACKDATA *args, int argc) {
-    DNG_BATTLE_AREA *area;
-    int              flags;
+int _SET_PAUSE(RS_STACKDATA *stack, int argc) {
+    RS_STACKDATA    *next;
+    DNG_BATTLE_AREA *pause = &nowScene->battle_area;
+    next = stack + 1;
 
-    area = &nowScene->battle_area;
-    if (area == NULL) {
+    if (pause == NULL) {
         return 0;
     }
-    flags = GetStackInt(args++);
-    if (GetStackInt(args) != 0) {
-        area->pause_flag |= flags;
+
+    u32 mask = GetStackInt(stack);
+
+    if (GetStackInt(next)) {
+        pause->pause_flag |= mask;
     } else {
-        area->pause_flag &= ~flags;
+        pause->pause_flag &= ~mask;
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_PAUSE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the masked dungeon pause flags to a script variable.
+ *
+ * Writes the active battle-area pause bits selected by a mask.
+ *
  */
-static int _CHECK_PAUSE(RS_STACKDATA *args, int argc) {
-    DNG_BATTLE_AREA *area;
-    int              flags;
+int _CHECK_PAUSE(RS_STACKDATA *stack, int argument_count) {
 
-    area = &nowScene->battle_area;
-    if (area == NULL) {
+    DNG_BATTLE_AREA *pause = &nowScene->battle_area;
+    RS_STACKDATA    *output = stack + 1;
+
+    if (pause == NULL) {
         return 0;
     }
-    flags = GetStackInt(args++);
-    SetStack(args, (int)(area->pause_flag & flags));
+
+    int requested_flags = GetStackInt(stack);
+    SetStack(output, (int) (pause->pause_flag & requested_flags));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CHECK_PAUSE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes a saved bit flag to a script variable.
+ *
+ * Writes a persistent dungeon save flag value.
+ *
  */
-static int _GET_BIT_FLAG(RS_STACKDATA *args, int argc) {
-    int flag;
-
-    if (argc != 2) {
+int _GET_BIT_FLAG(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
         return 0;
     }
-    flag = GetStackInt(args++);
-    SetStack(args, DngSaveData->GetBitFlag(flag));
+
+    int flag = GetStackInt(stack++);
+
+    argument_count = DngSaveData->GetBitFlag(flag);
+    SetStack(stack, argument_count);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_BIT_FLAG__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets a saved bit flag from the script.
+ *
+ * Sets a persistent dungeon save flag value.
+ *
  */
-static int _SET_BIT_FLAG(RS_STACKDATA *args, int argc) {
-    int flag;
-    int value;
-
-    if (argc != 2) {
+int _SET_BIT_FLAG(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
         return 0;
     }
-    flag = GetStackInt(args++);
-    value = GetStackInt(args);
-    DngSaveData->SetBitFlag(flag, value);
+
+    int bit = GetStackInt(stack++);
+    int enabled = GetStackInt(stack);
+    DngSaveData->SetBitFlag(bit, enabled);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_BIT_FLAG__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the kind of attack that last hit the monster to a script variable.
+ *
+ * Writes the active monster attack type.
+ *
  */
-static int _GET_ATT_TYPE(RS_STACKDATA *args, int argc) {
-    if (argc != 1) {
+int _GET_ATT_TYPE(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 1) {
         return 0;
     }
-    SetStack(args, (int)nowMonster->att_type);
+
+    SetStack(stack, nowMonster->att_type);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_ATT_TYPE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the player's battle status attributes to a script variable.
+ *
+ * Writes the active battle character attribute.
+ *
  */
-static int _GET_USER_ATTR(RS_STACKDATA *args, int argc) {
-    if (argc != 1) {
+int _GET_USER_ATTR(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 1) {
         return 0;
     }
-    SetStack(args, (int)GetBattleCharaInfo()->GetAttr());
+
+    argument_count = GetBattleCharaInfo()->GetAttr();
+    SetStack(stack, argument_count);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_USER_ATTR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Copies a reserved image over the monster's current image archive.
+ *
+ * Copies a reserved monster image into its active image buffer.
+ *
  */
-static int _TRANS_RESERV_IMG(RS_STACKDATA *args, int argc) {
-    int image_no;
+int _TRANS_RESERV_IMG(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 1) {
+        return 0;
+    }
 
-    if (argc != 1) {
+    int image_index = GetStackInt(stack);
+
+    if (image_index < 0 || image_index > 1) {
         return 0;
     }
-    image_no = GetStackInt(args);
-    if (image_no < 0 || image_no >= 2) {
+
+    CActiveMonster *monster = nowMonster;
+    void           *image = monster->reserv_img[image_index];
+
+    if (image == NULL) {
         return 0;
     }
-    if (nowMonster->reserv_img[image_no] == NULL) {
-        return 0;
-    }
-    memcpy(nowMonster->images[0], nowMonster->reserv_img[image_no], nowMonster->reserv_img_size[image_no]);
+
+    memcpy(monster->images[0], image, monster->reserv_img_size[image_index]);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _TRANS_RESERV_IMG__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's masked status attributes to a script variable.
+ *
+ * Writes active monster status attribute bits selected by a mask.
+ *
  */
-static int _GET_STS_ATTR(RS_STACKDATA *args, int argc) {
-    int flags;
-
-    if (argc != 2) {
+int _GET_STS_ATTR(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
         return 0;
     }
-    flags = GetStackInt(args++);
-    SetStack(args, (int)(nowMonster->status.attr & flags));
+
+    int mask = GetStackInt(stack++);
+    SetStack(stack, (int) (nowMonster->status.attr & mask));
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_STS_ATTR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Shows the monster's stun stars for the remaining stun time.
+ *
+ * Marks the current monster stun time and updates its stun effect.
+ *
  */
-static int _SET_PIYORI_MARK(RS_STACKDATA *args, int argc) {
+int _SET_PIYORI_MARK(RS_STACKDATA *stack, int argument_count) {
     nowMonster->piyori_mark = nowMonster->piyori_time;
     nowMonster->piyori.Set(nowMonster, nowMonster->piyori_mark);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_PIYORI_MARK__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the remaining time of the monster's stun mark to a script variable.
+ *
+ * Writes the active monster stun mark value.
+ *
  */
-static int _CHECK_PIYORI(RS_STACKDATA *args, int argc) {
-    if (argc != 1) {
+int _CHECK_PIYORI(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 1) {
         return 0;
     }
-    SetStack(args, (int)nowMonster->piyori_mark);
+
+    SetStack(stack, nowMonster->piyori_mark);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _CHECK_PIYORI__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the monster's attack power to a script variable.
+ *
+ * Writes the active monster attack value.
+ *
  */
-static int _GET_BASE_ATTACK(RS_STACKDATA *args, int argc) {
-    SetStack(args, (int)nowMonster->attack);
+int _GET_BASE_ATTACK(RS_STACKDATA *stack, int argument_count) {
+    SetStack(stack, nowMonster->attack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_BASE_ATTACK__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the nearest other scripted monster's position and distance to script variables.
+ *
+ * Writes the nearest other monster position and distance.
+ *
  */
-static int _GET_NEAR_MONS_POS(RS_STACKDATA *args, int argc) {
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR nearest_position;
-    sceVu0FVECTOR monster_position;
-    CActionChara *monster;
-    float         nearest_distance;
-    float         distance;
-    int           index;
+int _GET_NEAR_MONS_POS(RS_STACKDATA *stack, int argument_count) {
+    float pos[4];
+    float nearest_pos[4];
+    float other_pos[4];
+    float nearest_dist = -1.0f;
+    int   i;
 
-    nearest_distance = -1.0f;
-    nowMonster->GetPosition(position);
-    mgZeroVector(nearest_position);
-    for (index = 0; index < MONSTER_ACTIVE_MAX; index++) {
-        monster = (CActionChara *)nowScene->GetCharacter(index + MONSTER_ACTIVE_MAX);
-        if (monster != NULL && monster->chara_kind == ACTION_KIND_SCRIPT &&
-            nowMonster->chara_type != monster->chara_type) {
-            monster->GetPosition(monster_position);
-            if (nearest_distance >= 0.0) {
-                distance = mgDistVector(position, monster_position);
-                if (distance < nearest_distance) {
-                    nearest_distance = distance;
-                    *(u_long128 *)nearest_position = *(u_long128 *)monster_position;
+    nowMonster->GetPosition(pos);
+    mgZeroVector(nearest_pos);
+
+    for (i = 0; i < MONSTER_ACTIVE_MAX; i++) {
+        CActiveMonster *other;
+
+        if ((other = (CActiveMonster *) nowScene->GetCharacter(i + 24)) != NULL &&
+            other->chara_kind == ACTION_KIND_SCRIPT && nowMonster->chara_type != other->chara_type) {
+            other->GetPosition(other_pos);
+
+            if (nearest_dist >= 0.0) {
+                float dist = mgDistVector(pos, other_pos);
+
+                if (dist < nearest_dist) {
+                    nearest_dist = dist;
+                    *(u_long128 *) nearest_pos = *(u_long128 *) other_pos;
                 }
             } else {
-                *(u_long128 *)nearest_position = *(u_long128 *)monster_position;
-                nearest_distance = mgDistVector(position, nearest_position);
+                *(u_long128 *) nearest_pos = *(u_long128 *) other_pos;
+                nearest_dist = mgDistVector(pos, nearest_pos);
             }
         }
     }
-    SetStack(args++, nearest_position[0]);
-    SetStack(args++, nearest_position[1]);
-    SetStack(args++, nearest_position[2]);
-    SetStack(args, nearest_distance);
+
+    SetStack(stack++, nearest_pos[0]);
+    SetStack(stack++, nearest_pos[1]);
+    SetStack(stack++, nearest_pos[2]);
+    SetStack(stack, nearest_dist);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_NEAR_MONS_POS__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the collision radius of one of the monster's entered objects.
+ *
+ * Sets the size value on a selected monster entry object.
+ *
  */
-static int _SET_INDEXOBJ_SIZE(RS_STACKDATA *args, int argc) {
-    int   index;
-    float size;
-
-    if (argc != 2) {
+int _SET_INDEXOBJ_SIZE(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
         return 0;
     }
-    index = GetStackInt(args++);
-    size = GetStackFloat(args);
-    if (index == -1) {
-        index = 0;
+
+    int   object_index = GetStackInt(stack++);
+    float size = GetStackFloat(stack);
+
+    if (object_index == -1) {
+        object_index = 0;
     }
-    nowMonster->entry_object[index].unk_04 = size;
+
+    CActiveMonster     *monster = nowMonster;
+    CHARA_ENTRY_OBJECT *objects = monster->entry_object;
+    int                 offset = object_index * sizeof(CHARA_ENTRY_OBJECT);
+    uptr                address = (uptr) objects;
+    address = offset + address;
+    ((CHARA_ENTRY_OBJECT *) address)->size = size;
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_INDEXOBJ_SIZE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Writes the collision radius of one of the monster's entered objects to a script variable.
+ *
+ * Writes the size value from a selected monster entry object.
+ *
  */
-static int _GET_INDEXOBJ_SIZE(RS_STACKDATA *args, int argc) {
-    int index;
-
-    if (argc != 2) {
+int _GET_INDEXOBJ_SIZE(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
         return 0;
     }
-    index = GetStackInt(args++);
-    if (index == -1) {
-        index = 0;
+
+    int object_index = GetStackInt(stack++);
+
+    if (object_index == -1) {
+        object_index = 0;
     }
-    SetStack(args, nowMonster->entry_object[index].unk_04);
+
+    CActiveMonster *monster = nowMonster;
+    uptr            object_base = (uptr) &monster->entry_object;
+    object_index *= sizeof(CHARA_ENTRY_OBJECT);
+    object_index += object_base;
+    CHARA_ENTRY_OBJECT *object = (CHARA_ENTRY_OBJECT *) object_index;
+    SetStack(stack, object->size);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _GET_INDEXOBJ_SIZE__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets the alpha of the previous frame used for scene motion blur.
+ *
+ * Sets the current scene motion blur setting.
+ *
  */
-static int _SET_MOTION_BLUR(RS_STACKDATA *args, int argc) {
-    if (argc != 1) {
+int _SET_MOTION_BLUR(RS_STACKDATA *stack,
+                     int           argument_count) {
+    if (argument_count != 1) {
         return 0;
     }
-    nowScene->fade.blur_alpha = GetStackInt(args);
+
+    nowScene->motion_blur = GetStackInt(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MOTION_BLUR__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Plays a sound in another monster's bank.
+ *
+ * Plays a sound from a selected monster sound bank.
+ *
  */
-static int _MONS_SE_PLAY(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             character_no;
-    int             sound_no;
+int _MONS_SE_PLAY(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
+        return 0;
+    }
 
-    if (argc != 2) {
+    int monster_id = GetStackInt(stack++);
+    int sound = GetStackInt(stack);
+    monster_id -= 24;
+    CActiveMonster *monster = ActiveMonster->active[monster_id];
+
+    if (monster == 0) {
         return 0;
     }
-    character_no = GetStackInt(args++);
-    sound_no = GetStackInt(args);
-    monster = ActiveMonster->active[character_no - MONSTER_ACTIVE_MAX];
-    if (monster == NULL) {
-        return 0;
-    }
-    sndSePlay(monster->se_bank, sound_no, 0);
+
+    sndSePlay(monster->sound_info.se_bank, sound, 0);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _MONS_SE_PLAY__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Stops a sound in another monster's bank.
+ *
+ * Stops a sound from a selected monster sound bank.
+ *
  */
-static int _MONS_SE_STOP(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             character_no;
-    int             sound_no;
+int _MONS_SE_STOP(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 2) {
+        return 0;
+    }
 
-    if (argc != 2) {
+    int monster_id = GetStackInt(stack++);
+    int sound = GetStackInt(stack);
+    monster_id -= 24;
+    CActiveMonster *monster = ActiveMonster->active[monster_id];
+
+    if (monster == 0) {
         return 0;
     }
-    character_no = GetStackInt(args++);
-    sound_no = GetStackInt(args);
-    monster = ActiveMonster->active[character_no - MONSTER_ACTIVE_MAX];
-    if (monster == NULL) {
-        return 0;
-    }
-    sndSeStop(monster->se_bank, sound_no, 0);
+
+    sndSeStop(monster->sound_info.se_bank, sound, 0);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _MONS_SE_STOP__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Starts or stops a looping sound in another monster's bank.
+ *
+ * Controls a looped sound on a selected monster.
+ *
  */
-static int _MONS_SE_LOOP(RS_STACKDATA *args, int argc) {
-    CActiveMonster *monster;
-    int             character_no;
-    int             sound_no;
-    int             keep_time;
+int _MONS_SE_LOOP(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 3) {
+        return 0;
+    }
 
-    if (argc != 3) {
+    int monster_id = GetStackInt(stack++);
+    int sound = GetStackInt(stack++);
+    int flags = GetStackInt(stack);
+    monster_id -= 24;
+    CActiveMonster *monster = ActiveMonster->active[monster_id];
+
+    if (monster == 0) {
         return 0;
     }
-    character_no = GetStackInt(args++);
-    sound_no = GetStackInt(args++);
-    keep_time = GetStackInt(args);
-    monster = ActiveMonster->active[character_no - MONSTER_ACTIVE_MAX];
-    if (monster == NULL) {
-        return 0;
-    }
-    monster->loop_se->SeLoopPlayStop(monster->se_bank, sound_no, keep_time, 13);
+
+    monster->sound_info.loop_se->SeLoopPlayStop((int) monster->sound_info.se_bank, sound, flags, 13);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _MONS_SE_LOOP__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Sets whether the monster's sound volume follows its position.
+ *
+ * Sets whether active monster sounds use positional volume.
+ *
  */
-static int _MONS_VOL_CTRL(RS_STACKDATA *args, int argc) {
-    if (argc != 1) {
+int _MONS_VOL_CTRL(RS_STACKDATA *stack, int argument_count) {
+    if (argument_count != 1) {
         return 0;
     }
-    nowMonster->se_positional = GetStackInt(args);
+
+    nowMonster->sound_info.se_positional = GetStackInt(stack);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _MONS_VOL_CTRL__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
 /**
+ *
  * Shows or hides a named map part or one of its pieces.
+ *
  */
-static int _SET_MAPOBJ_SHOW(RS_STACKDATA *args, int argc) {
+int _SET_MAPOBJ_SHOW(RS_STACKDATA *stack, int argument_count) {
     CMap      *maps[8];
     CMapParts *parts;
-    CMapPiece *piece;
+    int        map_count;
     char      *parts_name;
     char      *piece_name;
-    int        map_count;
-    int        index;
-    int        on;
+    CMapPiece *piece;
+    int        show;
+    int        i;
 
-    if (argc != 2 && argc != 3) {
+    if (argument_count != 2 && argument_count != 3) {
         return 0;
     }
+
     map_count = nowScene->GetActiveMap(maps, 8);
+
     if (map_count <= 0) {
         return 0;
     }
-    parts_name = GetStackString(args++);
-    if (argc == 3) {
-        piece_name = GetStackString(args++);
+
+    parts_name = GetStackString(stack++);
+
+    if (argument_count == 3) {
+        piece_name = GetStackString(stack++);
     }
-    on = GetStackInt(args);
-    for (index = 0; index < map_count; index++) {
-        parts = maps[index]->GetPlaceParts(parts_name);
+
+    show = GetStackInt(stack);
+
+    for (i = 0; i < map_count; i++) {
+        parts = maps[i]->GetPlaceParts(parts_name);
+
         if (parts != NULL) {
             break;
         }
     }
+
     if (parts == NULL) {
         return 0;
     }
-    if (argc == 3) {
-        piece = parts->SearchPiece(piece_name);
-        if (piece == NULL) {
+
+    if (argument_count == 3) {
+        if ((piece = parts->SearchPiece(piece_name)) == NULL) {
             return 0;
         }
     }
-    if (argc == 2) {
-        parts->Show(on);
+
+    if (argument_count == 2) {
+        parts->Show(show);
     } else {
-        piece->Show(on);
+        piece->Show(show);
     }
+
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", _SET_MAPOBJ_SHOW__FP12RS_STACKDATAi);
-#endif
 
-#ifdef NONMATCHING
+/**
+ *
+ * Loads a monster program with allocated script stacks and opcode callbacks.
+ *
+ */
 int SetMonsterScript(CRunScript *script, char *program, mgCMemory *memory) {
-    RS_STACKDATA *stack;
-    RS_CALLDATA  *call;
 
-    stack = (RS_STACKDATA *)memory->Alloc(64);
-    call = (RS_CALLDATA *)memory->Alloc(384);
-    script->load((RS_PROG_HEADER *)program, stack, 128, call, 512);
-    script->ext_func(ext_func, 256);
+    RS_STACKDATA *value_stack = (RS_STACKDATA *) memory->Alloc((sizeof(RS_STACKDATA) * 128 + 15) / 16);
+    RS_CALLDATA  *call_stack = (RS_CALLDATA *) memory->Alloc((sizeof(RS_CALLDATA) * 512 + 15) / 16);
+    script->load((RS_PROG_HEADER *) program, value_stack, 128, call_stack,
+                 512);
+    script->ext_func(ext_func, RS_MONSTER_EXT_LIMIT);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", SetMonsterScript__FP10CRunScriptPcP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
+/**
+ *
+ * Associates monster script function numbers with their native callbacks.
+ *
+ */
+static RS_EXTFUNC_INFO ext_func_info[] = {
+    {_NORMAL_VECTOR,            RS_MONSTER_EXT_NORMAL_VECTOR           },
+    {_COPY_VECTOR,              RS_MONSTER_EXT_COPY_VECTOR             },
+    {_ADD_VECTOR,               RS_MONSTER_EXT_ADD_VECTOR              },
+    {_SUB_VECTOR,               RS_MONSTER_EXT_SUB_VECTOR              },
+    {_SCALE_VECTOR,             RS_MONSTER_EXT_SCALE_VECTOR            },
+    {_DIV_VECTOR,               RS_MONSTER_EXT_DIV_VECTOR              },
+    {_ANGLE_CMP,                RS_MONSTER_EXT_ANGLE_CMP               },
+    {_ANGLE_LIMIT,              RS_MONSTER_EXT_ANGLE_LIMIT             },
+    {_SQRT,                     RS_MONSTER_EXT_SQRT                    },
+    {_ATAN2F,                   RS_MONSTER_EXT_ATAN2F                  },
+    {_ND_TEST,                  RS_MONSTER_EXT_ND_TEST                 },
+    {_GET_DIST_VECTOR,          RS_MONSTER_EXT_GET_DIST_VECTOR         },
+    {_GET_DIST_VECTOR2,         RS_MONSTER_EXT_GET_DIST_VECTOR2        },
+    {_CALC_IP_CIRCLE_LINE,      RS_MONSTER_EXT_CALC_IP_CIRCLE_LINE     },
+    {_GET_ANGLE_INNER,          RS_MONSTER_EXT_GET_ANGLE_INNER         },
+    {_MY_SE_PLAY,               RS_MONSTER_EXT_MY_SE_PLAY              },
+    {_MY_SE_STOP,               RS_MONSTER_EXT_MY_SE_STOP              },
+    {_MONS_SE_PLAY,             RS_MONSTER_EXT_MONS_SE_PLAY            },
+    {_MONS_SE_STOP,             RS_MONSTER_EXT_MONS_SE_STOP            },
+    {_MONS_SE_LOOP,             RS_MONSTER_EXT_MONS_SE_LOOP            },
+    {_SET_CAMERA_NEXT_REF,      RS_MONSTER_EXT_SET_CAMERA_NEXT_REF     },
+    {_SET_CAMERA_FOLLOW,        RS_MONSTER_EXT_SET_CAMERA_FOLLOW       },
+    {_SET_CAMERA_NEXT_POS,      RS_MONSTER_EXT_SET_CAMERA_NEXT_POS     },
+    {_SET_CAMERA_MODE,          RS_MONSTER_EXT_SET_CAMERA_MODE         },
+    {_SET_CAMERA_SPEED,         RS_MONSTER_EXT_SET_CAMERA_SPEED        },
+    {_CAMERA_QUAKE,             RS_MONSTER_EXT_CAMERA_QUAKE            },
+    {_SET_CAMERA_CTRL_PARAM1,   RS_MONSTER_EXT_SET_CAMERA_CTRL_PARAM1  },
+    {_SET_CAMERA_CTRL_PARAM2,   RS_MONSTER_EXT_SET_CAMERA_CTRL_PARAM2  },
+    {_RESET_CAMERA_CTRL_PARAM,  RS_MONSTER_EXT_RESET_CAMERA_CTRL_PARAM },
+    {_GET_RND,                  RS_MONSTER_EXT_GET_RND                 },
+    {_GET_RNDF,                 RS_MONSTER_EXT_GET_RNDF                },
+    {_V_PUSH,                   RS_MONSTER_EXT_V_PUSH                  },
+    {_V_POP,                    RS_MONSTER_EXT_V_POP                   },
+    {_GET_MONSTER_NUM,          RS_MONSTER_EXT_GET_MONSTER_NUM         },
+    {_GET_MONSTER_INDEX,        RS_MONSTER_EXT_GET_MONSTER_INDEX       },
+    {_GET_MONSTER_ID,           RS_MONSTER_EXT_GET_MONSTER_ID          },
+    {_GET_USERID,               RS_MONSTER_EXT_GET_USERID              },
+    {_GET_USER_MONS_ID,         RS_MONSTER_EXT_GET_USER_MONS_ID        },
+    {_RESET_TIMER,              RS_MONSTER_EXT_RESET_TIMER             },
+    {_GET_TIMER,                RS_MONSTER_EXT_GET_TIMER               },
+    {_CREATE_MONSTER,           RS_MONSTER_EXT_CREATE_MONSTER          },
+    {_RUN_EVENT_SCRIPT,         RS_MONSTER_EXT_RUN_EVENT_SCRIPT        },
+    {_GET_FRAME_POS,            RS_MONSTER_EXT_GET_FRAME_POS           },
+    {_GET_OBJ_POS,              RS_MONSTER_EXT_GET_OBJ_POS             },
+    {_GET_MAPOBJ_POS,           RS_MONSTER_EXT_GET_MAPOBJ_POS          },
+    {_SET_PAUSE,                RS_MONSTER_EXT_SET_PAUSE               },
+    {_CHECK_PAUSE,              RS_MONSTER_EXT_CHECK_PAUSE             },
+    {_GET_BIT_FLAG,             RS_MONSTER_EXT_GET_BIT_FLAG            },
+    {_SET_BIT_FLAG,             RS_MONSTER_EXT_SET_BIT_FLAG            },
+    {_GET_ATT_TYPE,             RS_MONSTER_EXT_GET_ATT_TYPE            },
+    {_GET_USER_ATTR,            RS_MONSTER_EXT_GET_USER_ATTR           },
+    {_TRANS_RESERV_IMG,         RS_MONSTER_EXT_TRANS_RESERV_IMG        },
+    {_GET_STS_ATTR,             RS_MONSTER_EXT_GET_STS_ATTR            },
+    {_V_PUSH2,                  RS_MONSTER_EXT_V_PUSH2                 },
+    {_V_POP2,                   RS_MONSTER_EXT_V_POP2                  },
+    {_SET_LOCKON_MODE,          RS_MONSTER_EXT_SET_LOCKON_MODE         },
+    {_SET_MOTION_BLUR,          RS_MONSTER_EXT_SET_MOTION_BLUR         },
+    {_GET_EVENT_INFO,           RS_MONSTER_EXT_GET_EVENT_INFO          },
+    {_MONS_VOL_CTRL,            RS_MONSTER_EXT_MONS_VOL_CTRL           },
+    {_GET_DIST,                 RS_MONSTER_EXT_GET_DIST                },
+    {_SEARCH_AREA,              RS_MONSTER_EXT_SEARCH_AREA             },
+    {_SEARCH_AREA2,             RS_MONSTER_EXT_SEARCH_AREA2            },
+    {_GET_PLACE_POS,            RS_MONSTER_EXT_GET_PLACE_POS           },
+    {_SET_PLACE_POS,            RS_MONSTER_EXT_SET_PLACE_POS           },
+    {_GET_INDEX_POS,            RS_MONSTER_EXT_GET_INDEX_POS           },
+    {_GET_POS,                  RS_MONSTER_EXT_GET_POS                 },
+    {_SET_POS,                  RS_MONSTER_EXT_SET_POS                 },
+    {_GET_ROT,                  RS_MONSTER_EXT_GET_ROT                 },
+    {_SET_ROT,                  RS_MONSTER_EXT_SET_ROT                 },
+    {_SET_NEXT_ROT,             RS_MONSTER_EXT_SET_NEXT_ROT            },
+    {_SET_NEXT_POS,             RS_MONSTER_EXT_SET_NEXT_POS            },
+    {_CHK_MOVE_END,             RS_MONSTER_EXT_CHK_MOVE_END            },
+    {_RESET_MOVE,               RS_MONSTER_EXT_RESET_MOVE              },
+    {_GET_TARGET_POS,           RS_MONSTER_EXT_GET_TARGET_POS          },
+    {_GET_TARGET_DIST,          RS_MONSTER_EXT_GET_TARGET_DIST         },
+    {_GET_TARGET_ANGLE,         RS_MONSTER_EXT_GET_TARGET_ANGLE        },
+    {_GET_TARGET_REF_POS,       RS_MONSTER_EXT_GET_TARGET_REF_POS      },
+    {_GET_REF_DIR,              RS_MONSTER_EXT_GET_REF_DIR             },
+    {_GET_REFANGLE_POS,         RS_MONSTER_EXT_GET_REFANGLE_POS        },
+    {_GET_TARGET_ROT,           RS_MONSTER_EXT_GET_TARGET_ROT          },
+    {_GET_REF_ANGLE,            RS_MONSTER_EXT_GET_REF_ANGLE           },
+    {_GET_HIGH,                 RS_MONSTER_EXT_GET_HIGH                },
+    {_GET_NEAR_MONS_POS,        RS_MONSTER_EXT_GET_NEAR_MONS_POS       },
+    {_GET_TARGET_OLD_POS,       RS_MONSTER_EXT_GET_TARGET_OLD_POS      },
+    {_GET_TARGET_SPEED,         RS_MONSTER_EXT_GET_TARGET_SPEED        },
+    {_CALC_MOVE_NEXT_POS,       RS_MONSTER_EXT_CALC_MOVE_NEXT_POS      },
+    {_GET_POSREF_ANGLE,         RS_MONSTER_EXT_GET_POSREF_ANGLE        },
+    {_GET_ACTIVE_MONS_POS,      RS_MONSTER_EXT_GET_ACTIVE_MONS_POS     },
+    {_GET_ACTIVE_MONS_ROT,      RS_MONSTER_EXT_GET_ACTIVE_MONS_ROT     },
+    {_GET_ACTIVE_MONS_DIST,     RS_MONSTER_EXT_GET_ACTIVE_MONS_DIST    },
+    {_GET_ACTIVE_MONS_ANGLE,    RS_MONSTER_EXT_GET_ACTIVE_MONS_ANGLE   },
+    {_GET_REF_ROT,              RS_MONSTER_EXT_GET_REF_ROT             },
+    {_GET_REF_ROT2,             RS_MONSTER_EXT_GET_REF_ROT2            },
+    {_FLYING_SEARCH_AREA,       RS_MONSTER_EXT_FLYING_SEARCH_AREA      },
+    {_GET_HIGH2,                RS_MONSTER_EXT_GET_HIGH2               },
+    {_GET_RANGE_MONS_ID,        RS_MONSTER_EXT_GET_RANGE_MONS_ID       },
+    {_GET_ENTRY_OBJ_POS,        RS_MONSTER_EXT_GET_ENTRY_OBJ_POS       },
+    {_SET_OBJ,                  RS_MONSTER_EXT_SET_OBJ                 },
+    {_SET_BODY,                 RS_MONSTER_EXT_SET_BODY                },
+    {_SET_DMG,                  RS_MONSTER_EXT_SET_DMG                 },
+    {_SET_DMG2,                 RS_MONSTER_EXT_SET_DMG2                },
+    {_LINK_MAP_TO_OBJECT,       RS_MONSTER_EXT_LINK_MAP_TO_OBJECT      },
+    {_LINK_OBJECT_TO_PIECE,     RS_MONSTER_EXT_LINK_OBJECT_TO_PIECE    },
+    {_LOAD_EFFECT_SCRIPT,       RS_MONSTER_EXT_LOAD_EFFECT_SCRIPT      },
+    {_SET_SCOOP,                RS_MONSTER_EXT_SET_SCOOP               },
+    {_LOAD_RESERV_IMG,          RS_MONSTER_EXT_LOAD_RESERV_IMG         },
+    {_SET_PRIORITY_LIMMIT,      RS_MONSTER_EXT_SET_PRIORITY_LIMMIT     },
+    {_SET_MODEL_LIGHT_SWITCH,   RS_MONSTER_EXT_SET_MODEL_LIGHT_SWITCH  },
+    {_SET_MODEL_LIGHT_COLOR,    RS_MONSTER_EXT_SET_MODEL_LIGHT_COLOR   },
+    {_SET_ALPHA,                RS_MONSTER_EXT_SET_ALPHA               },
+    {_SET_SCALE,                RS_MONSTER_EXT_SET_SCALE               },
+    {_SET_INDEX_ALPHA,          RS_MONSTER_EXT_SET_INDEX_ALPHA         },
+    {_SET_PALLET_ANIM,          RS_MONSTER_EXT_SET_PALLET_ANIM         },
+    {_RESET_PALLET_ANIM,        RS_MONSTER_EXT_RESET_PALLET_ANIM       },
+    {_SET_ATTRIB,               RS_MONSTER_EXT_SET_ATTRIB              },
+    {_SET_STATUS,               RS_MONSTER_EXT_SET_STATUS              },
+    {_SET_INT_FLAG,             RS_MONSTER_EXT_SET_INT_FLAG            },
+    {_SET_ACT_STATUS,           RS_MONSTER_EXT_SET_ACT_STATUS          },
+    {_SET_MUTEKI,               RS_MONSTER_EXT_SET_MUTEKI              },
+    {_SET_GRAVITY,              RS_MONSTER_EXT_SET_GRAVITY             },
+    {_SET_COLLISION,            RS_MONSTER_EXT_SET_COLLISION           },
+    {_GET_GEKIRIN,              RS_MONSTER_EXT_GET_GEKIRIN             },
+    {_GET_PRIORITY,             RS_MONSTER_EXT_GET_PRIORITY            },
+    {_SET_CLIP_DIST,            RS_MONSTER_EXT_SET_CLIP_DIST           },
+    {_SET_PIYORI_MARK,          RS_MONSTER_EXT_SET_PIYORI_MARK         },
+    {_CHECK_PIYORI,             RS_MONSTER_EXT_CHECK_PIYORI            },
+    {_GET_SCALE,                RS_MONSTER_EXT_GET_SCALE               },
+    {_GET_MONS_WIDTH,           RS_MONSTER_EXT_GET_MONS_WIDTH          },
+    {_BLOW_START,               RS_MONSTER_EXT_BLOW_START              },
+    {_SET_DEAD_START,           RS_MONSTER_EXT_SET_DEAD_START          },
+    {_SET_DEAD_OFF,             RS_MONSTER_EXT_SET_DEAD_OFF            },
+    {_SET_SHROW_END,            RS_MONSTER_EXT_SET_SHROW_END           },
+    {_GET_BASE_ATTACK,          RS_MONSTER_EXT_GET_BASE_ATTACK         },
+    {_SET_DEF_RATE,             RS_MONSTER_EXT_SET_DEF_RATE            },
+    {_SET_MONSTER_LIFE,         RS_MONSTER_EXT_SET_MONSTER_LIFE        },
+    {_GET_MONSTER_LIFE,         RS_MONSTER_EXT_GET_MONSTER_LIFE        },
+    {_GET_NO_DAMAGE_CNT,        RS_MONSTER_EXT_GET_NO_DAMAGE_CNT       },
+    {_GET_ACTIVE_MONS_LIFEI,    RS_MONSTER_EXT_GET_ACTIVE_MONS_LIFEI   },
+    {_GET_ACTIVE_MONS_LIFEF,    RS_MONSTER_EXT_GET_ACTIVE_MONS_LIFEF   },
+    {_SET_ACTIVE_MONS_LIFEI,    RS_MONSTER_EXT_SET_ACTIVE_MONS_LIFEI   },
+    {_SET_ACTIVE_MONS_LIFEF,    RS_MONSTER_EXT_SET_ACTIVE_MONS_LIFEF   },
+    {_GET_ACTIVE_MONS_MAX_LIFE, RS_MONSTER_EXT_GET_ACTIVE_MONS_MAX_LIFE},
+    {_SET_DAMAGE_SCORE,         RS_MONSTER_EXT_SET_DAMAGE_SCORE        },
+    {_GET_MONS_GRADE,           RS_MONSTER_EXT_GET_MONS_GRADE          },
+    {_SET_ESCAPE_RATE,          RS_MONSTER_EXT_SET_ESCAPE_RATE         },
+    {_SET_GUARD_RATE,           RS_MONSTER_EXT_SET_GUARD_RATE          },
+    {_SET_EXT_PARAM_RATE,       RS_MONSTER_EXT_SET_EXT_PARAM_RATE      },
+    {_GET_BOSS_FLAG,            RS_MONSTER_EXT_GET_BOSS_FLAG           },
+    {_SET_INDEXOBJ_SIZE,        RS_MONSTER_EXT_SET_INDEXOBJ_SIZE       },
+    {_GET_INDEXOBJ_SIZE,        RS_MONSTER_EXT_GET_INDEXOBJ_SIZE       },
+    {_RESET_MOTION,             RS_MONSTER_EXT_RESET_MOTION            },
+    {_SET_MOS,                  RS_MONSTER_EXT_SET_MOS                 },
+    {_CHECK_MOS_END,            RS_MONSTER_EXT_CHECK_MOS_END           },
+    {_NOW_MOS_WAIT,             RS_MONSTER_EXT_NOW_MOS_WAIT            },
+    {_GET_MOS_STATUS,           RS_MONSTER_EXT_GET_MOS_STATUS          },
+    {_ESM_CREATE,               RS_MONSTER_EXT_ESM_CREATE              },
+    {_ESM_FINISH,               RS_MONSTER_EXT_ESM_FINISH              },
+    {_ESM_DELETE,               RS_MONSTER_EXT_ESM_DELETE              },
+    {_ESM_SET_VECT1,            RS_MONSTER_EXT_ESM_SET_VECT1           },
+    {_ESM_GET_VECT1,            RS_MONSTER_EXT_ESM_GET_VECT1           },
+    {_ESM_SET_VECT2,            RS_MONSTER_EXT_ESM_SET_VECT2           },
+    {_ESM_GET_VECT2,            RS_MONSTER_EXT_ESM_GET_VECT2           },
+    {_ESM_SET_TARGET_ID,        RS_MONSTER_EXT_ESM_SET_TARGET_ID       },
+    {_ESM_GET_TARGET_ID,        RS_MONSTER_EXT_ESM_GET_TARGET_ID       },
+    {_ESM_SET_USER_ID,          RS_MONSTER_EXT_ESM_SET_USER_ID         },
+    {_ESM_GET_USER_ID,          RS_MONSTER_EXT_ESM_GET_USER_ID         },
+    {_ESM_SET_VALUE,            RS_MONSTER_EXT_ESM_SET_VALUE           },
+    {_SW_EFFECT,                RS_MONSTER_EXT_SW_EFFECT               },
+    {_ESM_GET_NOTUESD_TEXB,     RS_MONSTER_EXT_ESM_GET_NOTUESD_TEXB    },
+    {_ESM_ADD_TEXB,             RS_MONSTER_EXT_ESM_ADD_TEXB            },
+    {_SHOT_ROCKET_LAUNCHER,     RS_MONSTER_EXT_SHOT_ROCKET_LAUNCHER    },
+    {_ESM_ALL_CLEAR,            RS_MONSTER_EXT_ESM_ALL_CLEAR           },
+    {_SET_MAPOBJ_SHOW,          RS_MONSTER_EXT_SET_MAPOBJ_SHOW         },
+    {NULL,                      RS_MONSTER_EXT_END                     },
+};
+
+/**
+ *
+ * Builds the monster opcode dispatch table and checks duplicate opcode numbers.
+ *
+ */
 void SetMonsterExtendTable() {
     int index;
     int earlier;
-    int number;
 
-    for (index = 0; index < 256; index++) {
+    for (index = 0; index < RS_MONSTER_EXT_LIMIT; index++) {
         ext_func[index] = NULL;
     }
-    for (index = 0; ext_func_info[index].func != NULL; index++) {
-        for (earlier = 0; earlier < index; earlier++) {
-            if (ext_func_info[index].no == ext_func_info[earlier].no) {
-                printf("mscript same ext_func_no!!!\n");
-                for (;;) {
-                }
-            }
+
+    for (index = 0;; index++) {
+        if (ext_func_info[index].func == NULL) {
+            break;
         }
-        number = ext_func_info[index].no;
-        if (number < 0 || number >= 256) {
+
+        if (0 < index) {
+            earlier = 0;
+
+            do {
+                if (ext_func_info[index].no == ext_func_info[earlier].no) {
+                    printf("mscript same ext_func_no!!!\n");
+
+                    while (1) {
+                    }
+                }
+
+                earlier++;
+            } while (earlier < index);
+        }
+
+        if (ext_func_info[index].no < 0 || ext_func_info[index].no >= RS_MONSTER_EXT_LIMIT) {
             printf("ext func over!!");
         } else {
-            ext_func[number] = ext_func_info[index].func;
+            ext_func[ext_func_info[index].no] = ext_func_info[index].func;
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript_opcodes", SetMonsterExtendTable__Fv);
-#endif
-
-
-
-// Initialised data (.data)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_1480__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_1481__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_1864__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_2160__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", ext_func_info__DATA);
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_1728__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_1733__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_1784__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_2398__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_2399__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_2580__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_2787__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_3078__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript_opcodes", at_3079__DATA);
-
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(nowScene, 0x4);
-INCLUDE_BSS(nowMonster, 0x4);
-INCLUDE_BSS(LastCInfo2, 0x4);
-
-// Uninitialised data (.bss)
-INCLUDE_BSS(ext_func, 0x400);

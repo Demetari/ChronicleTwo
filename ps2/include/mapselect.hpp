@@ -2,6 +2,9 @@
 
 #include "common.h"
 
+#include "character.hpp"
+#include "mg_memory.hpp"
+
 /**
  * @file
  * Declares the table of maps read from the map configuration script, which
@@ -10,9 +13,6 @@
  * editor and the event viewer, and the switch that shows or hides the
  * Atlamillia on a character's model.
  */
-
-class mgCMemory;
-class CCharacter2;
 
 /**
  *
@@ -31,6 +31,23 @@ enum MapSelType {
     MAP_SEL_SPECIAL     = 7, /**< "Special". */
     MAP_SEL_TYPE_NUM    = 8, /**< Number of categories. */
 };
+
+// clang-format on
+
+/**
+ *
+ * Kinds of map, as a map's type holds them and GetMapType returns them.
+ *
+ */
+// clang-format off
+enum MapType {
+    MAP_TYPE_GEORAMA          = 1, /**< A Georama town with edit data. */
+    MAP_TYPE_GEORAMA_INTERIOR = 2, /**< An interior of a Georama town. */
+    MAP_TYPE_INTERIOR         = 4, /**< An interior map. */
+    MAP_TYPE_FUTURE           = 5, /**< A map of the future, where the time board and world map are hidden. */
+    MAP_TYPE_FUTURE_INTERIOR  = 6, /**< An interior of a future map. */
+};
+
 // clang-format on
 
 /**
@@ -45,6 +62,7 @@ enum MapSelectMode {
     MAP_SELECT_MODE_MAP    = 1,  /**< Choosing a map of the chosen category. */
     MAP_SELECT_MODE_DECIDE = 2,  /**< A map was chosen and its name stored in SelectMapName. */
 };
+
 // clang-format on
 
 /**
@@ -58,6 +76,7 @@ enum MapSelectResult {
     MAP_SELECT_CANCEL   = 1, /**< The selection was left without choosing a map. */
     MAP_SELECT_DECIDE   = 2, /**< A map was chosen. */
 };
+
 // clang-format on
 
 /**
@@ -75,6 +94,7 @@ enum SaveDataEditItem {
     SED_CONFIG    = 5, /**< Caption setting of the configuration. */
     SED_ITEM_NUM  = 6, /**< Number of rows. */
 };
+
 // clang-format on
 
 /**
@@ -88,6 +108,7 @@ enum EventViewResult {
     EVENT_VIEW_START    = 1, /**< An event was chosen and its mode entered. */
     EVENT_VIEW_CANCEL   = 2, /**< The event list was left. */
 };
+
 // clang-format on
 
 /**
@@ -101,6 +122,7 @@ enum {
     SELECT_MAP_MAX     = 0x80,  /**< Maps one category of the map selection can list. */
     EVENT_VIEW_MAX     = 0x200, /**< Events the event viewer can list. */
 };
+
 // clang-format on
 
 /**
@@ -112,11 +134,12 @@ struct MAP_NAME_INFO {
     char *name;        /**< File name of the map, by which SearchMapNo finds it. */
     char *title;       /**< Name of the map shown to the player, or null. */
     char *add_path;    /**< Additional path given with the map, or null. */
-    int   type;        /**< Kind of map; 1 for a georama map that has edit data. */
+    int   type;        /**< Kind of map. @see MapType */
     int   sel_type;    /**< Category of the map selection list. @see MapSelType */
     int   snd_data_id; /**< Sound data the map loads, or -1 for none. */
     int   area_no;     /**< Area the map belongs to. */
 };
+
 STATIC_ASSERT(sizeof(MAP_NAME_INFO) == 0x1C);
 
 /**
@@ -125,27 +148,33 @@ STATIC_ASSERT(sizeof(MAP_NAME_INFO) == 0x1C);
  *
  */
 struct EVENT_VIEW_INFO {
-    char *name;     /**< First text shown for the event in the list. */
-    char *detail;   /**< Second text shown for the event in the list. */
+    char *name;   /**< First text shown for the event in the list. */
+    char *detail; /**< Second text shown for the event in the list. */
     int   unk_8;
     int   event_no; /**< Event run when the mode is entered. */
     int   map_no;   /**< Map, or dungeon when dungeon is set, the event takes place in, or -1 when unknown. */
     int   floor_no; /**< Dungeon floor the event takes place on. */
     int   dungeon;  /**< Non-zero when the event is entered through the dungeon mode rather than the town mode. */
 };
+
 STATIC_ASSERT(sizeof(EVENT_VIEW_INFO) == 0x1C);
 
 /**
+ *
  * Entries of the debug event viewer's list, allocated by LoadEventViewData.
+ *
  */
 extern EVENT_VIEW_INFO *EventInfo;
 
 /**
+ *
  * Non-zero to start the event viewer's list at its first boss battle event.
+ *
  */
 extern int BossBattleSelFlag;
 
 /**
+ *
  * Loads the map configuration script of a language and builds the map
  * table from it.
  *
@@ -156,6 +185,7 @@ extern int BossBattleSelFlag;
 void LoadMapName(int language, u_long128 *buffer);
 
 /**
+ *
  * Builds the directory of a map's files from its name, one level per
  * leading part of the name, followed by the name itself; returns path.
  *
@@ -163,9 +193,10 @@ void LoadMapName(int language, u_long128 *buffer);
  * @address 0x2D6F60
  * @size 0xF0
  */
-char *GetMapPath(char *path, char *name);
+void GetMapPath(char *path, char *name);
 
 /**
+ *
  * Returns the kind of a map, or -1 for a map number outside the table.
  *
  * @mangled GetMapType__Fi
@@ -175,6 +206,7 @@ char *GetMapPath(char *path, char *name);
 int GetMapType(int map_no);
 
 /**
+ *
  * Returns the area a map belongs to, or -1 for a map number outside the table.
  *
  * @mangled GetMapAreaNo__Fi
@@ -184,6 +216,7 @@ int GetMapType(int map_no);
 int GetMapAreaNo(int map_no);
 
 /**
+ *
  * Returns the map selection category of a map, or 0 for a map number
  * outside the table. @see MapSelType
  *
@@ -194,6 +227,7 @@ int GetMapAreaNo(int map_no);
 int GetMapSelType(int map_no);
 
 /**
+ *
  * Returns the sound data a map loads, or -1 for none or for a map number
  * outside the table.
  *
@@ -204,6 +238,7 @@ int GetMapSelType(int map_no);
 int GetMapSndDataID(int map_no);
 
 /**
+ *
  * Returns the file name of a map and stores its title in title when that
  * is not null; a map number outside the table gives the name chosen on
  * the map selection screen.
@@ -215,6 +250,7 @@ int GetMapSndDataID(int map_no);
 char *GetMapName(int map_no, char **title);
 
 /**
+ *
  * Returns the number of the map with a file name, or -1 when there is none.
  *
  * @mangled SearchMapNo__FPc
@@ -224,6 +260,7 @@ char *GetMapName(int map_no, char **title);
 int SearchMapNo(char *name);
 
 /**
+ *
  * Returns the title of a map, or null for a map number outside the table.
  *
  * @mangled GetMapTitle__Fi
@@ -233,6 +270,7 @@ int SearchMapNo(char *name);
 char *GetMapTitle(int map_no);
 
 /**
+ *
  * Returns the additional path of a map, or null for a map number outside
  * the table.
  *
@@ -243,6 +281,7 @@ char *GetMapTitle(int map_no);
 char *GetAddMapPath(int map_no);
 
 /**
+ *
  * Reads the map list file and sorts its maps into the categories of the
  * debug map selection.
  *
@@ -253,6 +292,7 @@ char *GetAddMapPath(int map_no);
 void InitMapSelect(mgCMemory *stack);
 
 /**
+ *
  * Runs one frame of the debug map selection. @see MapSelectResult
  *
  * @mangled MapSelectLoop__Fv
@@ -262,6 +302,7 @@ void InitMapSelect(mgCMemory *stack);
 int MapSelectLoop();
 
 /**
+ *
  * Prepares the debug save data editor; there is nothing to prepare.
  *
  * @mangled InitSaveDataEdit__FP9mgCMemory
@@ -271,6 +312,7 @@ int MapSelectLoop();
 void InitSaveDataEdit(mgCMemory *stack);
 
 /**
+ *
  * Runs one frame of the debug save data editor, returning non-zero when
  * it is left.
  *
@@ -281,6 +323,7 @@ void InitSaveDataEdit(mgCMemory *stack);
 int SaveDataEditLoop();
 
 /**
+ *
  * Runs one frame of the debug event viewer, entering the mode of the
  * chosen event. @see EventViewResult
  *
@@ -291,6 +334,7 @@ int SaveDataEditLoop();
 int EventViewLoop();
 
 /**
+ *
  * Reads the event view file and builds the event viewer's list from it.
  *
  * @mangled LoadEventViewData__FP1P9mgCMemory
@@ -300,6 +344,7 @@ int EventViewLoop();
 void LoadEventViewData(u_long128 *buffer, mgCMemory *stack);
 
 /**
+ *
  * Shows or hides the Atlamillia frames of a character's model: type 0
  * switches "atoramiria" and "himo", type 1 "atoramiria" and type 2 "atora".
  *
@@ -307,4 +352,4 @@ void LoadEventViewData(u_long128 *buffer, mgCMemory *stack);
  * @address 0x2D8930
  * @size 0x170
  */
-void AtraMiriaOnOff(int type, CCharacter2 *chara, int on);
+void AtraMiriaOnOff(int mode, CCharacter2 *chara, int enable);

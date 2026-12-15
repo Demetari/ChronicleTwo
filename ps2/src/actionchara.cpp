@@ -1,16 +1,22 @@
 #include "common.h"
-#include "actionchara.hpp"
+
+#include <libvu0.h>
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <libvu0.h>
 
+#include "actionchara.hpp"
 #include "actscript.hpp"
 #include "automap.hpp"
+#include "cameracontrol.hpp"
+#include "character.hpp"
 #include "colprim.hpp"
+#include "dataread.hpp"
 #include "dng_effect.hpp"
 #include "dng_event.hpp"
+#include "dng_main.hpp"
+#include "dng_status.hpp"
 #include "effect.hpp"
 #include "effscript.hpp"
 #include "gamedata.hpp"
@@ -28,32 +34,74 @@
 #include "mglib.hpp"
 #include "monster.hpp"
 #include "padcontrol.hpp"
+#include "runscript.hpp"
+#include "savedata.hpp"
+#include "scene.hpp"
+#include "sceneload.hpp"
 #include "scenesnd.hpp"
+#include "scriptinterpreter.hpp"
 #include "snd_mngr.hpp"
+#include "sound.hpp"
 #include "sphida.hpp"
 #include "swordeffect.hpp"
 #include "userdata.hpp"
 
-#ifdef NONMATCHING
-static float old_angle; /**< Previous stick direction used by the movement acceleration ramp. */
-#endif
+void GuardEffectSet(CScene *scene, float *point);
 
-// Code (.text)
-void CActionChara::ResetAccele(void) {
+/**
+ *
+ * Four action values viewed as floats, integers or one quadword.
+ *
+ */
+union ActionVector {
+    float     f[4]; /**< Floating point values. */
+    int       i[4]; /**< Integer values. */
+    u_long128 qw;   /**< Quadword value. */
+};
+
+/**
+ *
+ * Item numbers that a character can throw.
+ *
+ */
+struct ThrowItemTable {
+    int item_no[19]; /**< Item numbers. */
+};
+
+/**
+ *
+ * Previous stick direction used by character movement.
+ *
+ */
+static float old_angle;
+int          RockOn_TargetSel(CScene *scene, int index);
+int          DistCheck_Action2(CScene *scene, float unused, float range, float *out_dist, int rank, int *out_rank);
+int          Check_LockOn(CScene *scene, float range, int index);
+void         HitEffectSet(CScene *scene, float *point);
+int          CheckAmuletAvoid(int item_no);
+int          CheckEquipSetItem(int item_no);
+
+void CActionChara::ResetAccele() {
     accele.accele[2] = 0;
     accele.accele[1] = 0;
     accele.accele[0] = 0;
     accele.speed = 0;
 }
+
 void CActionChara::ResetAction() {
-    int index;
+    int i;
 
     AllDeleteDamage();
-    for (index = 0; index < 3; index++) {
-        if (sword_effect[index] != NULL) {
-            sword_effect[index]->Clear();
+    i = 0;
+
+    do {
+        if (sword_effect[i] != NULL) {
+            sword_effect[i]->Clear();
         }
-    }
+
+        i++;
+    } while (i < CHARA_SWORD_EFFECT_MAX);
+
     hold_type = ACTION_HOLD_NONE;
     add_speed = 0.0f;
     add_time = 0;
@@ -62,40 +110,51 @@ void CActionChara::ResetAction() {
     accume.frame = NULL;
     action_info.chara = this;
     action_info.env = NULL;
-    if (script.check_program(ACTION_PROG_RESET) != 0) {
-        script.run(ACTION_PROG_RESET);
+
+    if (this->script.check_program(ACTION_PROG_RESET) != 0) {
+        this->script.run(ACTION_PROG_RESET);
     }
+
     prog_no = ACTION_PROG_MAIN;
 }
 
-#ifdef NONMATCHING
 void CActionChara::ResetScript() {
-    int index;
+    int i;
+    int j;
+    int k;
+    int l;
+    int m;
 
-    for (index = 0; index < 8; index++) {
-        object[index].frame = NULL;
+    for (i = 0; i < ACTION_OBJECT_MAX; i++) {
+        object[i].frame = NULL;
     }
-    for (index = 0; index < 16; index++) {
-        body_col[index].type = 0;
-        body_col[index].unk_20 = -1;
+
+    for (j = 0; j < ACTION_BODY_COL_MAX; j++) {
+        body_col[j].type = ACTION_BODY_COL_NONE;
+        body_col[j].unk_20 = -1;
     }
-    for (index = 0; index < 11; index++) {
-        damage[index].use = 0;
-        damage[index].chara = NULL;
-        damage[index].frame0 = NULL;
-        damage[index].frame1 = NULL;
-        damage[index].damage = NULL;
-        damage[index].prim = NULL;
+
+    for (k = 0; k < ACTION_DAMAGE_MAX; k++) {
+        damage[k].use = false;
+        damage[k].chara = NULL;
+        damage[k].frame0 = NULL;
+        damage[k].frame1 = NULL;
+        damage[k].damage = NULL;
+        damage[k].prim = NULL;
     }
+
     damage_num = 0;
-    for (index = 0; index < 10; index++) {
-        sound[index].se_no = -1;
+
+    for (l = 0; l < ACTION_SOUND_MAX; l++) {
+        sound[l].se_no = -1;
     }
-    for (index = 0; index < 3; index++) {
-        if (sword_effect[index] != NULL) {
-            sword_effect[index]->Clear();
+
+    for (m = 0; m < CHARA_SWORD_EFFECT_MAX; m++) {
+        if (sword_effect[m] != NULL) {
+            sword_effect[m]->Clear();
         }
     }
+
     hold_type = ACTION_HOLD_NONE;
     add_speed = 0.0f;
     add_time = 0;
@@ -103,1019 +162,1230 @@ void CActionChara::ResetScript() {
     blow_time = 0;
     accume.frame = NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", ResetScript__12CActionCharaFv);
-#endif
 
-s32 CActionChara::CheckRunEvent(void) {
+s32 CActionChara::CheckRunEvent() {
     s32 can_run = menu_flag;
-    if (hold_type != 0) {
-        can_run = 0;
+
+    if (hold_type != ACTION_HOLD_NONE) {
+        can_run = false;
     }
+
     return can_run;
 }
-void CActionChara::SetMaskFlag(int flag, int on) {
-    if (on != 0) {
-        mask_flag |= flag;
+
+void CActionChara::SetMaskFlag(int flag, int set) {
+    if (set != 0) {
+        mask_flag = mask_flag | flag;
     } else {
-        mask_flag &= ~flag;
+        mask_flag = mask_flag & ~flag;
     }
 }
 
-#ifdef NONMATCHING
 ACTION_OBJECT *CActionChara::EntryObject(char *name, int no) {
-    mgCFrame      *entry_frame;
-    ACTION_OBJECT *entry;
-    int            index;
+    mgCFrame *entry_frame;
+    int       index;
 
     entry_frame = SearchObject(name);
+
     if (entry_frame == NULL) {
         return NULL;
     }
-    if (no == -1) {
-        for (index = 0; index < 8; index++) {
-            if (object[index].frame == NULL) {
-                entry = &object[index];
-                entry->frame = entry_frame;
-                entry->pos[2] = 0.0f;
-                entry->pos[1] = 0.0f;
-                entry->pos[0] = 0.0f;
-                return entry;
-            }
-        }
-        return NULL;
-    }
-    entry = &object[no];
-    entry->frame = entry_frame;
-    entry->pos[2] = 0.0f;
-    entry->pos[1] = 0.0f;
-    entry->pos[0] = 0.0f;
-    return entry;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", EntryObject__12CActionCharaFPci);
-#endif
 
-void CActionChara::CalcCollision(void) {
+    index = 0;
+
+    if (no != -1) {
+        object[no].frame = entry_frame;
+        object[no].pos[2] = 0.0f;
+        object[no].pos[1] = 0.0f;
+        object[no].pos[0] = 0.0f;
+        return &object[no];
+    }
+
+    for (; index < ACTION_OBJECT_MAX; index++) {
+        if (object[index].frame == NULL) {
+            object[index].frame = entry_frame;
+            object[index].pos[2] = 0.0f;
+            object[index].pos[1] = 0.0f;
+            object[index].pos[0] = 0.0f;
+            return &object[index];
+        }
+    }
+
+    return NULL;
+}
+
+void CActionChara::CalcCollision() {
     ACTION_OBJECT *entry = object;
-    s32 index = 0;
+    s32            index = 0;
+
     do {
         mgCFrame *frame = entry->frame;
+
         if (frame != NULL) {
             frame->GetWorldPosition0(entry->pos);
         }
-        index += 1;
-        entry += 1;
-    } while (index < 8);
-}
-#ifdef NONMATCHING
-ACTION_BODY_COL *CActionChara::EntryBodyCol(int object_no, float radius) {
-    ACTION_BODY_COL *entry;
-    int              index;
 
-    if (object_no < 0 || object_no >= 8) {
+        index++;
+        entry++;
+    } while (index < ACTION_OBJECT_MAX);
+}
+
+ACTION_BODY_COL *CActionChara::EntryBodyCol(int index, float radius) {
+    int i;
+
+    if (index < 0 || index >= ACTION_OBJECT_MAX) {
         return NULL;
     }
-    if (object[object_no].frame == NULL) {
+
+    if (object[index].frame == NULL) {
         return NULL;
     }
-    for (index = 0; index < 16; index++) {
-        if (body_col[index].type == 0) {
-            entry = &body_col[index];
-            entry->type = 2;
-            entry->object = object_no;
-            entry->radius = radius;
-            return entry;
+
+    for (i = 0; i < ACTION_BODY_COL_MAX; i++) {
+        if (body_col[i].type == ACTION_BODY_COL_NONE) {
+            body_col[i].type = ACTION_BODY_COL_SPHERE;
+            body_col[i].object = index;
+            body_col[i].radius = radius;
+            return &body_col[i];
         }
     }
+
     return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", EntryBodyCol__12CActionCharaFif);
-#endif
 
-#ifdef NONMATCHING
-ACTION_DAMAGE *CActionChara::EntryDamage2(char *frame0, char *frame1, char *damage_name, float radius, char *motion, float start, float end, char *chara) {
-    mgCFrame     *first_frame;
-    mgCFrame     *second_frame;
-    ACTION_DAMAGE *entry;
-    float         start_frame;
-    float         end_frame;
-    int           i;
+ACTION_DAMAGE *CActionChara::EntryDamage2(char *frame_name_a, char *frame_name_b, char *hit_name, float radius,
+                                          char *motion, float start_ratio, float end_ratio, char *chara_name) {
+    mgCFrame *frame_a;
+    mgCFrame *frame_b;
+    int       i;
+    float     start_frame;
+    float     end_frame;
 
-    if (damage_num >= 11) {
+    if (damage_num >= ACTION_DAMAGE_MAX) {
         return NULL;
     }
 
-    first_frame = NULL;
-    second_frame = NULL;
-    if (frame0 != NULL) {
-        first_frame = SearchObject(frame0);
-    }
-    if (frame1 != NULL) {
-        second_frame = SearchObject(frame1);
+    frame_a = NULL;
+    frame_b = NULL;
+
+    if (frame_name_a != NULL) {
+        frame_a = SearchObject(frame_name_a);
     }
 
-    for (i = 0; i < 11; i++) {
-        entry = &damage[i];
-        if (entry->use == 0) {
-            start_frame = GetWaitToFrame(motion, start, chara);
-            end_frame = GetWaitToFrame(motion, end, chara);
+    if (frame_name_b != NULL) {
+        frame_b = SearchObject(frame_name_b);
+    }
+
+    for (i = 0; i < ACTION_DAMAGE_MAX; i++) {
+        if (!damage[i].use) {
+            start_frame = GetWaitToFrame(motion, start_ratio, chara_name);
+            end_frame = GetWaitToFrame(motion, end_ratio, chara_name);
+
             if (start_frame == 0.0f && end_frame == 0.0f) {
                 return NULL;
             }
-            entry->use = 1;
-            entry->frame0 = first_frame;
-            entry->frame1 = second_frame;
-            entry->damage = damage_name;
-            entry->start_frame = start_frame;
-            entry->end_frame = end_frame;
-            entry->chara = chara;
-            entry->radius = radius;
-            entry->power_rate = 1.0f;
+
+            damage[i].use = true;
+            damage[i].frame0 = frame_a;
+            damage[i].frame1 = frame_b;
+            damage[i].damage = hit_name;
+            damage[i].start_frame = start_frame;
+            damage[i].end_frame = end_frame;
+            damage[i].chara = chara_name;
+            damage[i].radius = radius;
+            damage[i].power_rate = 1.0f;
             damage_num++;
-            return entry;
+            return &damage[i];
         }
     }
+
     return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", EntryDamage2__12CActionCharaFPcPcPcfPcffPc);
-#endif
 
-#ifdef NONMATCHING
-ACTION_DAMAGE *CActionChara::EntryDamage2(mgCFrame *frame0, mgCFrame *frame1, char *damage_name, float radius, char *motion, float start, float end, char *chara) {
-    ACTION_DAMAGE *entry;
-    float          start_frame;
-    float          end_frame;
-    int            i;
+ACTION_DAMAGE *CActionChara::EntryDamage2(mgCFrame *frame_a, mgCFrame *frame_b, char *hit_name, float radius,
+                                          char *motion, float start_ratio, float end_ratio, char *chara_name) {
+    int   i;
+    float start_frame;
+    float end_frame;
 
-    if (damage_num >= 11) {
+    if (damage_num >= ACTION_DAMAGE_MAX) {
         return NULL;
     }
-    for (i = 0; i < 11; i++) {
-        entry = &damage[i];
-        if (entry->use == 0) {
-            start_frame = GetWaitToFrame(motion, start, chara);
-            end_frame = GetWaitToFrame(motion, end, chara);
+
+    for (i = 0; i < ACTION_DAMAGE_MAX; i++) {
+        if (!damage[i].use) {
+            start_frame = GetWaitToFrame(motion, start_ratio, chara_name);
+            end_frame = GetWaitToFrame(motion, end_ratio, chara_name);
+
             if (start_frame == 0.0f && end_frame == 0.0f) {
                 return NULL;
             }
-            entry->use = 1;
-            entry->frame0 = frame0;
-            entry->frame1 = frame1;
-            entry->damage = damage_name;
-            entry->start_frame = start_frame;
-            entry->end_frame = end_frame;
-            entry->chara = chara;
-            entry->radius = radius;
-            entry->power_rate = 1.0f;
+
+            damage[i].use = true;
+            damage[i].frame0 = frame_a;
+            damage[i].frame1 = frame_b;
+            damage[i].damage = hit_name;
+            damage[i].start_frame = start_frame;
+            damage[i].end_frame = end_frame;
+            damage[i].chara = chara_name;
+            damage[i].radius = radius;
+            damage[i].power_rate = 1.0f;
             damage_num++;
-            return entry;
+            return &damage[i];
         }
     }
+
     return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", EntryDamage2__12CActionCharaFP8mgCFrameP8mgCFramePcfPcffPc);
-#endif
 
 void CActionChara::AllDeleteDamage() {
-    int index;
+    int i;
 
-    for (index = 0; index < damage_num; index++) {
-        if (damage[index].use != 0 && damage[index].prim != NULL) {
-            damage[index].prim->Delete(-1);
+    for (i = 0; i < damage_num; i++) {
+        if (damage[i].use) {
+            if (damage[i].prim != NULL) {
+                damage[i].prim->Delete(-1);
+            }
         }
     }
 }
 
 ACTION_SW_EFFECT *CActionChara::GetSwEffectPtr() {
-    ACTION_SW_EFFECT *entry;
-    int               index;
+    ACTION_SW_EFFECT *slot;
+    int               i;
 
-    entry = sw_effect;
-    for (index = 0; index < 9; index++, entry++) {
-        if (entry->motion == NULL) {
-            return entry;
+    slot = sw_effect;
+    i = 0;
+
+    do {
+        if (slot->motion == NULL) {
+            return slot;
         }
-    }
+
+        i++;
+        slot++;
+    } while (i < ACTION_SW_EFFECT_MAX);
+
     return NULL;
 }
 
-#ifdef NONMATCHING
 void CActionChara::SetSoundInfoCopy() {
-    CActionChara *part;
+    CActionChara     *chara;
+    CHARA_SOUND_INFO *info;
 
-    for (part = next; part != NULL; part = part->next) {
-        memcpy(&part->foot_se_bank, &foot_se_bank, 0x28);
+    chara = next;
+    info = &sound_info;
+
+    if (chara != NULL) {
+        do {
+            memcpy(&chara->sound_info, info, sizeof(CHARA_SOUND_INFO));
+            chara = chara->next;
+        } while (chara != NULL);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", SetSoundInfoCopy__12CActionCharaFv);
-#endif
 
-#ifdef NONMATCHING
 void CActionChara::SetFadeFlag(int flag) {
-    CActionChara *part;
+    CActionChara *chara = this;
 
-    for (part = this; part != NULL; part = part->next) {
-        part->fade = flag;
+    if (chara != NULL) {
+        do {
+            chara->fade = flag;
+            chara = chara->next;
+        } while (chara != NULL);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", SetFadeFlag__12CActionCharaFi);
-#endif
 
 void CActionChara::SetFarDist(float dist) {
-    CActionChara *part;
+    CActionChara *chara = this;
 
-    for (part = this; part != NULL; part = part->next) {
-        part->far_dist = dist;
+    if (chara != NULL) {
+        do {
+            chara->far_dist = dist;
+            chara = chara->next;
+        } while (chara != NULL);
     }
 }
 
 void CActionChara::SetNearDist(float dist) {
-    CActionChara *part;
+    CActionChara *chara = this;
 
-    for (part = this; part != NULL; part = part->next) {
-        part->near_dist = dist;
+    if (chara != NULL) {
+        do {
+            chara->near_dist = dist;
+            chara = chara->next;
+        } while (chara != NULL);
     }
 }
 
 float CActionChara::GetCameraDist() {
-    if (parent != NULL) {
-        return parent->CCharacter2::GetCameraDist();
+    CActionChara *target;
+
+    target = parent;
+
+    if (target != NULL) {
+        return target->CCharacter2::GetCameraDist();
     }
+
     return CCharacter2::GetCameraDist();
 }
 
-void CActionChara::Show(int visible, int all) {
-    CActionChara *part;
+void CActionChara::Show(int show, int chain) {
+    CActionChara *chara = this;
 
-    if (all == 0) {
-        show = visible;
+    if (chain == 0) {
+        chara->show = show;
         return;
     }
-    for (part = this; part != NULL; part = part->next) {
-        part->show = visible;
-    }
-}
-
-#ifdef NONMATCHING
-int CActionChara::GetShow(char *chara) {
-    CActionChara *part;
 
     if (chara != NULL) {
-        for (part = this; part != NULL; part = part->next) {
-            if (strcmp(part->name, chara) == 0) {
-                return part->show;
-            }
-        }
-        return 0;
+        do {
+            chara->show = show;
+            chara = chara->next;
+        } while (chara != NULL);
     }
+}
+
+int CActionChara::GetShow(char *name) {
+    CActionChara *current;
+    int           show;
+
+    show = 0;
+    current = this;
+
+    if (name != NULL) {
+        if (this != NULL) {
+            do {
+                if (strcmp(current->name, name) == 0) {
+                    return current->show;
+                }
+
+                current = current->next;
+            } while (current != NULL);
+        }
+    } else {
+        show = this->CObject::show;
+    }
+
     return show;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", GetShow__12CActionCharaFPc);
-#endif
 
-#ifdef NONMATCHING
 int CActionChara::CheckKeri(char *name, int kick) {
-    sceVu0FVECTOR position;
-    mgCFrame     *frame;
-    CMapParts    *stone;
-    CMapPiece    *piece;
-    float         radius;
+    mgCFrame  *object;
+    CMapParts *stone;
+    CMapPiece *piece;
+    float      pos[4];
+    float      radius;
 
-    frame = SearchObject(name);
-    if (frame == NULL) {
-        return 0;
+    object = SearchObject(name);
+
+    if (object == NULL) {
+        return false;
     }
-    frame->GetWorldPosition0(position);
-    position[3] = 1.0f;
+
+    object->GetWorldPosition0(pos);
+    pos[3] = 1.0f;
     radius = 30.0f;
+
     if (kick != 0) {
         radius = 40.0f;
     }
-    stone = AutoMapGen.SearchRandomStone(position, radius);
-    if (stone == NULL) {
-        return 0;
+
+    stone = AutoMapGen.SearchRandomStone(pos, radius);
+
+    if (stone != NULL) {
+        if (kick != 0) {
+            piece = stone->SearchPiece("rnd_obj01-a");
+
+            if (piece != NULL) {
+                piece->Show(0);
+            }
+
+            release_timing = ACTION_RELEASE_KICK;
+            hold_parts = stone;
+        }
+
+        return true;
     }
-    if (kick != 0) {
+
+    return false;
+}
+
+int CActionChara::CheckEnemyCatch(char *name) {
+    mgCFrame         *object;
+    CMapParts        *stone;
+    CMapPiece        *piece;
+    CActionChara     *other;
+    CBattleCharaInfo *battle_info;
+    float             pos[4];
+    float             one;
+
+    one = 1.0f;
+    object = SearchObject(name);
+
+    if (object == NULL) {
+        return false;
+    }
+
+    if (hold_type != ACTION_HOLD_NONE) {
+        return false;
+    }
+
+    if (ActiveMonster->CheckThrowTarget(object) != NULL) {
+        hold_type = ACTION_HOLD_ENEMY;
+        release_timing = ACTION_RELEASE_CATCH;
+        other = SearchChara("sword");
+
+        if (other != NULL) {
+            other->Show(0, 0);
+        }
+
+        battle_info = GetBattleCharaInfo();
+
+        if (battle_info->chr_no == USER_CHARA_MAX) {
+            other = SearchChara("shot");
+
+            if (other != NULL) {
+                other->Show(0, 0);
+            }
+        }
+
+        battle_info->AddHp_Rate(-0.05f, 3, one);
+        return true;
+    }
+
+    object->GetWorldPosition0(pos);
+    pos[3] = 1.0f;
+    stone = AutoMapGen.SearchRandomStone(pos, 30.0f);
+
+    if (stone != NULL) {
         piece = stone->SearchPiece("rnd_obj01-a");
+
         if (piece != NULL) {
             piece->Show(0);
         }
-        release_timing = 5;
+
+        release_timing = ACTION_RELEASE_CATCH;
+        hold_frame = object;
         hold_parts = stone;
-    }
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CheckKeri__12CActionCharaFPci);
-#endif
+        hold_type = ACTION_HOLD_STONE;
+        other = SearchChara("sword");
 
-#ifdef NONMATCHING
-int CActionChara::CheckEnemyCatch(char *name) {
-    sceVu0FVECTOR   position;
-    mgCFrame       *frame;
-    CActionChara   *part;
-    CBattleCharaInfo *battle;
-    CMapParts      *stone;
-    CMapPiece      *piece;
-
-    frame = SearchObject(name);
-    if (frame == NULL || hold_type != ACTION_HOLD_NONE) {
-        return 0;
-    }
-    if (ActiveMonster->CheckThrowTarget(frame) != NULL) {
-        hold_type = ACTION_HOLD_ENEMY;
-        release_timing = 1;
-        part = SearchChara("sword");
-        if (part != NULL) {
-            part->Show(0, 0);
+        if (other != NULL) {
+            other->Show(0, 0);
         }
-        battle = GetBattleCharaInfo();
-        if (battle->chr_no == USER_CHARA_MAX) {
-            part = SearchChara("shot");
-            if (part != NULL) {
-                part->Show(0, 0);
+
+        if (GetBattleCharaInfo()->chr_no == USER_CHARA_MAX) {
+            other = SearchChara("shot");
+
+            if (other != NULL) {
+                other->Show(0, 0);
             }
         }
-        battle->AddHp_Rate(-0.05f, 3, 1.0f);
-        return 1;
+
+        return true;
     }
 
-    frame->GetWorldPosition0(position);
-    position[3] = 1.0f;
-    stone = AutoMapGen.SearchRandomStone(position, 30.0f);
-    if (stone == NULL) {
-        return 0;
-    }
-    piece = stone->SearchPiece("rnd_obj01-a");
-    if (piece != NULL) {
-        piece->Show(0);
-    }
-    release_timing = 1;
-    hold_frame = frame;
-    hold_parts = stone;
-    hold_type = ACTION_HOLD_STONE;
-    part = SearchChara("sword");
-    if (part != NULL) {
-        part->Show(0, 0);
-    }
-    if (GetBattleCharaInfo()->chr_no == USER_CHARA_MAX) {
-        part = SearchChara("shot");
-        if (part != NULL) {
-            part->Show(0, 0);
-        }
-    }
-    return 1;
+    return false;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CheckEnemyCatch__12CActionCharaFPc);
-#endif
 
-#ifdef NONMATCHING
 void CActionChara::ThrowItemObject() {
-    sceVu0FVECTOR target;
-    sceVu0FVECTOR position;
+    float          target[4];
+    float          position[4];
     CGameDataUsed *item;
 
-    if (hold_type != ACTION_HOLD_NONE && throw_effect >= 0) {
-        effect_man->SetScriptProgNo(300, 0, throw_effect);
-        sceVu0CopyVector(target, front_vec);
-        GetPosition(position);
-        sceVu0ScaleVector(target, target, 120.0f);
-        sceVu0AddVector(target, target, position);
-        effect_man->SetScriptVect1(target, 0, throw_effect);
-        hold_type = ACTION_HOLD_NONE;
-        item = &GetBattleCharaInfo()->GetActiveItemInfo(0)[DngStatus.active_item];
-        item->DeleteNum(1);
+    if (hold_type != ACTION_HOLD_NONE) {
+        if (throw_effect >= 0) {
+            effect_man->SetScriptProgNo(EFFECT_SCRIPT_PROG_FINISH, 0, throw_effect);
+            sceVu0CopyVector(target, front_vec);
+            GetPosition(position);
+            sceVu0ScaleVector(target, target, 120.0f);
+            sceVu0AddVector(target, target, position);
+            effect_man->SetScriptVect1(target, 0, throw_effect);
+            hold_type = ACTION_HOLD_NONE;
+
+            item = GetBattleCharaInfo()->GetActiveItemInfo(0);
+            item = &item[DngStatus.active_item];
+            item->DeleteNum(1);
+        }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", ThrowItemObject__12CActionCharaFv);
-#endif
 
-#ifdef NONMATCHING
 int CActionChara::UsedItemAction() {
-    CBattleCharaInfo *battle;
+    CBattleCharaInfo *battle_info;
     CGameDataUsed    *item;
+    s16               item_no;
     CDataItem        *info;
-    int              item_no;
-    int              effect_type;
+    int               effect_kind;
 
-    battle = GetBattleCharaInfo();
-    item = &battle->GetActiveItemInfo(0)[DngStatus.active_item];
+    battle_info = GetBattleCharaInfo();
+    item = &battle_info->GetActiveItemInfo(0)[DngStatus.active_item];
+
     if (DngStatus.active_item == 3) {
-        return 3;
+        return ACTION_ITEM_EMPTY;
     }
+
     item_no = item->item_no;
     info = GetItemInfoData(item_no);
-    if (info == NULL) {
-        return 0;
-    }
-    if (info->status_flags & 0x6) {
-        EntryThrowItem();
-        return 2;
-    }
-    if (info->status_flags & 0x19) {
-        if (battle->UseActiveItem(item) != 0 && (info->status_flags & 0x18)) {
-            effect_type = 0;
-            if (item_no == 274) {
-                effect_type = 1;
-            }
-            if (effect_type == 0) {
-                pallet[0].SetAnim(96, 180, 255, 1, 45, 0);
-            }
-            if (effect_type == 1) {
-                pallet[0].SetAnim(255, 220, 64, 1, 45, 0);
-            }
-            effect_man->CreateEffSpt("\x92\xCA\x8F\xED\x89\xF1\x95\x9C", 0, 0);
-            effect_man->SetScriptTargetId(0, -1, -1);
-            effect_man->SetValue(0, effect_type, 0, -1);
+
+    if (info != NULL) {
+        if (info->action_flags & (ITEM_ACTION_THROW | ITEM_ACTION_THROW_ALT)) {
+            EntryThrowItem();
+            return ACTION_ITEM_THROW;
         }
-        return 1;
+
+        if (info->action_flags & (ITEM_ACTION_USE | ITEM_ACTION_DRINK_WATER | ITEM_ACTION_EAT)) {
+            if (battle_info->UseActiveItem(item) != 0) {
+                if (info->action_flags & (ITEM_ACTION_DRINK_WATER | ITEM_ACTION_EAT)) {
+                    effect_kind = 0;
+
+                    if (item_no == ITEM_ID_STAMINA_DRINK) {
+                        effect_kind = 1;
+                    }
+
+                    if (effect_kind == 0) {
+                        pallet[0].SetAnim(0x60, 0xB4, 0xFF, 1, 0x2D, 0);
+                    }
+
+                    if (effect_kind == 1) {
+                        pallet[0].SetAnim(0xFF, 0xDC, 0x40, 1, 0x2D, 0);
+                    }
+
+                    effect_man->CreateEffSpt("\x92\xCA\x8F\xED\x89\xF1\x95\x9C", 0, 0);
+                    effect_man->SetScriptTargetId(0, -1, -1);
+                    effect_man->SetValue(0, effect_kind, 0, -1);
+                }
+            }
+
+            return ACTION_ITEM_USED;
+        }
     }
-    return 0;
+
+    return ACTION_ITEM_NONE;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", UsedItemAction__12CActionCharaFv);
-#endif
 
-#ifdef NONMATCHING
 void CActionChara::EntryThrowItem() {
-    int            item_numbers[] = {276, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 304, 390, 391, 307, -1};
-    CGameDataUsed *item;
-    int            item_no;
-    int            model_no;
-    int            i;
+    CGameDataUsed    *item;
+    int               index;
+    int               item_no;
+    CBattleCharaInfo *battle_info;
 
-    item = &GetBattleCharaInfo()->GetActiveItemInfo(0)[DngStatus.active_item];
+    battle_info = GetBattleCharaInfo();
+    item = &battle_info->GetActiveItemInfo(0)[DngStatus.active_item];
     item_no = item->item_no;
-    model_no = 0;
-    while (item_numbers[model_no] != -1 && item_numbers[model_no] != item_no) {
-        model_no++;
+    ThrowItemTable table = {
+        {0x114, 0x118, 0x119, 0x11A, 0x11B, 0x11C, 0x11D, 0x11E, 0x11F,
+         0x120, 0x121, 0x122, 0x123, 0x124, ITEM_ID_GIFT_CAPSULE, 0x186, 0x187, 0x133, -1}
+    };
+    index = 0;
+
+    while (table.item_no[index] != -1) {
+        if (item_no == table.item_no[index]) {
+            break;
+        }
+
+        index++;
     }
-    if (item_numbers[model_no] == -1) {
-        model_no = 0;
+
+    if (table.item_no[index] == -1) {
+        index = 0;
     }
-    throw_effect = effect_man->CreateEffSpt("\x8E\xE8\x93\x8A\x82\xB0\x94\x9A\x92\x65", 0, 1);
+
+    throw_effect = effect_man->CreateEffSpt("\x8E\xE8\x93\x8A\x82\xB0\x94\x9A\x92"
+                                            "e",
+                                            0, 1);
+
     if (throw_effect < 0) {
         printf("effect entry err\n");
     } else {
         effect_man->SetValue(0, 1, 0, throw_effect);
         effect_man->SetValue(1, item_no, 0, throw_effect);
+
         if (action_info.env != NULL) {
-            effect_man->SetCharacter(&action_info.env->item_chara[model_no], 0, throw_effect);
+            effect_man->SetCharacter(
+                &action_info.env->item_chara[index], 0, throw_effect);
             effect_man->SetTexb(action_info.env->texb, 0, throw_effect);
-            if (item_no == 304) {
-                for (i = 0; i < 3; i++) {
-                    effect_man->SetValue(i + 2, item->GetGiftBoxItemNo(i), 0, throw_effect);
-                }
+            index = 0;
+
+            if (item_no == ITEM_ID_GIFT_CAPSULE) {
+                do {
+                    effect_man->SetValue(index + 2, item->GetGiftBoxItemNo(index), 0,
+                                         throw_effect);
+                    index++;
+                } while (index < 3);
             }
         }
     }
+
     hold_type = ACTION_HOLD_ITEM;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", EntryThrowItem__12CActionCharaFv);
-#endif
 
 void CActionChara::RemoveThrowItem() {
+    s8 effect_no;
+
     if (hold_type != ACTION_HOLD_NONE) {
         GetBattleCharaInfo();
+
         if (hold_type == ACTION_HOLD_ITEM) {
-            if (throw_effect >= 0) {
-                effect_man->DeleteEffSpt(0, throw_effect);
+            effect_no = throw_effect;
+
+            if (effect_no >= 0) {
+                effect_man->DeleteEffSpt(0, effect_no);
             }
+
             hold_type = ACTION_HOLD_NONE;
         }
     }
 }
 
-#ifdef NONMATCHING
-float CActionChara::GetNowFrameWait(char *chara) {
-    CActionChara *part;
+float CActionChara::GetNowFrameWait(char *name) {
+    CActionChara *current;
+    float         wait;
 
-    if (chara != NULL) {
-        for (part = this; part != NULL; part = part->next) {
-            if (strcmp(part->name, chara) == 0) {
-                return part->frame_ratio;
+    wait = 0.0f;
+    current = this;
+
+    if (name != NULL) {
+        if (this != NULL) {
+            do {
+                if (strcmp(current->name, name) == 0) {
+                    return current->frame_ratio;
+                }
+
+                current = current->next;
+            } while (current != NULL);
+        }
+    } else {
+        wait = CCharacter2::frame_ratio;
+    }
+
+    return wait;
+}
+
+float CActionChara::GetNowFrame(char *name) {
+    CActionChara *current;
+    float         frame;
+
+    frame = 0.0f;
+    current = this;
+
+    if (name != NULL) {
+        if (this != NULL) {
+            do {
+                if (strcmp(current->name, name) == 0) {
+                    return current->frame;
+                }
+
+                current = current->next;
+            } while (current != NULL);
+        }
+    } else {
+        frame = CCharacter2::frame;
+    }
+
+    return frame;
+}
+
+int CActionChara::CheckMotionEnd(char *name) {
+    CActionChara *chara;
+    int           result;
+
+    result = 0;
+    chara = this;
+
+    if (name != NULL) {
+        for (; chara != NULL; chara = chara->next) {
+            if (strcmp(chara->name, name) == 0) {
+                return chara->CCharacter2::CheckMotionEnd();
             }
         }
-        return 0.0f;
+    } else {
+        result = CCharacter2::CheckMotionEnd();
     }
-    return frame_ratio;
+
+    return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", GetNowFrameWait__12CActionCharaFPc);
-#endif
 
-#ifdef NONMATCHING
-float CActionChara::GetNowFrame(char *chara) {
-    CActionChara *part;
+int CActionChara::GetMotionStatus(char *name) {
+    CActionChara *current;
+    int           status;
 
-    if (chara != NULL) {
-        for (part = this; part != NULL; part = part->next) {
-            if (strcmp(part->name, chara) == 0) {
-                return part->CCharacter2::frame;
-            }
+    status = 0;
+    current = this;
+
+    if (name != NULL) {
+        if (this != NULL) {
+            do {
+                if (strcmp(current->name, name) == 0) {
+                    return current->motion_status;
+                }
+
+                current = current->next;
+            } while (current != NULL);
         }
-        return 0.0f;
+    } else {
+        status = CCharacter2::motion_status;
     }
-    return CCharacter2::frame;
+
+    return status;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", GetNowFrame__12CActionCharaFPc);
-#endif
 
-#ifdef NONMATCHING
-int CActionChara::CheckMotionEnd(char *chara) {
-    CActionChara *part;
+float CActionChara::GetWaitToFrame(char *motion, float ratio, char *chara_name) {
+    CActionChara    *chara;
+    CHRINFO_KEY_SET *keys;
+    float            frame;
 
-    if (chara != NULL) {
-        for (part = this; part != NULL; part = part->next) {
-            if (strcmp(part->name, chara) == 0) {
-                return part->CCharacter2::CheckMotionEnd();
-            }
-        }
-        return 0;
-    }
-    return CCharacter2::CheckMotionEnd();
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CheckMotionEnd__12CActionCharaFPc);
-#endif
+    chara = this;
+    frame = 0.0f;
 
-#ifdef NONMATCHING
-int CActionChara::GetMotionStatus(char *chara) {
-    CActionChara *part;
+    if (chara_name != NULL) {
+        for (; chara != NULL; chara = chara->next) {
+            if (strcmp(chara->name, chara_name) == 0) {
+                keys = chara->GetKeyListPtr(motion, NULL);
 
-    if (chara != NULL) {
-        for (part = this; part != NULL; part = part->next) {
-            if (strcmp(part->name, chara) == 0) {
-                return part->motion_status;
-            }
-        }
-        return 0;
-    }
-    return motion_status;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", GetMotionStatus__12CActionCharaFPc);
-#endif
-
-#ifdef NONMATCHING
-float CActionChara::GetWaitToFrame(char *motion, float rate, char *chara) {
-    CActionChara    *part;
-    CHRINFO_KEY_SET *key;
-    float           start;
-
-    if (chara != NULL) {
-        for (part = this; part != NULL; part = part->next) {
-            if (strcmp(part->name, chara) == 0) {
-                key = part->GetKeyListPtr(motion, NULL);
-                if (key != NULL) {
-                    start = key->start_frame;
-                    return start + rate * (key->end_frame - start);
+                if (keys != NULL) {
+                    return (float) keys->start_frame +
+                           ratio * ((float) keys->end_frame - (float) keys->start_frame);
                 }
             }
         }
-        return 0.0f;
-    }
-    key = GetKeyListPtr(motion, NULL);
-    if (key != NULL) {
-        start = key->start_frame;
-        return start + rate * (key->end_frame - start);
-    }
-    return 0.0f;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", GetWaitToFrame__12CActionCharaFPcfPc);
-#endif
+    } else {
+        keys = CCharacter2::GetKeyListPtr(motion, NULL);
 
-void CActionChara::SetMotion(int no, int flags) {
-    CActionChara *part;
-
-    for (part = this; part != NULL; part = part->next) {
-        part->CCharacter2::SetMotion(no, flags);
-    }
-}
-
-#ifdef NONMATCHING
-void CActionChara::SetMotion(char *motion, int flags, int all) {
-    CActionChara *part;
-
-    if (all == 0) {
-        CCharacter2::SetMotion(motion, flags);
-        return;
-    }
-    for (part = this; part != NULL; part = part->next) {
-        part->CCharacter2::SetMotion(motion, flags);
-    }
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", SetMotion__12CActionCharaFPcii);
-#endif
-
-void CActionChara::ResetMotion() {
-    CActionChara *part;
-
-    for (part = this; part != NULL; part = part->next) {
-        part->CCharacter2::ResetMotion();
-    }
-}
-
-#ifdef NONMATCHING
-int CActionChara::Draw() {
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR old_position;
-    sceVu0FVECTOR ambient;
-    CActionChara *part;
-    int           result;
-
-    GetPosition(position);
-    GetPosition(old_position);
-    if (damage_time > 6) {
-        position[1] += 2.5f * mgRnd();
-    }
-    SetPosition(position);
-    mgGetAmbient(ambient);
-    part = this;
-    while (part != NULL) {
-        result = part->CCharacter2::Draw();
-        part->CalcCollision();
-        part = part->next;
-    }
-    SetPosition(old_position);
-    mgSetAmbient(ambient);
-    return result;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", Draw__12CActionCharaFv);
-#endif
-
-#ifdef NONMATCHING
-int CActionChara::DrawDirect() {
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR old_position;
-    sceVu0FVECTOR ambient;
-    sceVu0FVECTOR flash;
-    CActionChara *part;
-    int           result;
-    int           i;
-
-    GetPosition(position);
-    GetPosition(old_position);
-    if (shake.time > 0) {
-        position[1] += shake.offset;
-    }
-    SetPosition(position);
-    mgGetAmbient(ambient);
-    for (i = 0; i < 3; i++) {
-        if (pallet[i].CreatPallet(flash, ambient) != 0) {
-            mgSetAmbient(flash);
-            break;
+        if (keys != NULL) {
+            frame = (float) keys->start_frame + ratio * ((float) keys->end_frame - (float) keys->start_frame);
         }
     }
-    part = this;
-    while (part != NULL) {
-        result = part->CCharacter2::DrawDirect();
-        part->CalcCollision();
-        part = part->next;
+
+    return frame;
+}
+
+void CActionChara::SetMotion(int motion_no, int param) {
+    CActionChara *current;
+
+    current = this;
+
+    if (this != NULL) {
+        do {
+            current->CCharacter2::SetMotion(motion_no, param);
+            current = current->next;
+        } while (current != NULL);
     }
-    SetPosition(old_position);
+}
+
+void CActionChara::SetMotion(char *name, int param, int chain) {
+    CActionChara *current;
+
+    current = this;
+
+    if (chain == 0) {
+        CCharacter2::SetMotion(name, param);
+        return;
+    }
+
+    if (this != NULL) {
+        do {
+            current->CCharacter2::SetMotion(name, param);
+            current = current->next;
+        } while (current != NULL);
+    }
+}
+
+void CActionChara::ResetMotion() {
+    CActionChara *current;
+
+    current = this;
+
+    if (this != NULL) {
+        do {
+            current->CCharacter2::ResetMotion();
+            current = current->next;
+        } while (current != NULL);
+    }
+}
+
+int CActionChara::Draw() {
+    float         draw_pos[4];
+    float         saved_pos[4];
+    float         ambient[4];
+    int           result PORT_INIT(0);
+    CActionChara *chara;
+
+    chara = this;
+    GetPosition(draw_pos);
+    GetPosition(saved_pos);
+
+    if (damage_time > 6) {
+        draw_pos[1] += 2.5f * mgRnd();
+    }
+
+    SetPosition(draw_pos);
+    mgGetAmbient(ambient);
+
+    if (this != NULL) {
+        do {
+            result = chara->CCharacter2::Draw();
+            chara->CalcCollision();
+            chara = chara->next;
+        } while (chara != NULL);
+    }
+
+    SetPosition(saved_pos);
     mgSetAmbient(ambient);
     return result;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", DrawDirect__12CActionCharaFv);
-#endif
+
+int CActionChara::DrawDirect() {
+    float         draw_pos[4];
+    float         saved_pos[4];
+    float         ambient[4];
+    float         pallet_color[4];
+    int           result PORT_INIT(0);
+    CActionChara *chara;
+    int           i;
+
+    chara = this;
+    GetPosition(draw_pos);
+    GetPosition(saved_pos);
+
+    if (shake.time > 0) {
+        draw_pos[1] += shake.offset;
+    }
+
+    SetPosition(draw_pos);
+    mgGetAmbient(ambient);
+    i = 0;
+
+    do {
+        if (pallet[i].CreatPallet(pallet_color, ambient) != 0) {
+            mgSetAmbient(pallet_color);
+            break;
+        }
+
+        i++;
+    } while (i < ACTION_PALLET_MAX);
+
+    if (this != NULL) {
+        do {
+            result = chara->CCharacter2::DrawDirect();
+            chara->CalcCollision();
+            chara = chara->next;
+        } while (chara != NULL);
+    }
+
+    SetPosition(saved_pos);
+    mgSetAmbient(ambient);
+    return result;
+}
 
 int CActionChara::DrawShadowDirect() {
-    CActionChara *part;
+    CActionChara *current;
 
-    for (part = this; part != NULL; part = part->next) {
-        part->CCharacter2::DrawShadowDirect();
+    current = this;
+
+    if (this != NULL) {
+        do {
+            current->CCharacter2::DrawShadowDirect();
+            current = current->next;
+        } while (current != NULL);
     }
+    PORT_RETURN(0);
 }
 
 void CActionChara::DrawEffect() {
+    CEffectScriptMan *effect_man;
+
     CCharacter2::DrawEffect();
+    effect_man = this->effect_man;
+
     if (effect_man != NULL) {
         effect_man->Draw();
     }
 }
 
-#ifdef NONMATCHING
 void CActionChara::StepEffect() {
-    ACTION_SW_EFFECT *effect;
-    CActionChara     *part;
-    mgCFrame         *first_frame;
-    mgCFrame         *second_frame;
-    float             motion_frame;
+    ACTION_SW_EFFECT *slot;
+    CActionChara     *watched;
+    mgCFrame         *start_frame;
+    mgCFrame         *end_frame;
+    float             frame;
     int               i;
 
-    for (i = 0; i < sw_effect_num; i++) {
-        effect = &sw_effect[i];
-        if (effect->motion != NULL) {
-            if (effect->wait > 0) {
-                effect->wait--;
+    i = 0;
+
+    for (; i < sw_effect_num; i++) {
+
+        slot = &sw_effect[i];
+
+        if (slot->motion != NULL) {
+            if (slot->wait > 0) {
+                slot->wait--;
             } else {
-                part = this;
-                if (effect->chara != NULL) {
-                    part = SearchChara(effect->chara);
+                watched = this;
+
+                if (slot->chara != NULL) {
+                    watched = SearchChara(slot->chara);
                 }
-                if (part != NULL && part->GetNowMotionName() != NULL && strcmp(part->GetNowMotionName(), effect->motion) == 0) {
-                    motion_frame = part->GetNowFrameWait(NULL);
-                    if (motion_frame >= effect->start && motion_frame < effect->end) {
-                        first_frame = part->SearchObject(effect->frame0);
-                        second_frame = part->SearchObject(effect->frame1);
-                        if (first_frame != NULL && second_frame != NULL) {
-                            sword_effect[effect->sword_no]->StartEffect(first_frame, second_frame, effect->unk_1c, effect->fade_time, effect->unk_1d);
-                            effect->wait = 5;
+
+                if (watched != NULL && watched->GetNowMotionName() != NULL &&
+                    strcmp(watched->GetNowMotionName(), slot->motion) == 0) {
+                    frame = watched->GetNowFrameWait(NULL);
+
+                    if (!(frame < slot->start) && frame < slot->end) {
+                        start_frame = watched->SearchObject(slot->frame0);
+                        end_frame = watched->SearchObject(slot->frame1);
+
+                        if (start_frame != NULL && end_frame != NULL) {
+                            sword_effect[slot->sword_no]->StartEffect(
+                                start_frame, end_frame, slot->length, slot->fade_time,
+                                slot->hold_time);
+                            slot->wait = 5;
                         }
                     }
                 }
             }
         }
     }
+
     CCharacter2::StepEffect();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", StepEffect__12CActionCharaFv);
-#endif
 
-CActionChara *CActionChara::SearchChara(char *chara) {
-    CActionChara *part;
+CActionChara *CActionChara::SearchChara(char *name) {
+    CActionChara *current;
 
-    for (part = this; part != NULL; part = part->next) {
-        if (strcmp(part->name, chara) == 0) {
-            return part;
-        }
+    current = this;
+
+    if (this != NULL) {
+        do {
+            if (strcmp(current->name, name) == 0) {
+                return current;
+            }
+
+            current = current->next;
+        } while (current != NULL);
     }
+
     return NULL;
 }
 
-#ifdef NONMATCHING
 mgCFrame *CActionChara::SearchObject(char *name) {
-    CActionChara *part;
+    CActionChara *current;
+    mgCFrame     *frame;
     mgCFrame     *found;
 
-    for (part = this; part != NULL; part = part->next) {
-        if (part->CObjectFrame::frame != NULL) {
-            found = part->CObjectFrame::frame->SearchFrame(name);
+    current = this;
+
+    if (this != NULL) {
+        do {
+            frame = current->CObjectFrame::frame;
+
+            if (frame == NULL) {
+                current = current->next;
+                continue;
+            }
+
+            found = frame->SearchFrame(name);
+
             if (found != NULL) {
                 return found;
             }
-        }
+
+            current = current->next;
+        } while (current != NULL);
     }
+
     return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", SearchObject__12CActionCharaFPc);
-#endif
 
 void CActionChara::ResetParent() {
+    mgCFrame *frame;
+
     next = NULL;
-    if (CObjectFrame::frame != NULL) {
-        CObjectFrame::frame->DeleteReference();
+    frame = this->CObjectFrame::frame;
+
+    if (frame != NULL) {
+        frame->DeleteReference();
     }
 }
 
-#ifdef NONMATCHING
-int CActionChara::SetRef(CActionChara *part, char *name) {
-    mgCFrame     *part_frame;
-    mgCFrame     *reference;
+int CActionChara::SetRef(CActionChara *other, char *name) {
+    mgCFrame     *object;
+    mgCFrame     *other_frame;
     CActionChara *tail;
+    CActionChara *following;
 
-    if (part == NULL) {
-        return 0;
+    if (other == NULL) {
+        return false;
     }
-    part_frame = part->CObjectFrame::frame;
-    if (part_frame == NULL) {
-        return 0;
+
+    other_frame = other->CObjectFrame::frame;
+
+    if (other_frame == NULL) {
+        return false;
     }
-    reference = SearchObject(name);
-    if (reference == NULL) {
-        return 0;
+
+    object = SearchObject(name);
+
+    if (object == NULL) {
+        return false;
     }
-    part_frame->DeleteReference();
-    part_frame->SetReference(reference);
-    part->chara_kind = ACTION_KIND_PART;
-    for (tail = this; tail->next != NULL; tail = tail->next) {
+
+    other_frame->DeleteReference();
+    other_frame->SetReference(object);
+    tail = this;
+    other->chara_kind = ACTION_KIND_PART;
+
+    for (;;) {
+        following = tail->next;
+
+        if (following == NULL) {
+            tail->next = other;
+            tail->next->parent = this;
+            break;
+        }
+
+        tail = following;
     }
-    tail->next = part;
-    tail->next->parent = this;
-    return 1;
+
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", SetRef__12CActionCharaFP12CActionCharaPc);
-#endif
 
 float CActionChara::GetTargetDist(CScene *scene) {
-    CCharacter2   *target;
-    sceVu0FVECTOR  position;
-    sceVu0FVECTOR  target_position;
+    float         my_pos[4];
+    float         target_pos[4];
+    s16           id;
+    CActionChara *target;
 
-    if (target_no != -1) {
-        target = scene->GetCharacter(target_no);
+    id = target_no;
+
+    if (id != -1) {
+        target = static_cast<CActionChara *>(scene->GetCharacter(id));
+
         if (target != NULL) {
-            GetPosition(position);
-            target->GetPosition(target_position);
-            return mgDistVector(position, target_position);
+            GetPosition(my_pos);
+            target->GetPosition(target_pos);
+            return mgDistVector(my_pos, target_pos);
         }
     }
+
     return -1.0f;
 }
 
 /**
- * Finds a living monster that can be selected as a lock-on target.
+ *
+ * Finds the next valid monster target for lock-on selection.
+ *
  */
-static int RockOn_TargetSel(CScene *scene, int target_no) {
-    CActiveMonster *monster;
-    int             count;
+int RockOn_TargetSel(CScene *scene, int index) {
+    CActiveMonster *target;
+    int             tries;
 
-    if (target_no != -1) {
-        target_no--;
-        for (count = 0; count < 24; count++) {
-            target_no++;
-            if (target_no >= 48) {
-                target_no = 24;
+    if (index != -1) {
+        index -= 1;
+
+        for (tries = 0; tries < MONSTER_ACTIVE_MAX; tries++) {
+            index += 1;
+
+            if (index >= MONSTER_ACTIVE_MAX * 2) {
+                index = MONSTER_ACTIVE_MAX;
             }
-            monster = (CActiveMonster *)scene->GetCharacter(target_no);
-            if (monster != NULL && monster->chara_kind == ACTION_KIND_SCRIPT &&
-                monster->state == ACTIVE_MONSTER_LIVE && monster->catch_state != 1 &&
-                (monster->attrib & MONSTER_ATTRIB_NO_LOCK_ON) == 0) {
-                return target_no;
+
+            target = static_cast<CActiveMonster *>(scene->GetCharacter(index));
+
+            if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT && target->state == ACTIVE_MONSTER_LIVE &&
+                target->catch_state != ACTION_CATCH_HELD &&
+                !(target->attrib & MONSTER_ATTRIB_NO_LOCK_ON)) {
+                return index;
             }
         }
+
         return -1;
     }
 
-    for (count = 0; count < 24; count++) {
-        monster = (CActiveMonster *)scene->GetCharacter(count + 24);
-        if (monster != NULL && monster->chara_kind == ACTION_KIND_SCRIPT &&
-            monster->state == ACTIVE_MONSTER_LIVE && monster->catch_state != 1 &&
-            (monster->attrib & MONSTER_ATTRIB_NO_LOCK_ON) == 0) {
-            return count + 24;
+    for (tries = 0; tries < MONSTER_ACTIVE_MAX; tries++) {
+        target = static_cast<CActiveMonster *>(scene->GetCharacter(tries + MONSTER_ACTIVE_MAX));
+
+        if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT && target->state == ACTIVE_MONSTER_LIVE &&
+            target->catch_state != ACTION_CATCH_HELD &&
+            !(target->attrib & MONSTER_ATTRIB_NO_LOCK_ON)) {
+            return tries + MONSTER_ACTIVE_MAX;
         }
     }
+
     return -1;
 }
 
-#ifdef NONMATCHING
 /**
- * Selects a monster in range, optionally by its rank among the nearest targets.
+ *
+ * Selects a monster target by distance rank within a given range.
+ *
  */
-static int DistCheck_Action2(CScene *scene, float facing_limit, float max_distance,
-                             float *out_distance, int rank, int *out_rank) {
-    sceVu0FVECTOR  player_position;
-    sceVu0FVECTOR  player_rotation;
-    sceVu0FVECTOR  monster_position;
-    sceVu0FVECTOR  front;
-    sceVu0FVECTOR  direction;
-    float          distances[24];
-    int            targets[24];
-    CActionChara  *player;
-    CActiveMonster *monster;
-    float          nearest_distance;
-    float          distance;
-    float          saved_distance;
-    int            nearest;
-    int            count;
-    int            index;
-    int            row;
-    int            column;
-    int            best;
-    int            saved_target;
+int DistCheck_Action2(CScene *scene, float unused, float range, float *out_dist, int rank, int *out_rank) {
+    float           direction[4];
+    float           own_pos[4];
+    float           own_rot[4];
+    float           entry_pos[4];
+    float           front_vec[4];
+    float           dists[MONSTER_ACTIVE_MAX];
+    int             ids[MONSTER_ACTIVE_MAX];
+    CActionChara   *player;
+    int             count;
+    int             i;
+    CActiveMonster *target;
+    int             best;
+    float           best_dist;
+    float           dist;
+    int             sorted;
+    int             nearest;
+    int             other;
+    float           other_dist;
+    int             tmp_id;
+    float           tmp_dist;
 
-    player = (CActionChara *)scene->GetCharacter(0);
+    player = static_cast<CActionChara *>(scene->GetCharacter(0));
     direction[3] = 1.0f;
-    nearest_distance = max_distance;
-    player->GetPosition(player_position);
-    player->GetRotation(player_rotation);
-    sceVu0CopyVector(front, player->front_vec);
+    best_dist = range;
+    player->GetPosition(own_pos);
+    player->GetRotation(own_rot);
+    sceVu0CopyVector(front_vec, player->front_vec);
     count = 0;
-    nearest = -1;
+    best = -1;
+    i = 0;
 
-    for (index = 0; index < 24; index++) {
-        monster = (CActiveMonster *)scene->GetCharacter(index + 24);
-        if (monster == NULL || monster->chara_kind != ACTION_KIND_SCRIPT ||
-            monster->state != ACTIVE_MONSTER_LIVE || monster->catch_state == 1 ||
-            (monster->attrib & MONSTER_ATTRIB_NO_LOCK_ON) != 0) {
-            continue;
-        }
-        monster->GetEntryObjectPos(0, 0, monster_position);
-        distance = monster->target_dist;
-        if (distance < max_distance || monster->tbl->boss != 0) {
-            if (distance < nearest_distance || monster->tbl->boss != 0) {
-                nearest = index;
-                nearest_distance = distance;
+    do {
+        target = static_cast<CActiveMonster *>(scene->GetCharacter(i + MONSTER_ACTIVE_MAX));
+
+        if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT && target->state == ACTIVE_MONSTER_LIVE &&
+            target->catch_state != ACTION_CATCH_HELD &&
+            !(target->attrib & MONSTER_ATTRIB_NO_LOCK_ON)) {
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, entry_pos);
+            dist = target->target_dist;
+
+            if (dist < range || target->tbl->boss != 0) {
+                if (!(best_dist <= dist) || target->tbl->boss != 0) {
+                    best = i;
+                    best_dist = dist;
+                }
+
+                direction[0] = entry_pos[0] - own_pos[0];
+                direction[1] = entry_pos[1] - own_pos[1];
+                direction[2] = entry_pos[2] - own_pos[2];
+                sceVu0Normalize(direction, direction);
+                sceVu0InnerProduct(front_vec, direction);
+                dists[count] = dist;
+                ids[count] = i;
+                count++;
             }
-            direction[0] = monster_position[0] - player_position[0];
-            direction[1] = monster_position[1] - player_position[1];
-            direction[2] = monster_position[2] - player_position[2];
-            sceVu0Normalize(direction, direction);
-            sceVu0InnerProduct(front, direction);
-            distances[count] = distance;
-            targets[count] = index;
-            count++;
         }
-    }
+
+        i++;
+    } while (i < MONSTER_ACTIVE_MAX);
 
     if (rank == 0 || count < 2) {
-        if (nearest == -1) {
+        if (best == -1) {
             return -1;
         }
-        *out_distance = nearest_distance;
-        return nearest + 24;
+
+        *out_dist = best_dist;
+        return best + MONSTER_ACTIVE_MAX;
     }
 
-    for (row = 0; row < count; row++) {
-        best = row;
-        for (column = row; column < count; column++) {
-            if (column != row && distances[column] >= 0.0f && distances[column] < distances[best]) {
-                best = column;
+    for (sorted = 0; sorted < count; sorted++) {
+        nearest = sorted;
+
+        for (other = sorted; other < count; other++) {
+            if (other != sorted) {
+                other_dist = dists[other];
+
+                if (!(other_dist < 0.0f) && !(dists[nearest] <= other_dist)) {
+                    nearest = other;
+                }
             }
         }
-        if (row != best) {
-            saved_target = targets[row];
-            saved_distance = distances[row];
-            distances[row] = distances[best];
-            targets[row] = targets[best];
-            distances[best] = saved_distance;
-            targets[best] = saved_target;
+
+        if (sorted != nearest) {
+            tmp_dist = dists[sorted];
+            tmp_id = ids[sorted];
+            dists[sorted] = dists[nearest];
+            ids[sorted] = ids[nearest];
+            dists[nearest] = tmp_dist;
+            ids[nearest] = tmp_id;
         }
     }
+
     if (rank >= count) {
         rank = 0;
     }
-    *out_distance = distances[rank];
+
+    *out_dist = dists[rank];
+
     if (out_rank != NULL) {
         *out_rank = rank;
     }
-    return targets[rank] + 24;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", DistCheck_Action2__FP6CSceneffPfiPi);
-#endif
 
-#ifdef NONMATCHING
+    return ids[rank] + MONSTER_ACTIVE_MAX;
+}
+
 /**
- * Checks whether the current lock-on target is still alive and within range.
+ *
+ * Checks whether a monster remains valid and within lock-on range.
+ *
  */
-static int Check_LockOn(CScene *scene, float max_distance, int target_no) {
-    sceVu0FVECTOR  player_position;
-    sceVu0FVECTOR  monster_position;
-    CCharacter2   *player;
-    CActiveMonster *monster;
+int Check_LockOn(CScene *scene, float range, int index) {
+    float           own_pos[4];
+    float           target_pos[4];
+    CActionChara   *player;
+    CActiveMonster *target;
+    int             out_of_range;
 
-    player = scene->GetCharacter(0);
-    player->GetPosition(player_position);
-    monster = (CActiveMonster *)scene->GetCharacter(target_no);
-    if (monster == NULL) {
-        return 0;
+    player = static_cast<CActionChara *>(scene->GetCharacter(0));
+    player->GetPosition(own_pos);
+    target = static_cast<CActiveMonster *>(scene->GetCharacter(index));
+
+    if (target == NULL) {
+        return false;
     }
-    if (monster->chara_kind != ACTION_KIND_SCRIPT) {
-        return 0;
+
+    if (target->chara_kind != ACTION_KIND_SCRIPT) {
+        return false;
     }
-    if (monster->state != ACTIVE_MONSTER_LIVE) {
-        return 0;
+
+    if (target->state != ACTIVE_MONSTER_LIVE) {
+        return false;
     }
-    if ((monster->attrib & MONSTER_ATTRIB_NO_LOCK_ON) != 0) {
-        return 0;
+
+    if (target->attrib & MONSTER_ATTRIB_NO_LOCK_ON) {
+        return false;
     }
-    if (monster->catch_state == 1) {
-        return 0;
+
+    if (target->catch_state == ACTION_CATCH_HELD) {
+        return false;
     }
-    if (monster->tbl->boss != 0) {
-        return 1;
+
+    if (target->tbl->boss != 0) {
+        return true;
     }
-    monster->GetEntryObjectPos(0, 0, monster_position);
-    player_position[3] = 1.0f;
-    monster_position[3] = 1.0f;
-    return monster->target_dist <= max_distance;
+
+    target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_pos);
+    own_pos[3] = 1.0f;
+    target_pos[3] = 1.0f;
+    out_of_range = true;
+
+    if (target->target_dist <= range) {
+        out_of_range = false;
+    }
+
+    return out_of_range = out_of_range ^ 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", Check_LockOn__FP6CScenefi);
-#endif
 
-#ifdef NONMATCHING
 void CActionChara::CollisionCheck(float *pos, float *velocity, float *out_velocity) {
-    sceVu0FVECTOR      next_position;
-    sceVu0FVECTOR      flat_position;
-    sceVu0FVECTOR      body_position;
-    sceVu0FVECTOR      push_direction;
-    CActiveMonster    *monster;
+    sceVu0FVECTOR       next_position;
+    sceVu0FVECTOR       flat_position;
+    sceVu0FVECTOR       body_position;
+    sceVu0FVECTOR       push_direction;
     CHARA_ENTRY_OBJECT *body;
-    float              distance;
-    float              separation;
-    int                index;
-    int                body_no;
+    float               distance;
+    float               separation;
+    int                 index;
 
     sceVu0CopyVector(out_velocity, velocity);
     next_position[0] = pos[0] + out_velocity[0];
@@ -1125,112 +1395,132 @@ void CActionChara::CollisionCheck(float *pos, float *velocity, float *out_veloci
     sceVu0CopyVector(flat_position, next_position);
     flat_position[1] = 0.0f;
 
-    for (index = 24; index < 48; index++) {
-        monster = (CActiveMonster *)nowScene__2->GetCharacter(index);
+    for (index = MONSTER_ACTIVE_MAX; index < MONSTER_ACTIVE_MAX * 2; index++) {
+        CActiveMonster *monster = static_cast<CActiveMonster *>(nowScene__2->GetCharacter(index));
+
         if (monster == NULL || monster->chara_kind != ACTION_KIND_SCRIPT ||
             monster->state == ACTIVE_MONSTER_NONE ||
             (monster->state == ACTIVE_MONSTER_DEAD && monster->alpha < 0.6f) ||
-            monster->catch_state == 1 || monster->no_hit_time > 0 ||
+            monster->catch_state == ACTION_CATCH_HELD || monster->no_hit_time > 0 ||
             (monster->attrib & MONSTER_ATTRIB_NO_BODY_HIT) != 0) {
             continue;
         }
-        body_no = 0;
-        body = monster->GetEntryObjectPos(4, body_no, body_position);
-        while (body != NULL) {
-            if (body->enable != 0 &&
-                next_position[1] + body->unk_04 >= body_position[1] - body_height &&
-                next_position[1] - body->unk_04 <= body_position[1] + body_height) {
-                body_position[1] = 0.0f;
-                separation = 2.0f * body->unk_04 + 2.0f * body_width;
-                distance = mgDistVector(body_position, flat_position);
-                if (distance < separation) {
-                    separation -= distance;
-                    push_direction[0] = flat_position[0] - body_position[0];
-                    push_direction[1] = flat_position[1] - body_position[1];
-                    push_direction[2] = flat_position[2] - body_position[2];
-                    push_direction[3] = 1.0f;
-                    sceVu0Normalize(push_direction, push_direction);
-                    out_velocity[0] = (out_velocity[0] + push_direction[0] * separation) / 2.0f;
-                    out_velocity[1] = (out_velocity[1] + push_direction[1] * separation) / 2.0f;
-                    out_velocity[2] = (out_velocity[2] + push_direction[2] * separation) / 2.0f;
-                    out_velocity[3] = 1.0f;
-                    sceVu0ScaleVector(out_velocity, out_velocity, 1.5f);
-                }
+
+        int body_no = 0;
+
+        for (body = monster->GetEntryObjectPos(CHARA_ENTRY_GROUP_BODY, body_no, body_position); body != NULL;
+             body = monster->GetEntryObjectPos(CHARA_ENTRY_GROUP_BODY, body_no, body_position)) {
+            if (body->enable == 0) {
+                body_no++;
+                continue;
             }
+
+            if (next_position[1] + body->size < body_position[1] - body_height) {
+                body_no++;
+                continue;
+            }
+
+            if (!(next_position[1] - body->size <= body_position[1] + body_height)) {
+                body_no++;
+                continue;
+            }
+
+            body_position[1] = 0.0f;
+            separation = 2.0f * body->size + 2.0f * body_width;
+            distance = mgDistVector(body_position, flat_position);
+
+            if (distance < separation) {
+                separation -= distance;
+                push_direction[0] = flat_position[0] - body_position[0];
+                push_direction[1] = flat_position[1] - body_position[1];
+                push_direction[2] = flat_position[2] - body_position[2];
+                push_direction[3] = 1.0f;
+                sceVu0Normalize(push_direction, push_direction);
+                out_velocity[0] = (out_velocity[0] + push_direction[0] * separation) / 2.0f;
+                out_velocity[1] = (out_velocity[1] + push_direction[1] * separation) / 2.0f;
+                out_velocity[2] = (out_velocity[2] + push_direction[2] * separation) / 2.0f;
+                out_velocity[3] = 1.0f;
+                sceVu0ScaleVector(out_velocity, out_velocity, 1.5f);
+            }
+
             body_no++;
-            body = monster->GetEntryObjectPos(4, body_no, body_position);
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CollisionCheck__12CActionCharaFPfPfPf);
-#endif
 
 void CActionChara::RockOn() {
-    sceVu0FVECTOR  position;
-    sceVu0FVECTOR  target_position;
-    sceVu0FVECTOR  target_direction;
-    sceVu0FVECTOR  move_direction;
-    DNG_BATTLE_AREA *battle_area;
-    CActiveMonster *monster;
-    int            next_target;
+    float            own_pos[4];
+    float            target_pos[4];
+    float            to_target[4];
+    float            front_vec[4];
+    int              priority_index;
+    CActiveMonster  *target;
+    DNG_BATTLE_AREA *scene_input;
 
-    GetPosition(position);
-    battle_area = &nowScene__2->battle_area;
+    GetPosition(own_pos);
+
+    scene_input = &nowScene__2->battle_area;
     target_dot = 0.0f;
+
     if (lock_on != 0) {
-        monster = (CActiveMonster *)nowScene__2->GetCharacter(target_no);
-        if (monster != NULL) {
-            monster->GetEntryObjectPos(0, 0, target_position);
-            sceVu0SubVector(target_direction, target_position, position);
-            sceVu0Normalize(target_direction, target_direction);
-            sceVu0Normalize(move_direction, velocity);
-            target_dot = sceVu0InnerProduct(target_direction, move_direction);
+        target = static_cast<CActiveMonster *>(nowScene__2->GetCharacter(target_no));
+
+        if (target != NULL) {
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_pos);
+            sceVu0SubVector(to_target, target_pos, own_pos);
+            sceVu0Normalize(to_target, to_target);
+            sceVu0Normalize(front_vec, velocity);
+            target_dot = sceVu0InnerProduct(to_target, front_vec);
         }
     }
-    if (PadCtrl.Btn(0x34) != 0) {
+
+    if (PadCtrl.Btn(PAD_BTN_ACTION_CANCEL) != 0) {
         if (lock_on != 0) {
             if (target_dot < -0.2f) {
-                sndSePlay(SystemSND_ID, 0x1B, 0);
-                lock_on = 0;
+                sndSePlay(SystemSND_ID, SYSTEM_SE_LOCK_OFF, 0);
+                lock_on = false;
                 return;
             }
-            if (battle_area->unk_9e == 2) {
+
+            if (scene_input->lock_on_mode == DNG_LOCK_ON_SELECT) {
                 if (target_no < 0) {
-                    target_no = 24;
+                    target_no = MONSTER_ACTIVE_MAX;
                 } else {
-                    target_no++;
+                    target_no = target_no + 1;
                 }
-                if (target_no >= 48) {
-                    target_no = 24;
+
+                if (target_no >= MONSTER_ACTIVE_MAX * 2) {
+                    target_no = MONSTER_ACTIVE_MAX;
                 }
+
                 target_no = RockOn_TargetSel(nowScene__2, target_no);
                 return;
             }
-            monster = (CActiveMonster *)nowScene__2->GetCharacter(target_no);
-            if (monster != NULL) {
-                if (ActiveMonster->GetPriorityLevelIndex(monster->priority + 1, &next_target) != NULL) {
-                    sndSePlay(SystemSND_ID, 0x1A, 0);
-                    target_no = next_target;
+
+            target = static_cast<CActiveMonster *>(nowScene__2->GetCharacter(target_no));
+
+            if (target != NULL) {
+                if (ActiveMonster->GetPriorityLevelIndex(
+                        target->priority + 1, &priority_index) != NULL) {
+                    sndSePlay(SystemSND_ID, SYSTEM_SE_LOCK_ON, 0);
+                    target_no = priority_index;
                     return;
                 }
-                target_no = 24;
+
+                target_no = MONSTER_ACTIVE_MAX;
             }
         } else if (target_no != -1) {
-            sndSePlay(SystemSND_ID, 0x1A, 0);
-            lock_on = 1;
+            sndSePlay(SystemSND_ID, SYSTEM_SE_LOCK_ON, 0);
+            lock_on = true;
         }
     }
 }
 
-#ifdef NONMATCHING
 int CActionChara::HumanMoveIF() {
     sceVu0FVECTOR position;
     sceVu0FVECTOR rotation;
     sceVu0FVECTOR move_velocity;
-    sceVu0FVECTOR stick_vector = { 0.0f, 0.0f, 0.0f, 1.0f };
-    sceVu0FVECTOR target_position;
-    CActionChara *target;
+    CActiveMonster *target;
     float         camera_angle;
     float         stick_x;
     float         stick_y;
@@ -1245,10 +1535,7 @@ int CActionChara::HumanMoveIF() {
     float         relative_angle;
     float         facing;
     float         motion_speed;
-    float         abs_x;
-    float         abs_z;
-    s8            boss;
-
+    int           boss;
     GetPosition(position);
     GetRotation(rotation);
     sceVu0CopyVector(move_velocity, velocity);
@@ -1258,142 +1545,175 @@ int CActionChara::HumanMoveIF() {
     stick_y = GamePad__2.GetLYf();
     move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
     move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    if (GetBattleCharaInfo()->GetAttr() & 0x2) {
+
+    if (GetBattleCharaInfo()->GetAttr() & CHARA_STATUS_SLOW) {
         move_x *= 0.5f;
         move_z *= 0.5f;
     }
-    stick_vector[0] = move_x;
-    stick_vector[2] = move_z;
+
+    sceVu0FVECTOR stick_vector = {move_x, 0.0f, move_z, 1.0f};
+    sceVu0FVECTOR target_position;
     move_speed = 3.0f;
+
     if (lock_on != 0) {
         move_speed = 1.8f;
     }
+
+    acceleration = move_accel;
     acceleration_step = move_speed / 8.0f;
+
     if (acceleration_step > 0.5f) {
         acceleration_step = 0.5f;
     }
-    acceleration = move_accel + acceleration_step;
+
+    acceleration += acceleration_step;
+
     if (acceleration > 1.0f) {
         acceleration = 1.0f;
     }
+
     move_accel = acceleration;
     stick_direction = atan2f(move_x, move_z);
     angle_change = old_angle - stick_direction;
-    if (angle_change > 3.1415927f) {
-        angle_change -= 6.2831855f;
+
+    if (angle_change > PI) {
+        angle_change -= TWO_PI;
     }
-    if (angle_change < -3.1415927f) {
-        angle_change += 6.2831855f;
+
+    if (angle_change < -PI) {
+        angle_change += TWO_PI;
     }
-    if (angle_change < 0.0f) {
-        angle_change = -angle_change;
-    }
+
+    angle_change = mgAbs(angle_change);
     old_angle = stick_direction;
-    turn_penalty = 1.5f * (angle_change / 3.1415927f);
+    turn_penalty = 1.5f * (angle_change / PI);
+
     if (turn_penalty > 1.0f) {
         turn_penalty = 1.0f;
     }
+
     acceleration -= turn_penalty;
+
     if (acceleration < 0.0f) {
         acceleration = 0.0f;
     }
+
     move_accel = acceleration;
-    move_velocity[0] = acceleration * ((float)mgFrameRate * (move_x * move_speed));
-    move_velocity[2] = acceleration * ((float)mgFrameRate * (move_z * move_speed));
+    move_velocity[0] = acceleration * (mgFrameRate * (move_x * move_speed));
+    move_velocity[2] = acceleration * (mgFrameRate * (move_z * move_speed));
     relative_angle = atan2f(move_x, move_z) - rotation[1];
-    if (relative_angle > 3.1415927f) {
-        relative_angle -= 6.2831855f;
+
+    if (relative_angle > PI) {
+        relative_angle -= TWO_PI;
     }
-    if (relative_angle < -3.1415927f) {
-        relative_angle += 6.2831855f;
+
+    if (relative_angle < -PI) {
+        relative_angle += TWO_PI;
     }
+
     angle_change = stick_angle - relative_angle;
-    if (angle_change > 3.1415927f) {
-        angle_change -= 6.2831855f;
+
+    if (angle_change > PI) {
+        angle_change -= TWO_PI;
     }
-    if (angle_change < -3.1415927f) {
-        angle_change += 6.2831855f;
+
+    if (angle_change < -PI) {
+        angle_change += TWO_PI;
     }
-    if (angle_change < 0.0f) {
-        angle_change = -angle_change;
-    }
-    if (angle_change / 3.1415927f < 0.3f) {
+
+    angle_change = mgAbs(angle_change);
+
+    if (angle_change / PI < 0.3f) {
         stick_time++;
     } else {
         stick_time = 0;
         stick_angle = relative_angle;
     }
+
     if (GamePad__2.On(PAD_L2) != 0 && DebugInfo.chara_move > 0) {
         move_velocity[0] *= 2.0f;
         move_velocity[2] *= 2.0f;
     }
+
     target = NULL;
     boss = 0;
+
     if (lock_on != 0) {
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+        target = static_cast<CActiveMonster *>(nowScene__2->GetCharacter(target_no));
+
         if (target != NULL) {
-            boss = ((CActiveMonster *)target)->tbl->boss;
+            boss = target->tbl->boss;
         }
     }
+
     if (move_x != 0.0f || move_z != 0.0f) {
-        stand_flag = 0;
+        stand_flag = false;
     } else {
-        stand_flag = 1;
+        stand_flag = true;
     }
+
     if (lock_on != 0 && boss == 0) {
-        if (unk_75e != 0) {
+        if (battle_stance != 0) {
             SetMotion("\x83o\x83g\x83\x8B\x97\xA7\x82\xBF", 0, 1);
         } else {
             SetMotion("\x97\xA7\x82\xBF", 0, 1);
         }
+
         if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
-            target->GetEntryObjectPos(0, 0, target_position);
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_position);
             facing = unitRotation(CObjectFrame::frame, atan2f(target_position[0] - position[0], target_position[2] - position[2]), 5.0f);
             SetRotation(0.0f, facing, 0.0f);
+
             if (move_x != 0.0f || move_z != 0.0f) {
                 relative_angle = facing - atan2f(move_x, move_z);
-                if (relative_angle < -3.1415927f) {
-                    relative_angle += 6.2831855f;
+
+                if (relative_angle < -PI) {
+                    relative_angle += TWO_PI;
                 }
-                if (relative_angle > 3.1415927f) {
-                    relative_angle -= 6.2831855f;
+
+                if (relative_angle > PI) {
+                    relative_angle -= TWO_PI;
                 }
-                abs_x = move_x;
-                if (abs_x < 0.0f) {
-                    abs_x = -abs_x;
+
+                if (mgAbs(move_x) > mgAbs(move_z)) {
+                    motion_speed = mgAbs(move_x);
+                } else {
+                    motion_speed = mgAbs(move_z);
                 }
-                abs_z = move_z;
-                if (abs_z < 0.0f) {
-                    abs_z = -abs_z;
-                }
-                motion_speed = abs_x;
-                if (abs_x <= abs_z) {
-                    motion_speed = abs_z;
-                }
+
                 if (relative_angle > -1.0f && relative_angle < 1.0f) {
                     SetMotion("\x83o\x83g\x83\x8B\x95\xE0\x82\xAB\x81i\x91O\x81j", 0, 1);
                 }
+
                 if (relative_angle < -2.4f || relative_angle > 2.4f) {
                     SetMotion("\x83o\x83g\x83\x8B\x95\xE0\x82\xAB\x81i\x8C\xE3\x81j", 0, 1);
                 }
+
                 if (relative_angle > 1.0f && relative_angle < 2.4f) {
-                    SetMotion("\x83o\x83g\x83\x8B\x95\xE0\x82\xAB\x81i\x89" "E\x81j", 0, 1);
+                    SetMotion("\x83o\x83g\x83\x8B\x95\xE0\x82\xAB\x81i\x89"
+                              "E\x81j",
+                              0, 1);
                 }
+
                 if (relative_angle < -1.0f && relative_angle > -2.4f) {
                     SetMotion("\x83o\x83g\x83\x8B\x95\xE0\x82\xAB\x81i\x8D\xB6\x81j", 0, 1);
                 }
+
                 if (motion_speed > 0.6f) {
                     motion_speed = 0.6f;
                 }
+
                 SetStep(0.5f * motion_speed);
             }
         }
     } else if (move_x != 0.0f || move_z != 0.0f) {
         SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f), 0.0f);
         motion_speed = mgDistVector(stick_vector);
+
         if (motion_speed > 1.0f) {
             motion_speed = 1.0f;
         }
+
         if (motion_speed >= 0.65f) {
             SetMotion("\x91\x96\x82\xE8", 0, 1);
         } else {
@@ -1401,66 +1721,71 @@ int CActionChara::HumanMoveIF() {
             SetStep(motion_speed);
         }
     } else {
-        if (unk_75e != 0 || boss != 0) {
+        if (battle_stance != 0 || boss != 0) {
             SetMotion("\x83o\x83g\x83\x8B\x97\xA7\x82\xBF", 0, 1);
         } else {
             SetMotion("\x97\xA7\x82\xBF", 0, 1);
         }
+
         if (target != NULL && boss != 0 && target->chara_kind == ACTION_KIND_SCRIPT) {
-            target->GetEntryObjectPos(0, 0, target_position);
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_position);
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(target_position[0] - position[0], target_position[2] - position[2]), 5.0f), 0.0f);
         }
     }
-    menu_flag = 1;
+
+    menu_flag = true;
+
     if (GamePad__2.Down(PAD_RIGHT) != 0) {
-        sndSePlay(SystemSND_ID, 0, 0);
+        sndSePlay(SystemSND_ID, SYSTEM_SE_CURSOR, 0);
+
         if (DngStatus.active_item == 2) {
             DngStatus.active_item = 0;
         } else {
             DngStatus.active_item++;
         }
     }
+
     if (GamePad__2.Down(PAD_LEFT) != 0) {
-        sndSePlay(SystemSND_ID, 0, 0);
+        sndSePlay(SystemSND_ID, SYSTEM_SE_CURSOR, 0);
+
         if (DngStatus.active_item == 0) {
             DngStatus.active_item = 2;
         } else {
             DngStatus.active_item--;
         }
     }
+
     if (move_check.landed == 0) {
-        menu_flag = 0;
+        menu_flag = false;
+
         if (move_velocity[1] <= -3.5f) {
             SetMotion("\x97\x8E\x89\xBA\x92\x86", 0, 1);
         }
     }
+
     if (DebugInfo.chara_move >= 2) {
         if (GamePad__2.Down(PAD_SQUARE) != 0) {
             move_velocity[1] = 8.0f;
         }
     }
+
     sceVu0CopyVector(velocity, move_velocity);
     RockOn();
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", HumanMoveIF__12CActionCharaFv);
-#endif
 
-#ifdef NONMATCHING
 int CActionChara::HumanShrowMoveIF() {
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR move_velocity;
-    sceVu0FVECTOR target_position;
-    CActionChara *target;
     float         camera_angle;
+    sceVu0FVECTOR position;
     float         stick_x;
     float         stick_y;
-    float         move_x;
+    sceVu0FVECTOR move_velocity;
+    CActionChara *target;
     float         move_z;
-    float         motion_speed;
-    float         abs_x;
-    float         abs_z;
+    sceVu0FVECTOR target_position;
+    float         rotation;
+    float         speed;
+    float         move_x;
 
     GetPosition(position);
     sceVu0CopyVector(move_velocity, velocity);
@@ -1469,89 +1794,94 @@ int CActionChara::HumanShrowMoveIF() {
     stick_y = GamePad__2.GetLYf();
     move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
     move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    if (GetBattleCharaInfo()->GetAttr() & 0x2) {
+
+    if (GetBattleCharaInfo()->GetAttr() & CHARA_STATUS_SLOW) {
         move_x *= 0.5f;
         move_z *= 0.5f;
     }
+
     move_x *= 0.8f;
     move_z *= 0.8f;
-    move_velocity[0] = 2.0f * move_x * (float)mgFrameRate;
-    move_velocity[2] = 2.0f * move_z * (float)mgFrameRate;
+    move_velocity[0] = 2.0f * move_x * mgFrameRate;
+    move_velocity[2] = 2.0f * move_z * mgFrameRate;
+
     if (move_x != 0.0f || move_z != 0.0f) {
-        stand_flag = 0;
+        stand_flag = false;
     } else {
-        stand_flag = 1;
+        stand_flag = true;
     }
+
     SetMotion("\x8E\x9D\x82\xBF\x8F\xE3\x82\xB0\x92\xE2\x8E~", 0, 1);
+
     if (move_x != 0.0f || move_z != 0.0f) {
-        SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f), 0.0f);
-        abs_x = move_x;
-        if (abs_x < 0.0f) {
-            abs_x = -abs_x;
+        rotation = unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f);
+        SetRotation(0.0f, rotation, 0.0f);
+
+        if (mgAbs(move_x) > mgAbs(move_z)) {
+            speed = mgAbs(move_x);
+        } else {
+            speed = mgAbs(move_z);
         }
-        abs_z = move_z;
-        if (abs_z < 0.0f) {
-            abs_z = -abs_z;
+
+        if (speed > 0.5f) {
+            speed = 0.5f;
         }
-        motion_speed = abs_x;
-        if (abs_x <= abs_z) {
-            motion_speed = abs_z;
-        }
-        if (motion_speed > 0.5f) {
-            motion_speed = 0.5f;
-        }
+
         SetMotion("\x8E\x9D\x82\xBF\x8F\xE3\x82\xB0\x95\xE0\x82\xAB", 0, 1);
-        SetStep(0.5f * motion_speed);
+        SetStep(0.5f * speed);
     } else if (lock_on != 0) {
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+        target = static_cast<CActionChara *>(nowScene__2->GetCharacter(target_no));
+
         if (target->chara_kind == ACTION_KIND_SCRIPT) {
-            target->GetEntryObjectPos(0, 0, target_position);
-            SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(target_position[0] - position[0], target_position[2] - position[2]), 5.0f), 0.0f);
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_position);
+            rotation = unitRotation(CObjectFrame::frame, atan2f(target_position[0] - position[0], target_position[2] - position[2]), 5.0f);
+            SetRotation(0.0f, rotation, 0.0f);
         }
     }
+
     sceVu0CopyVector(velocity, move_velocity);
     RockOn();
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", HumanShrowMoveIF__12CActionCharaFv);
-#endif
 
 int CActionChara::HumanTameMoveIF() {
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR move_velocity;
-    float         camera_angle;
-    float         stick_x;
-    float         stick_y;
-    float         move_x;
-    float         move_z;
+    float position[4];
+    float movement[4];
+    float camera_angle;
+    float stick_x;
+    float stick_y;
+    float world_x;
+    float world_z;
 
     GetPosition(position);
-    sceVu0CopyVector(move_velocity, velocity);
+    sceVu0CopyVector(movement, velocity);
     camera_angle = action_info.camera->GetAngle();
     stick_x = GamePad__2.GetLXf();
     stick_y = GamePad__2.GetLYf();
-    move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
-    move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    move_x *= 0.4f;
-    move_z *= 0.4f;
-    move_velocity[0] = 2.0f * move_x * (float)mgFrameRate;
-    move_velocity[2] = 2.0f * move_z * (float)mgFrameRate;
-    if (move_x != 0.0f || move_z != 0.0f) {
-        stand_flag = 0;
+    world_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
+    world_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
+    world_x *= 0.4f;
+    world_z *= 0.4f;
+    movement[0] = 2.0f * world_x * mgFrameRate;
+    movement[2] = 2.0f * world_z * mgFrameRate;
+
+    if (world_x != 0.0f || world_z != 0.0f) {
+        stand_flag = false;
     } else {
-        stand_flag = 1;
+        stand_flag = true;
     }
+
     SetMotion("\x82\xBD\x82\xDF\x83\x8B\x81[\x83v", 0, 1);
-    if (move_x != 0.0f || move_z != 0.0f) {
+
+    if (world_x != 0.0f || world_z != 0.0f) {
         SetMotion("\x82\xBD\x82\xDF\x88\xDA\x93\xAE", 0, 1);
     }
-    sceVu0CopyVector(velocity, move_velocity);
+
+    sceVu0CopyVector(velocity, movement);
     RockOn();
-    return 1;
+    return true;
 }
 
-#ifdef NONMATCHING
 int CActionChara::HumanGunMoveIF(char *stand_motion, char *move_motion) {
     sceVu0FVECTOR position;
     sceVu0FVECTOR move_velocity;
@@ -1560,48 +1890,51 @@ int CActionChara::HumanGunMoveIF(char *stand_motion, char *move_motion) {
     float         camera_angle;
     float         stick_x;
     float         stick_y;
-    float         move_x;
-    float         move_z;
 
     GetPosition(position);
+    float move_x, move_z;
     sceVu0CopyVector(move_velocity, velocity);
     camera_angle = action_info.camera->GetAngle();
-    stick_x = GamePad__2.GetLXf();
-    stick_y = GamePad__2.GetLYf();
+    CGamePad *pad = &GamePad__2;
+    stick_x = pad->GetLXf();
+    stick_y = pad->GetLYf();
     move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
     move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
     move_x *= 0.2f;
     move_z *= 0.2f;
-    move_velocity[0] = 2.0f * move_x * (float)mgFrameRate;
-    move_velocity[2] = 2.0f * move_z * (float)mgFrameRate;
+    move_velocity[0] = 2.0f * move_x * mgFrameRate;
+    move_velocity[2] = 2.0f * move_z * mgFrameRate;
     SetMotion(stand_motion, 0, 1);
+
     if (move_x != 0.0f || move_z != 0.0f) {
-        stand_flag = 0;
+        stand_flag = false;
     } else {
-        stand_flag = 1;
+        stand_flag = true;
     }
+
     if (lock_on != 0) {
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+        target = static_cast<CActionChara *>(nowScene__2->GetCharacter(target_no));
+
         if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
-            target->GetEntryObjectPos(0, 0, target_position);
-            SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(target_position[0] - position[0], target_position[2] - position[2]), 5.0f), 0.0f);
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_position);
+            float target_angle = atan2f(target_position[0] - position[0], target_position[2] - position[2]);
+            SetRotation(0.0f, unitRotation(CObjectFrame::frame, target_angle, 5.0f), 0.0f);
+
             if (move_x != 0.0f || move_z != 0.0f) {
                 SetMotion(move_motion, 0, 1);
             }
         }
     } else if (move_x != 0.0f || move_z != 0.0f) {
-        SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f), 0.0f);
+        float move_angle = atan2f(move_x, move_z);
+        SetRotation(0.0f, unitRotation(CObjectFrame::frame, move_angle, 5.0f), 0.0f);
         SetMotion(move_motion, 0, 1);
     }
+
     sceVu0CopyVector(velocity, move_velocity);
     RockOn();
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", HumanGunMoveIF__12CActionCharaFPcPc);
-#endif
 
-#ifdef NONMATCHING
 int CActionChara::RoboWalkMoveIF(int mode) {
     sceVu0FVECTOR position;
     sceVu0FVECTOR move_velocity;
@@ -1613,7 +1946,6 @@ int CActionChara::RoboWalkMoveIF(int mode) {
     float         camera_angle;
     float         stick_x;
     float         stick_y;
-    float         move_x;
     float         move_z;
     float         motion_speed;
     float         target_angle;
@@ -1623,13 +1955,15 @@ int CActionChara::RoboWalkMoveIF(int mode) {
     camera_angle = action_info.camera->GetAngle();
     stick_x = GamePad__2.GetLXf();
     stick_y = GamePad__2.GetLYf();
-    move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
+    float stick_world_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
+    float move_x = stick_world_x;
     move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    move_x *= 2.0f * (float)mgFrameRate;
-    move_z *= 2.0f * (float)mgFrameRate;
+    move_x = move_x * (2.0f * mgFrameRate);
+    move_z = move_z * (2.0f * mgFrameRate);
     move_velocity[0] = move_x;
     move_velocity[2] = move_z;
-    stand_flag = 0;
+    stand_flag = false;
+
     if (lock_on != 0) {
         if (move_x != 0.0f || move_z != 0.0f) {
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f), 0.0f);
@@ -1637,9 +1971,11 @@ int CActionChara::RoboWalkMoveIF(int mode) {
             movement[1] = 0.0f;
             movement[2] = move_z;
             motion_speed = mgDistVector(movement) / max_speed;
+
             if (motion_speed > 1.0f) {
                 motion_speed = 1.0f;
             }
+
             if (motion_speed >= 0.8f) {
                 SetMotion("\x91\x96\x82\xE8-\x91\xAB", 0, mode);
             } else {
@@ -1648,37 +1984,48 @@ int CActionChara::RoboWalkMoveIF(int mode) {
         } else {
             SetMotion("\x97\xA7\x82\xBF-\x91\xAB", 0, mode);
         }
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
-        if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
+
+        target = static_cast<CActionChara *>(nowScene__2->GetCharacter(target_no));
+
+        if (target && target->chara_kind == ACTION_KIND_SCRIPT) {
             target->GetPosition(target_position);
             target_angle = atan2f(target_position[0] - position[0], target_position[2] - position[2]);
             GetRotation(rotation);
             target_angle -= rotation[1];
-            if (target_angle < -3.1415927f) {
-                target_angle += 6.2831855f;
+
+            if (target_angle < -PI) {
+                target_angle += TWO_PI;
             }
-            if (target_angle > 3.1415927f) {
-                target_angle -= 6.2831855f;
+
+            if (target_angle > PI) {
+                target_angle -= TWO_PI;
             }
+
             arm = SearchChara("arm");
+
             if (arm != NULL) {
                 arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, target_angle, 3.0f), 0.0f);
             }
         }
     } else {
         arm = SearchChara("arm");
+
         if (arm != NULL) {
             arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, 0.0f, 16.0f), 0.0f);
         }
+
         if (move_x != 0.0f || move_z != 0.0f) {
+            sceVu0FVECTOR movement;
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 10.0f), 0.0f);
             movement[0] = move_x;
             movement[1] = 0.0f;
             movement[2] = move_z;
             motion_speed = mgDistVector(movement) / max_speed;
+
             if (motion_speed > 1.0f) {
                 motion_speed = 1.0f;
             }
+
             if (motion_speed >= 0.8f) {
                 SetMotion("\x91\x96\x82\xE8-\x91\xAB", 0, mode);
             } else {
@@ -1688,16 +2035,13 @@ int CActionChara::RoboWalkMoveIF(int mode) {
             SetMotion("\x97\xA7\x82\xBF-\x91\xAB", 0, mode);
         }
     }
-    sceVu0CopyVector(velocity, move_velocity);
-    menu_flag = 1;
-    RockOn();
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", RoboWalkMoveIF__12CActionCharaFi);
-#endif
 
-#ifdef NONMATCHING
+    sceVu0CopyVector(velocity, move_velocity);
+    menu_flag = true;
+    RockOn();
+    return true;
+}
+
 int CActionChara::RoboTankMoveIF(int mode) {
     sceVu0FVECTOR position;
     sceVu0FVECTOR move_velocity;
@@ -1708,12 +2052,8 @@ int CActionChara::RoboTankMoveIF(int mode) {
     CActionChara *arm;
     float         camera_angle;
     float         stick_x;
-    float         stick_y;
-    float         move_x;
-    float         move_z;
     float         motion_speed;
     float         target_angle;
-    sceVu0FVECTOR wheel_rotation;
     mgCFrame     *wheel;
     float         wheel_step;
 
@@ -1721,34 +2061,42 @@ int CActionChara::RoboTankMoveIF(int mode) {
     sceVu0CopyVector(move_velocity, velocity);
     camera_angle = action_info.camera->GetAngle();
     stick_x = GamePad__2.GetLXf();
-    stick_y = GamePad__2.GetLYf();
-    move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
-    move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    move_x *= 2.0f * (float)mgFrameRate;
-    move_z *= 2.0f * (float)mgFrameRate;
+    float stick_y = GamePad__2.GetLYf();
+    float stick_world_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
+    float move_x = stick_world_x;
+    float move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
+    move_x *= 2.0f * mgFrameRate;
+    move_z = move_z * (2.0f * mgFrameRate);
+
     if (move_type == ACTION_MOVE_ROBO_TANK) {
-        loop_se->SeLoopPlayStop(se_bank, 14, 3, 12);
+        sound_info.loop_se->SeLoopPlayStop(sound_info.se_bank, 14, 3, 12);
+
         if (move_x != 0.0f || move_z != 0.0f) {
-            foot_effect_wait = 6;
+            sound_info.foot_effect_wait = 6;
         }
     }
+
     if (move_type == ACTION_MOVE_ROBO_TANK2) {
         move_x *= 1.3f;
         move_z *= 1.3f;
     }
+
     move_velocity[0] = move_x;
     move_velocity[2] = move_z;
-    stand_flag = 0;
-    if (lock_on != 0) {
+    stand_flag = false;
+
+    if (lock_on) {
         if (move_x != 0.0f || move_z != 0.0f) {
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f), 0.0f);
             movement[0] = move_x;
             movement[1] = 0.0f;
             movement[2] = move_z;
             motion_speed = mgDistVector(movement) / max_speed;
+
             if (motion_speed > 1.0f) {
                 motion_speed = 1.0f;
             }
+
             if (motion_speed >= 0.8f) {
                 SetMotion("\x91\x96\x82\xE8-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
             } else {
@@ -1757,37 +2105,49 @@ int CActionChara::RoboTankMoveIF(int mode) {
         } else {
             SetMotion("\x97\xA7\x82\xBF-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
         }
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+
+        CCharacter2 *target_chara = nowScene__2->GetCharacter(target_no);
+        target = static_cast<CActionChara *>(target_chara);
+
         if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
             target->GetPosition(target_position);
             target_angle = atan2f(target_position[0] - position[0], target_position[2] - position[2]);
             GetRotation(rotation);
             target_angle -= rotation[1];
-            if (target_angle < -3.1415927f) {
-                target_angle += 6.2831855f;
+
+            if (target_angle < -PI) {
+                target_angle += TWO_PI;
             }
-            if (target_angle > 3.1415927f) {
-                target_angle -= 6.2831855f;
+
+            if (target_angle > PI) {
+                target_angle -= TWO_PI;
             }
+
             arm = SearchChara("arm");
+
             if (arm != NULL) {
                 arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, target_angle, 3.0f), 0.0f);
             }
         }
     } else {
         arm = SearchChara("arm");
+
         if (arm != NULL) {
             arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, 0.0f, 16.0f), 0.0f);
         }
+
         if (move_x != 0.0f || move_z != 0.0f) {
+            sceVu0FVECTOR movement;
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 10.0f), 0.0f);
             movement[0] = move_x;
             movement[1] = 0.0f;
             movement[2] = move_z;
             motion_speed = mgDistVector(movement) / max_speed;
+
             if (motion_speed > 1.0f) {
                 motion_speed = 1.0f;
             }
+
             if (motion_speed >= 0.8f) {
                 SetMotion("\x91\x96\x82\xE8-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
             } else {
@@ -1797,9 +2157,13 @@ int CActionChara::RoboTankMoveIF(int mode) {
             SetMotion("\x97\xA7\x82\xBF-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
         }
     }
+
     if (move_type == ACTION_MOVE_ROBO_TANK2) {
-        wheel_step = 0.034906585f * -mgDistVector(move_velocity);
+        sceVu0FVECTOR wheel_rotation;
+        float         speed = mgDistVector(move_velocity);
+        wheel_step = 0.034906585f * -speed;
         wheel = SearchObject("rf_tire");
+
         if (wheel != NULL) {
             wheel->SetRotType(2);
             wheel->GetRotation(wheel_rotation);
@@ -1807,7 +2171,9 @@ int CActionChara::RoboTankMoveIF(int mode) {
             wheel_rotation[2] = mgAngleLimit(wheel_rotation[2]);
             wheel->SetRotation(wheel_rotation);
         }
+
         wheel = SearchObject("rb_tire");
+
         if (wheel != NULL) {
             wheel->SetRotType(2);
             wheel->GetRotation(wheel_rotation);
@@ -1815,7 +2181,9 @@ int CActionChara::RoboTankMoveIF(int mode) {
             wheel_rotation[2] = mgAngleLimit(wheel_rotation[2]);
             wheel->SetRotation(wheel_rotation);
         }
+
         wheel = SearchObject("lf_tire");
+
         if (wheel != NULL) {
             wheel->SetRotType(2);
             wheel->GetRotation(wheel_rotation);
@@ -1823,7 +2191,9 @@ int CActionChara::RoboTankMoveIF(int mode) {
             wheel_rotation[2] = mgAngleLimit(wheel_rotation[2]);
             wheel->SetRotation(wheel_rotation);
         }
+
         wheel = SearchObject("lb_tire");
+
         if (wheel != NULL) {
             wheel->SetRotType(2);
             wheel->GetRotation(wheel_rotation);
@@ -1832,139 +2202,165 @@ int CActionChara::RoboTankMoveIF(int mode) {
             wheel->SetRotation(wheel_rotation);
         }
     }
-    sceVu0CopyVector(velocity, move_velocity);
-    menu_flag = 1;
-    RockOn();
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", RoboTankMoveIF__12CActionCharaFi);
-#endif
 
-#ifdef NONMATCHING
+    sceVu0CopyVector(velocity, move_velocity);
+    menu_flag = true;
+    RockOn();
+    return true;
+}
+
 int CActionChara::RoboBikeMoveIF(int mode) {
     sceVu0FVECTOR position;
     sceVu0FVECTOR leg_rotation;
-    sceVu0FVECTOR rotation;
     sceVu0FVECTOR movement;
-    sceVu0FVECTOR target_position;
-    sceVu0FVECTOR direction = { 0.0f, 0.0f, 1.0f, 1.0f };
-    sceVu0FMATRIX matrix;
-    CActionChara *leg;
+    sceVu0FVECTOR rotation;
+    int           poly_count;
     CActionChara *arm;
     CActionChara *target;
     CMap         *map;
     float         stick_x;
     float         stick_y;
-    float         steering;
     float         target_angle;
-    int           poly_count;
-    CCPoly        polys[128];
-    mgVu0FBOX     box;
-    sceVu0FVECTOR wheel_rotation;
-    sceVu0FVECTOR front_wheel_position;
-    sceVu0FVECTOR back_wheel_position;
-    sceVu0FVECTOR front_hit;
-    sceVu0FVECTOR back_hit;
-    sceVu0FVECTOR slope_rotation = { 0.0f, 0.0f, 0.0f, 1.0f };
-    sceVu0FVECTOR old_velocity;
-    mgCFrame     *wheel;
+    CActionChara *leg;
     float         slope_angle;
+    mgCFrame     *front_wheel;
+    mgCFrame     *back_wheel;
+    mgCFrame     *tilt;
 
     leg = SearchChara("leg");
+
     if (leg == NULL) {
-        return 0;
+        return false;
     }
+
     GetPosition(position);
     leg->GetRotation(leg_rotation);
     stick_x = GamePad__2.GetLXf();
     stick_y = GamePad__2.GetLYf();
-    stand_flag = 0;
+    stand_flag = false;
+
     if (move_check.width_result & 0x8) {
         if (accele.speed != 0.0f) {
             if (accele.speed < 0.0f) {
                 accele.speed += 0.1f;
+
                 if (accele.speed > 0.0f) {
                     accele.speed = 0.0f;
                 }
             }
+
             if (accele.speed > 0.0f) {
                 accele.speed -= 0.1f;
+
                 if (accele.speed < 0.0f) {
                     accele.speed = 0.0f;
                 }
             }
         }
     }
+
     if (stick_y < 0.0f) {
         accele.speed += -0.2f * stick_y;
     }
+
     if (stick_y > 0.0f) {
         accele.speed += -0.15f * stick_y;
     }
+
     if (accele.speed > 12.0f) {
         accele.speed = 12.0f;
     }
+
     if (accele.speed < -3.0f) {
         accele.speed = -3.0f;
     }
+
     if (accele.speed > 0.2f) {
-        foot_effect_wait = 2;
-        loop_se->SeLoopPlayStop(se_bank, 16, 3, 12);
+        sound_info.foot_effect_wait = 2;
+        sound_info.loop_se->SeLoopPlayStop(sound_info.se_bank, 16, 3, 12);
     }
-    if (GamePad__2.On(0x4) != 0) {
-        steering = leg_rotation[1] + 0.8f * (0.034906585f * -stick_x * accele.speed);
+
+    if (GamePad__2.On(PAD_L1) != 0) {
+        leg_rotation[1] += 0.8f * (0.034906585f * -stick_x * accele.speed);
     } else {
-        steering = leg_rotation[1] + 0.2f * (0.034906585f * -stick_x * accele.speed);
+        leg_rotation[1] += 0.2f * (0.034906585f * -stick_x * accele.speed);
     }
-    leg_rotation[1] = steering;
+
     leg_rotation[1] = mgAngleLimit(leg_rotation[1]);
     leg->SetRotation(leg_rotation);
+
     if (leg != NULL) {
         leg->GetRotation(rotation);
+        sceVu0FVECTOR direction = {0.0f, 0.0f, 1.0f, 1.0f};
+        sceVu0FMATRIX matrix;
         sceVu0UnitMatrix(matrix);
         sceVu0RotMatrixY(matrix, matrix, rotation[1]);
         sceVu0ApplyMatrix(movement, matrix, direction);
     } else {
         sceVu0CopyVector(movement, front_vec);
     }
+
     sceVu0ScaleVector(movement, movement, accele.speed);
+
     if (accele.speed != 0.0f) {
         SetMotion("\x95\xE0\x82\xAB-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
+
         if (stick_x > 0.5f) {
-            SetMotion("\x89" "E\x90\xF9\x89\xF1", 0, mode);
+            SetMotion("\x89"
+                      "E\x90\xF9\x89\xF1",
+                      0, mode);
         }
+
         if (stick_x < -0.5f) {
             SetMotion("\x8D\xB6\x90\xF9\x89\xF1", 0, mode);
         }
     } else {
         SetMotion("\x97\xA7\x82\xBF-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
     }
+
     if (lock_on != 0) {
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+        target = static_cast<CActionChara *>(nowScene__2->GetCharacter(target_no));
+
         if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
+            sceVu0FVECTOR target_position;
+            sceVu0FVECTOR target_rotation;
             target->GetPosition(target_position);
             target_angle = atan2f(target_position[0] - position[0], target_position[2] - position[2]);
-            GetRotation(rotation);
-            target_angle -= rotation[1];
-            if (target_angle < -3.1415927f) {
-                target_angle += 6.2831855f;
+            GetRotation(target_rotation);
+            target_angle -= target_rotation[1];
+
+            if (target_angle < -PI) {
+                target_angle += TWO_PI;
             }
-            if (target_angle > 3.1415927f) {
-                target_angle -= 6.2831855f;
+
+            if (target_angle > PI) {
+                target_angle -= TWO_PI;
             }
+
             arm = SearchChara("arm");
+
             if (arm != NULL) {
-                arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, target_angle, 3.0f), 0.0f);
+                target_angle = unitRotation(arm->CObjectFrame::frame, target_angle, 3.0f);
+                arm->SetRotation(0.0f, target_angle, 0.0f);
             }
         }
     } else {
         arm = SearchChara("arm");
+
         if (arm != NULL) {
-            arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, 0.0f, 8.0f), 0.0f);
+            float arm_angle = unitRotation(arm->CObjectFrame::frame, 0.0f, 8.0f);
+            arm->SetRotation(0.0f, arm_angle, 0.0f);
         }
     }
+
     map = nowScene__2->GetMap(nowScene__2->active_map);
+    CCPoly        polys[128];
+    mgVu0FBOX     box;
+    sceVu0FVECTOR wheel_rotation;
+    sceVu0FVECTOR front_hit;
+    sceVu0FVECTOR back_hit;
+    sceVu0FVECTOR front_wheel_position;
+    sceVu0FVECTOR back_wheel_position;
 
     box.max[0] = 50.0f + position[0];
     box.min[0] = position[0] - 50.0f;
@@ -1975,69 +2371,73 @@ int CActionChara::RoboBikeMoveIF(int mode) {
     box.max[3] = 1.0f;
     box.min[3] = 1.0f;
     poly_count = map->GetColPoly(polys, box, 128);
-    wheel = SearchObject("f_tire");
-    if (wheel != NULL) {
-        wheel->SetRotType(2);
-        wheel->GetRotation(wheel_rotation);
+    front_wheel = SearchObject("f_tire");
+
+    if (front_wheel != NULL) {
+        front_wheel->SetRotType(2);
+        front_wheel->GetRotation(wheel_rotation);
         wheel_rotation[2] += 0.034906585f * -accele.speed;
         wheel_rotation[2] = mgAngleLimit(wheel_rotation[2]);
-        wheel->SetRotation(wheel_rotation);
-        wheel->GetWorldPosition0(front_wheel_position);
+        front_wheel->SetRotation(wheel_rotation);
+        front_wheel->GetWorldPosition0(front_wheel_position);
         front_wheel_position[1] = 50.0f + position[1];
+
         if (CheckHitVertical(polys, poly_count, front_wheel_position, -100.0f, front_hit, 1) < 0) {
             sceVu0CopyVector(front_hit, front_wheel_position);
             front_hit[1] = position[1] - 10.0f;
         }
+
         if (position[1] - front_hit[1] > 20.0f) {
             front_hit[1] = position[1] - 20.0f;
         }
     }
-    wheel = SearchObject("b_tire");
-    if (wheel != NULL) {
-        wheel->SetRotType(2);
-        wheel->GetRotation(wheel_rotation);
+
+    back_wheel = SearchObject("b_tire");
+
+    if (back_wheel != NULL) {
+        back_wheel->SetRotType(2);
+        back_wheel->GetRotation(wheel_rotation);
         wheel_rotation[2] += 0.034906585f * -accele.speed;
         wheel_rotation[2] = mgAngleLimit(wheel_rotation[2]);
-        wheel->SetRotation(wheel_rotation);
-        wheel->GetWorldPosition0(back_wheel_position);
+        back_wheel->SetRotation(wheel_rotation);
+        back_wheel->GetWorldPosition0(back_wheel_position);
         back_wheel_position[1] = 50.0f + position[1];
+
         if (CheckHitVertical(polys, poly_count, back_wheel_position, -100.0f, back_hit, 1) < 0) {
             sceVu0CopyVector(back_hit, back_wheel_position);
             back_hit[1] = position[1] - 10.0f;
         }
+
         if (position[1] - back_hit[1] > 20.0f) {
             back_hit[1] = position[1] - 20.0f;
         }
     }
+
     sceVu0SubVector(front_hit, back_hit, front_hit);
     sceVu0CopyVector(back_hit, front_hit);
     back_hit[3] = 1.0f;
     back_hit[1] = 0.0f;
     slope_angle = atan2f(front_hit[1], mgDistVector(back_hit));
-    wheel = SearchObject("katamuki");
-    if (wheel != NULL) {
-        slope_rotation[0] = slope_angle;
-        wheel->SetRotType(2);
-        wheel->SetRotation(slope_rotation);
+    tilt = SearchObject("katamuki");
+
+    if (tilt != NULL) {
+        sceVu0FVECTOR slope_rotation = {slope_angle, 0.0f, 0.0f, 1.0f};
+        tilt->SetRotType(2);
+        tilt->SetRotation(slope_rotation);
     }
+
+    sceVu0FVECTOR old_velocity;
     sceVu0CopyVector(old_velocity, velocity);
     movement[1] = old_velocity[1];
     sceVu0CopyVector(velocity, movement);
-    menu_flag = 1;
+    menu_flag = true;
     RockOn();
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", RoboBikeMoveIF__12CActionCharaFi);
-#endif
 
-#ifdef NONMATCHING
-int CActionChara::RoboAirMoveIF(int unk, int mode) {
+int CActionChara::RoboAirMoveIF(int unused, int mode) {
     sceVu0FVECTOR position;
     sceVu0FVECTOR move_velocity;
-    sceVu0FVECTOR movement;
-    sceVu0FVECTOR target_position;
-    sceVu0FVECTOR rotation;
     CActionChara *target;
     CActionChara *arm;
     float         camera_angle;
@@ -2059,44 +2459,54 @@ int CActionChara::RoboAirMoveIF(int unk, int mode) {
     stick_y = GamePad__2.GetLYf();
     move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
     move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    stand_flag = 0;
-    turn_speed = 8.0f;
+    stand_flag = false;
     speed_limit = 7.0f;
+    turn_speed = 8.0f;
     accele.accele[0] += move_x;
     accele.accele[2] += move_z;
+
     if (move_type == ACTION_MOVE_ROBO_AIR2) {
         speed_limit = 8.0f;
         turn_speed = 4.0f;
     }
+
     if (accele.accele[0] > speed_limit) {
         accele.accele[0] = speed_limit;
     }
+
     if (accele.accele[0] < -speed_limit) {
         accele.accele[0] = -speed_limit;
     }
+
     if (accele.accele[2] > speed_limit) {
         accele.accele[2] = speed_limit;
     }
+
     if (accele.accele[2] < -speed_limit) {
         accele.accele[2] = -speed_limit;
     }
+
     move_x = accele.accele[0];
-    move_z = accele.accele[2];
     move_velocity[0] = move_x;
+    move_z = accele.accele[2];
     move_velocity[2] = move_z;
     accele.accele[0] *= 0.96f;
     accele.accele[2] *= 0.96f;
+
     if (move_type == ACTION_MOVE_ROBO_AIR) {
-        foot_effect_wait = 2;
-        loop_se->SeLoopPlayStop(se_bank, 20, 3, 12);
+        sound_info.foot_effect_wait = 2;
+        sound_info.loop_se->SeLoopPlayStop(sound_info.se_bank, 20, 3, 12);
         propeller = SearchObject("prop1");
+
         if (propeller != NULL) {
             propeller->GetRotation(propeller_rotation);
             propeller_rotation[1] -= 0.5067085f;
             propeller_rotation[1] = mgAngleLimit(propeller_rotation[1]);
             propeller->SetRotation(propeller_rotation);
         }
+
         propeller = SearchObject("prop2");
+
         if (propeller != NULL) {
             propeller->GetRotation(propeller_rotation);
             propeller_rotation[1] += 0.49087387f;
@@ -2104,20 +2514,28 @@ int CActionChara::RoboAirMoveIF(int unk, int mode) {
             propeller->SetRotation(propeller_rotation);
         }
     }
+
     if (move_type == ACTION_MOVE_ROBO_AIR2) {
-        foot_effect_wait = 2;
-        loop_se->SeLoopPlayStop(se_bank, 21, 3, 12);
+        sound_info.foot_effect_wait = 2;
+        sound_info.loop_se->SeLoopPlayStop(sound_info.se_bank, 21, 3, 12);
     }
+
     if (lock_on != 0) {
+        sceVu0FVECTOR movement;
+        sceVu0FVECTOR target_position;
+        sceVu0FVECTOR rotation;
+
         if (move_x != 0.0f || move_z != 0.0f) {
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), turn_speed), 0.0f);
             movement[0] = move_x;
             movement[1] = 0.0f;
             movement[2] = move_z;
             motion_speed = mgDistVector(movement) / max_speed;
+
             if (motion_speed > 1.0f) {
                 motion_speed = 1.0f;
             }
+
             if (motion_speed >= 0.8f) {
                 SetMotion("\x91\x96\x82\xE8-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
             } else {
@@ -2126,37 +2544,50 @@ int CActionChara::RoboAirMoveIF(int unk, int mode) {
         } else {
             SetMotion("\x97\xA7\x82\xBF-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
         }
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+
+        target = static_cast<CActionChara *>(nowScene__2->GetCharacter(target_no));
+
         if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
             target->GetPosition(target_position);
             target_angle = atan2f(target_position[0] - position[0], target_position[2] - position[2]);
             GetRotation(rotation);
             target_angle -= rotation[1];
-            if (target_angle < -3.1415927f) {
-                target_angle += 6.2831855f;
+
+            if (target_angle < -PI) {
+                target_angle += TWO_PI;
             }
-            if (target_angle > 3.1415927f) {
-                target_angle -= 6.2831855f;
+
+            if (target_angle > PI) {
+                target_angle -= TWO_PI;
             }
+
             arm = SearchChara("arm");
+
             if (arm != NULL) {
-                arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, target_angle, 3.0f), 0.0f);
+                target_angle = unitRotation(arm->CObjectFrame::frame, target_angle, 3.0f);
+                arm->SetRotation(0.0f, target_angle, 0.0f);
             }
         }
     } else {
         arm = SearchChara("arm");
+
         if (arm != NULL) {
             arm->SetRotation(0.0f, unitRotation(arm->CObjectFrame::frame, 0.0f, 16.0f), 0.0f);
         }
+
         if (move_x != 0.0f || move_z != 0.0f) {
-            SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), turn_speed), 0.0f);
+            sceVu0FVECTOR movement;
+            float         angle = atan2f(move_x, move_z);
+            SetRotation(0.0f, unitRotation(CObjectFrame::frame, angle, turn_speed), 0.0f);
             movement[0] = move_x;
             movement[1] = 0.0f;
             movement[2] = move_z;
             motion_speed = mgDistVector(movement) / max_speed;
+
             if (motion_speed > 1.0f) {
                 motion_speed = 1.0f;
             }
+
             if (motion_speed >= 0.8f) {
                 SetMotion("\x91\x96\x82\xE8-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
             } else {
@@ -2166,22 +2597,17 @@ int CActionChara::RoboAirMoveIF(int unk, int mode) {
             SetMotion("\x97\xA7\x82\xBF-\x83L\x83\x83\x83^\x83s\x83\x89", 0, mode);
         }
     }
-    sceVu0CopyVector(velocity, move_velocity);
-    menu_flag = 1;
-    RockOn();
-    return 1;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", RoboAirMoveIF__12CActionCharaFii);
-#endif
 
-#ifdef NONMATCHING
+    sceVu0CopyVector(velocity, move_velocity);
+    menu_flag = true;
+    RockOn();
+    return true;
+}
+
 int CActionChara::MonsterMoveIF() {
     sceVu0FVECTOR position;
     sceVu0FVECTOR rotation;
     sceVu0FVECTOR move_velocity;
-    sceVu0FVECTOR stick_vector = { 0.0f, 0.0f, 0.0f, 1.0f };
-    sceVu0FVECTOR target_position;
     CActionChara *target;
     float         camera_angle;
     float         stick_x;
@@ -2203,90 +2629,115 @@ int CActionChara::MonsterMoveIF() {
     GetRotation(rotation);
     sceVu0CopyVector(move_velocity, velocity);
     GetPosition(old_pos);
-    stand_flag = 0;
+    stand_flag = false;
     camera_angle = action_info.camera->GetAngle();
     stick_x = GamePad__2.GetLXf();
     stick_y = GamePad__2.GetLYf();
     move_x = stick_x * cosf(camera_angle) + stick_y * sinf(camera_angle);
     move_z = -stick_x * sinf(camera_angle) + stick_y * cosf(camera_angle);
-    if (GetBattleCharaInfo()->GetAttr() & 0x2) {
+
+    if (GetBattleCharaInfo()->GetAttr() & CHARA_STATUS_SLOW) {
         move_x *= 0.5f;
         move_z *= 0.5f;
     }
+
+    sceVu0FVECTOR stick_vector = {0.0f, 0.0f, 0.0f, 1.0f};
     stick_vector[0] = move_x;
     stick_vector[2] = move_z;
     move_speed = accele.move_speed;
+
     if (lock_on != 0) {
         move_speed *= 0.6f;
     }
+
+    acceleration = move_accel;
     acceleration_step = move_speed / 8.0f;
+
     if (acceleration_step > 0.5f) {
         acceleration_step = 0.5f;
     }
-    acceleration = move_accel + acceleration_step;
+
+    acceleration += acceleration_step;
+
     if (acceleration > 1.0f) {
         acceleration = 1.0f;
     }
+
     move_accel = acceleration;
     stick_direction = atan2f(move_x, move_z);
     angle_change = old_angle - stick_direction;
-    if (angle_change > 3.1415927f) {
-        angle_change -= 6.2831855f;
+
+    if (angle_change > PI) {
+        angle_change -= TWO_PI;
     }
-    if (angle_change < -3.1415927f) {
-        angle_change += 6.2831855f;
+
+    if (angle_change < -PI) {
+        angle_change += TWO_PI;
     }
-    if (angle_change < 0.0f) {
-        angle_change = -angle_change;
-    }
+
+    angle_change = angle_change < 0.0f ? -angle_change : angle_change;
     old_angle = stick_direction;
-    turn_penalty = 1.5f * (angle_change / 3.1415927f);
+    turn_penalty = 1.5f * (angle_change / PI);
+
     if (turn_penalty > 1.0f) {
         turn_penalty = 1.0f;
     }
+
     acceleration -= turn_penalty;
+
     if (acceleration < 0.0f) {
         acceleration = 0.0f;
     }
+
     move_accel = acceleration;
-    move_velocity[0] = acceleration * ((float)mgFrameRate * (move_x * move_speed));
-    move_velocity[2] = acceleration * ((float)mgFrameRate * (move_z * move_speed));
+    move_velocity[0] = acceleration * (mgFrameRate * (move_x * move_speed));
+    move_velocity[2] = acceleration * (mgFrameRate * (move_z * move_speed));
     relative_angle = atan2f(move_x, move_z) - rotation[1];
-    if (relative_angle > 3.1415927f) {
-        relative_angle -= 6.2831855f;
+
+    if (relative_angle > PI) {
+        relative_angle -= TWO_PI;
     }
-    if (relative_angle < -3.1415927f) {
-        relative_angle += 6.2831855f;
+
+    if (relative_angle < -PI) {
+        relative_angle += TWO_PI;
     }
+
     angle_change = stick_angle - relative_angle;
-    if (angle_change > 3.1415927f) {
-        angle_change -= 6.2831855f;
+
+    if (angle_change > PI) {
+        angle_change -= TWO_PI;
     }
-    if (angle_change < -3.1415927f) {
-        angle_change += 6.2831855f;
+
+    if (angle_change < -PI) {
+        angle_change += TWO_PI;
     }
-    if (angle_change < 0.0f) {
-        angle_change = -angle_change;
-    }
-    if (angle_change / 3.1415927f < 0.3f) {
+
+    angle_change = angle_change < 0.0f ? -angle_change : angle_change;
+
+    if (angle_change / PI < 0.3f) {
         stick_time++;
     } else {
         stick_time = 0;
         stick_angle = relative_angle;
     }
+
     if (GamePad__2.On(PAD_L2) != 0 && DebugInfo.chara_move > 0) {
         move_velocity[0] *= 2.0f;
         move_velocity[2] *= 2.0f;
     }
+
     if (move_x != 0.0f || move_z != 0.0f) {
         SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(move_x, move_z), 5.0f), 0.0f);
         motion_speed = mgDistVector(stick_vector);
+
         if (motion_speed > 1.0f) {
             motion_speed = 1.0f;
         }
+
         if (motion_speed < 0.45f) {
             motion_speed = 0.45f;
         }
+
         if (motion_speed >= 0.65f) {
             SetMotion("\x91\x96\x82\xE8", 0, 1);
         } else {
@@ -2295,387 +2746,400 @@ int CActionChara::MonsterMoveIF() {
         }
     } else if (lock_on != 0) {
         SetMotion("\x97\xA7\x82\xBF", 0, 1);
-        target = (CActionChara *)nowScene__2->GetCharacter(target_no);
+        target = static_cast<CActionChara *>(nowScene__2->GetCharacter(target_no));
+
         if (target != NULL && target->chara_kind == ACTION_KIND_SCRIPT) {
-            target->GetEntryObjectPos(0, 0, target_position);
+            sceVu0FVECTOR target_position;
+            target->GetEntryObjectPos(CHARA_ENTRY_GROUP_TARGET, 0, target_position);
             SetRotation(0.0f, unitRotation(CObjectFrame::frame, atan2f(target_position[0] - position[0], target_position[2] - position[2]), 5.0f), 0.0f);
         }
     } else {
         SetMotion("\x97\xA7\x82\xBF", 0, 1);
     }
+
     if (DebugInfo.chara_move >= 2) {
         if (GamePad__2.Down(PAD_SQUARE) != 0) {
             move_velocity[1] = 8.0f;
         }
     }
+
     sceVu0CopyVector(velocity, move_velocity);
-    menu_flag = 1;
+    menu_flag = true;
     RockOn();
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", MonsterMoveIF__12CActionCharaFv);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Places the sparks, flash and script effect of a guarded hit in front of the camera.
+ *
+ * Creates hit effects at the impact point facing the active camera.
+ *
  */
-static void GuardEffectSet(CScene *scene, float *pos) {
-    sceVu0FVECTOR    camera_direction;
-    sceVu0FVECTOR    effect_position;
-    sceVu0FVECTOR    spark_direction = { 0.0f, 1.0f, 0.0f, 1.0f };
-    mgCCamera      *camera;
+void HitEffectSet(CScene *scene, float *point) {
+    float            pos[4];
+    float            to_camera[4];
+    float            origin[4];
+    CCameraControl  *camera;
     CHitEffectImage *hit;
-    CFlushEffect   *flush;
+    CFlushEffect    *flush;
+    float            speed = 50.0f;
 
-    camera = scene->GetCamera(scene->active_camera);
-    if (camera != NULL) {
-        sceVu0CopyVector(effect_position, pos);
-        camera->GetPos(camera_direction);
-        sceVu0SubVector(camera_direction, camera_direction, effect_position);
-        sceVu0Normalize(camera_direction, camera_direction);
-        sceVu0ScaleVector(camera_direction, camera_direction, 20.0f);
-        sceVu0AddVector(effect_position, effect_position, camera_direction);
-        if (BattleFX.hit == NULL) {
-            hit = NULL;
-        } else {
-            hit = &BattleFX.hit[BattleFX.hit_next++];
-            if (BattleFX.hit_next >= BattleFX.hit_num) {
-                BattleFX.hit_next = 0;
-            }
-        }
-        hit->SethitEffect(effect_position, spark_direction, 50.0f, 30.0f, 0.0f, 0.1f, 30, 32);
-        hit->kind = HIT_EFFECT_SPARK_SHORT;
-        if (BattleFX.flush == NULL) {
-            flush = NULL;
-        } else {
-            flush = &BattleFX.flush[BattleFX.flush_next++];
-            if (BattleFX.flush_next >= BattleFX.flush_num) {
-                BattleFX.flush_next = 0;
-            }
-        }
-        if (flush != NULL) {
-            sceVu0CopyVector(flush->pos, effect_position);
-            flush->fade_speed = 16.0f;
-            flush->alpha = 160;
-            flush->active = 1;
-            flush->size = 10.0f;
-            flush->grow = 3.0f;
-            flush->tex_u = 65;
-            flush->tex_v = 193;
-            flush->tex_size = 62;
-            flush->follow = NULL;
-        }
-        if (FxScriptMan != NULL) {
-            FxScriptMan->CreateEffSpt("\x83\x4B\x81\x5B\x83\x68\x83\x47\x83\x74\x83\x46\x83\x4E\x83\x67\x82\x60", 0, 0);
-            FxScriptMan->SetScriptVect1(effect_position, 0, -1);
+    camera = static_cast<CCameraControl *>(scene->GetCamera(scene->active_camera));
+
+    if (camera == NULL) {
+        return;
+    }
+
+    sceVu0CopyVector(origin, point);
+    camera->GetPos(to_camera);
+    sceVu0SubVector(to_camera, to_camera, origin);
+    sceVu0Normalize(to_camera, to_camera);
+    sceVu0ScaleVector(to_camera, to_camera, 20.0f);
+    sceVu0AddVector(pos, origin, to_camera);
+    ActionVector dir = {
+        {0.0f, 1.0f, 0.0f, 1.0f}
+    };
+    ActionVector rect;
+
+    if (BattleFX.hit == NULL) {
+        hit = NULL;
+    } else {
+        int hit_index = BattleFX.hit_next;
+        hit = &BattleFX.hit[hit_index];
+        BattleFX.hit_next++;
+
+        if (BattleFX.hit_next >= BattleFX.hit_num) {
+            BattleFX.hit_next = 0;
         }
     }
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", GuardEffectSet__FP6CScenePf);
-#endif
 
-#ifdef NONMATCHING
-/**
- * Places the sparks and flash of a damaging hit in front of the camera.
- */
-static void HitEffectSet(CScene *scene, float *pos) {
-    sceVu0FVECTOR    effect_position;
-    sceVu0FVECTOR    camera_direction;
-    sceVu0FVECTOR    hit_position;
-    sceVu0FVECTOR    spark_direction = { 0.0f, 1.0f, 0.0f, 1.0f };
-    mgCCamera      *camera;
-    CHitEffectImage *hit;
-    CFlushEffect   *flush;
+    if (hit != NULL) {
+        hit->SethitEffect(pos, dir.f, 30.0f, speed * 1.0f, 0.4f, 0.1f, 30, 32);
+        hit->kind = HIT_EFFECT_BOARD;
+    }
 
-    camera = scene->GetCamera(scene->active_camera);
-    if (camera != NULL) {
-        sceVu0CopyVector(hit_position, pos);
-        camera->GetPos(camera_direction);
-        sceVu0SubVector(camera_direction, camera_direction, hit_position);
-        sceVu0Normalize(camera_direction, camera_direction);
-        sceVu0ScaleVector(camera_direction, camera_direction, 20.0f);
-        sceVu0AddVector(effect_position, hit_position, camera_direction);
-        if (BattleFX.hit == NULL) {
-            hit = NULL;
-        } else {
-            hit = &BattleFX.hit[BattleFX.hit_next++];
-            if (BattleFX.hit_next >= BattleFX.hit_num) {
-                BattleFX.hit_next = 0;
-            }
-        }
-        if (hit != NULL) {
-            hit->SethitEffect(effect_position, spark_direction, 30.0f, 50.0f, 0.4f, 0.1f, 30, 32);
-            hit->kind = HIT_EFFECT_BOARD;
-        }
-        if (BattleFX.flush == NULL) {
-            flush = NULL;
-        } else {
-            flush = &BattleFX.flush[BattleFX.flush_next++];
-            if (BattleFX.flush_next >= BattleFX.flush_num) {
-                BattleFX.flush_next = 0;
-            }
-        }
-        if (flush != NULL) {
-            sceVu0CopyVector(flush->pos, hit_position);
-            flush->fade_speed = 20.0f;
-            flush->alpha = 160;
-            flush->active = 1;
-            flush->size = 10.0f;
-            flush->grow = 2.0f;
-            flush->tex_u = 64;
-            flush->tex_v = 192;
-            flush->tex_size = 64;
-            flush->follow = NULL;
-        }
-        if (BattleFX.hit == NULL) {
-            hit = NULL;
-        } else {
-            hit = &BattleFX.hit[BattleFX.hit_next++];
-            if (BattleFX.hit_next >= BattleFX.hit_num) {
-                BattleFX.hit_next = 0;
-            }
-        }
-        if (hit != NULL) {
-            hit->SethitEffect(effect_position, spark_direction, 40.0f, 40.0f, 0.0f, 0.05f, 32, 32);
-            hit->kind = HIT_EFFECT_BOARD;
-            hit->tex_rect = mgRect<int>(0, 80, 16, 16);
-            hit->sprite_size = 2.0f;
+    if (BattleFX.flush == NULL) {
+        flush = NULL;
+    } else {
+        flush = &BattleFX.flush[BattleFX.flush_next];
+        BattleFX.flush_next++;
+
+        if (BattleFX.flush_next >= BattleFX.flush_num) {
+            BattleFX.flush_next = 0;
         }
     }
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", HitEffectSet__FP6CScenePf);
-#endif
 
-#ifdef NONMATCHING
+    if (flush != NULL) {
+        sceVu0CopyVector(flush->pos, origin);
+        flush->fade_speed = 20.0f;
+        flush->alpha = 160;
+        flush->active = true;
+        flush->size = 10.0f;
+        flush->grow = 2.0f;
+        flush->tex_u = 64;
+        flush->tex_v = 192;
+        flush->tex_size = 64;
+        flush->follow = NULL;
+    }
+
+    if (BattleFX.hit == NULL) {
+        hit = NULL;
+    } else {
+        int hit_index = BattleFX.hit_next;
+        hit = &BattleFX.hit[hit_index];
+        BattleFX.hit_next++;
+
+        if (BattleFX.hit_next >= BattleFX.hit_num) {
+            BattleFX.hit_next = 0;
+        }
+    }
+
+    if (hit != NULL) {
+        hit->SethitEffect(pos, dir.f, 40.0f, 40.0f, 0.0f, 0.05f, 32,
+                          32);
+        hit->kind = HIT_EFFECT_BOARD;
+        ((mgRect<int> *) &rect)->Set(0, 80, 16, 16);
+        ActionVector copy = rect;
+        hit->tex_rect.left = copy.i[0];
+        hit->tex_rect.top = copy.i[1];
+        hit->tex_rect.right = copy.i[2];
+        hit->tex_rect.bottom = copy.i[3];
+        hit->sprite_size = 2.0f;
+    }
+}
+
 /**
- * Checks an equipped amulet, using one up on a third of the hits it prevents.
+ *
+ * Checks whether an active item prevents a status effect, occasionally consuming it.
+ *
  */
-static int CheckAmuletAvoid(int item_no) {
-    CBattleCharaInfo *battle;
+int CheckAmuletAvoid(int item_no) {
+    CBattleCharaInfo *info;
     CGameDataUsed    *item;
-    int              index;
+    int               i;
 
-    battle = GetBattleCharaInfo();
-    switch (battle->chr_no) {
-    case USER_CHARA_MAX:
-    case USER_CHARA_MONICA:
-        item = battle->GetActiveItemInfo(0);
-        for (index = 0; index < 3; index++, item++) {
-            if (item_no == item->item_no) {
-                if (iRand(100) % 3 == 0) {
-                    item->DeleteNum(1);
+    info = GetBattleCharaInfo();
+
+    switch (info->chr_no) {
+        case USER_CHARA_MONICA:
+        case USER_CHARA_MAX:
+            item = info->GetActiveItemInfo(0);
+            i = 0;
+
+            do {
+                if (item_no == item->item_no) {
+                    if (iRand(100) % 3 == 0) {
+                        item->DeleteNum(1);
+                    }
+
+                    return true;
                 }
-                return 1;
-            }
-        }
-        return 0;
-    default:
-        return 1;
+
+                i++;
+                item++;
+            } while (i < 3);
+
+            return false;
+        default:
+            return true;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CheckAmuletAvoid__Fi);
-#endif
 
-#ifdef NONMATCHING
 /**
- * Uses one active item of the given kind when Max or Monica has it equipped.
+ *
+ * Consumes a matching active item and reports whether one was found.
+ *
  */
-static int CheckEquipSetItem(int item_no) {
-    CBattleCharaInfo *battle;
+int CheckEquipSetItem(int item_no) {
+    CBattleCharaInfo *info;
     CGameDataUsed    *item;
-    int              index;
+    int               i;
 
-    battle = GetBattleCharaInfo();
-    switch (battle->chr_no) {
-    case USER_CHARA_MAX:
-    case USER_CHARA_MONICA:
-        item = battle->GetActiveItemInfo(0);
-        for (index = 0; index < 3; index++, item++) {
-            if (item_no == item->item_no) {
-                item->DeleteNum(1);
-                return 1;
-            }
-        }
-        return 0;
-    default:
-        return 0;
+    info = GetBattleCharaInfo();
+
+    switch (info->chr_no) {
+        case USER_CHARA_MONICA:
+        case USER_CHARA_MAX:
+            item = info->GetActiveItemInfo(0);
+            i = 0;
+
+            do {
+                if (item_no == item->item_no) {
+                    item->DeleteNum(1);
+                    return true;
+                }
+
+                i++;
+                item++;
+            } while (i < 3);
+
+            return false;
+        default:
+            return false;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CheckEquipSetItem__Fi);
-#endif
 
-#ifdef NONMATCHING
 int CActionChara::CheckDamage() {
-    sceVu0FVECTOR    position;
-    DNG_BATTLE_AREA *battle_area;
+    sceVu0FVECTOR     position;
     CBattleCharaInfo *battle;
-    CColPrim        *hit;
-    float            damage;
-    u32              battle_sound;
-    u32              chara_sound;
-    u32              attributes;
-    int              max_hp;
-    int              now_hp;
-    int              damage_points;
-    int              guarded;
-    int              immobilized;
-    int              reaction;
-    int              handled;
-    int              element;
-    int              index;
-    s16              strongest;
+    CColPrim         *hit;
+    float             damage;
+    u32               attributes;
+    int               max_hp;
+    int               now_hp;
+    int               damage_points;
+    int               guarded;
+    int               immobilized;
+    int               reaction;
+    int               handled;
+    int               element;
+    int               strongest;
+    int               index;
 
     if (nowScene__2 == NULL) {
-        return 0;
+        return false;
     }
-    battle_area = &nowScene__2->battle_area;
-    battle_sound = nowScene__2->se_battle_id;
-    chara_sound = se_bank;
+
+    DNG_BATTLE_AREA *battle_area = &nowScene__2->battle_area;
+    u32              battle_sound = nowScene__2->se_battle_id;
+    u32              chara_sound = sound_info.se_bank;
     battle = GetBattleCharaInfo();
     GetPosition(position);
+
     if (damage_time > 0) {
-        return 0;
+        return false;
     }
+
     if (muteki_time > 0) {
-        return 0;
+        return false;
     }
-    handled = 0;
+
+    handled = false;
     hit = ColPrimMan.CheckHit(0);
+
     if (hit != NULL) {
-        immobilized = 0;
+        immobilized = false;
         attributes = battle->GetAttr();
-        if ((attributes & (CHARA_STATUS_UNK_8 | CHARA_STATUS_UNK_20)) != 0) {
-            immobilized = 1;
+
+        if ((attributes & (CHARA_STATUS_STOP | CHARA_STATUS_STONE)) != 0) {
+            immobilized = true;
         }
+
         max_hp = battle->GetMaxHp_i();
         now_hp = battle->GetNowHp_i();
         damage = hit->damage * (1.0f + fRand(0.15f));
         damage -= battle->GetDefenceVol();
+
         if (damage <= 0.0f) {
             damage = 0.0f;
         }
-        if (hit->param->hit_count >= 2) {
+
+        if (hit->param->hit_count > 1) {
             damage /= hit->param->hit_count;
         }
+
         damage += 1.0f + fRand(2.0f);
-        if ((hit->status & 0x1000) != 0) {
-            damage = (int)(max_hp * (0.01f * hit->damage));
+
+        if ((hit->status & WEAPON_SPECIAL_RATIO_DAMAGE) != 0) {
+            damage = (int) (max_hp * (0.01f * hit->damage));
+
             if (now_hp - damage < 0.0f) {
                 damage = now_hp - 1.0f;
             }
         }
-        if ((hit->status & 0x2000) != 0) {
+
+        if ((hit->status & WEAPON_SPECIAL_HALF_HP) != 0) {
             damage = now_hp / 2;
+
             if (damage <= 1.0f) {
                 damage = 1.0f;
             }
         }
-        if ((int)damage <= 0) {
+
+        if ((int) damage <= 0) {
             damage = 0.0f;
         }
+
         guarded = guard_flag;
+
         if (guarded != 0) {
             damage *= 0.01f * hit->param->critical_rate;
         }
-        if (((s16)hit->param->hit_flags & 0x8) != 0) {
-            guard_flag = 0;
-            guarded = 0;
+
+        if ((hit->param->hit_flags & DAMAGE_HIT_IGNORE_GUARD) != 0) {
+            guard_flag = false;
+            guarded = false;
         }
+
         if (damage >= 0.0f) {
             damage = GetDispVolumeForFloat(damage);
         }
+
         battle->AddHp_Point(-damage, 0.0f);
-        damage_points = (int)damage;
-        if (damage_points > 0) {
-            if ((hit->status & 0x4) != 0 && iRand(100) < 30 &&
-                (attributes & CHARA_STATUS_POISON) == 0 && CheckAmuletAvoid(0x101) == 0) {
+
+        if ((damage_points = (int) damage) > 0) {
+            if ((hit->status & WEAPON_SPECIAL_POISON) != 0 && iRand(100) < 30 &&
+                (attributes & CHARA_STATUS_POISON) == 0 && CheckAmuletAvoid(ITEM_ID_ANTIDOTE_AMULET) == 0) {
                 battle->SetAttr(CHARA_STATUS_POISON, 0);
                 sndSePlay(battle_sound, 0x18, 0);
             }
-            if ((hit->status & 0x10000) != 0 && battle_area->unk_8c != 2 && iRand(100) < 30 &&
-                (attributes & CHARA_STATUS_UNK_2) == 0 && CheckAmuletAvoid(0x100) == 0) {
-                battle->SetAttrVol(CHARA_STATUS_UNK_2, 3600);
+
+            if ((hit->status & WEAPON_SPECIAL_SLOW) != 0 && battle_area->weather != DNG_WEATHER_RAIN && iRand(100) < 30 &&
+                (attributes & CHARA_STATUS_SLOW) == 0 && CheckAmuletAvoid(ITEM_ID_ANTI_GOO_AMULET) == 0) {
+                battle->SetAttrVol(CHARA_STATUS_SLOW, 3600);
                 sndSePlay(battle_sound, 0x52, 0);
             }
-            if ((hit->status & 0x8000) != 0 && iRand(100) < 50 &&
-                (attributes & CHARA_STATUS_UNK_20) == 0 && CheckAmuletAvoid(0xFD) == 0) {
-                battle->SetAttrVol(CHARA_STATUS_UNK_20, 900);
-                immobilized = 1;
+
+            if ((hit->status & WEAPON_SPECIAL_STONE) != 0 && iRand(100) < 50 &&
+                (attributes & CHARA_STATUS_STONE) == 0 && CheckAmuletAvoid(ITEM_ID_ANTI_PETRIFY_AMULET) == 0) {
+                battle->SetAttrVol(CHARA_STATUS_STONE, 900);
+                immobilized = true;
                 sndSePlay(battle_sound, 0x53, 0);
             }
-            if ((hit->status & 0x8) != 0 && iRand(100) < 50 &&
-                (attributes & CHARA_STATUS_UNK_8) == 0 && CheckAmuletAvoid(0xFE) == 0) {
-                battle->SetAttrVol(CHARA_STATUS_UNK_8, 300);
-                immobilized = 1;
+
+            if ((hit->status & WEAPON_SPECIAL_STOP) != 0 && iRand(100) < 50 &&
+                (attributes & CHARA_STATUS_STOP) == 0 && CheckAmuletAvoid(ITEM_ID_NON_STOP_AMULET) == 0) {
+                battle->SetAttrVol(CHARA_STATUS_STOP, 300);
+                immobilized = true;
                 sndSePlay(battle_sound, 0x54, 0);
             }
-            if ((hit->status & 0x20000) != 0 && iRand(100) < 50 &&
-                (attributes & CHARA_STATUS_UNK_4) == 0 && CheckAmuletAvoid(0xFF) == 0) {
-                battle->SetAttr(CHARA_STATUS_UNK_4, 0);
+
+            if ((hit->status & WEAPON_SPECIAL_CURSE) != 0 && iRand(100) < 50 &&
+                (attributes & CHARA_STATUS_CURSE) == 0 && CheckAmuletAvoid(ITEM_ID_ANTI_CURSE_AMULET) == 0) {
+                battle->SetAttr(CHARA_STATUS_CURSE, 0);
                 sndSePlay(battle_sound, 0x55, 0);
             }
-            if ((hit->status & 0x100000) != 0 && iRand(100) < 50) {
-                battle->SetAttr(CHARA_STATUS_UNK_40, 0);
+
+            if ((hit->status & WEAPON_SPECIAL_DRY) != 0 && iRand(100) < 50) {
+                battle->SetAttr(CHARA_STATUS_DRY, 0);
                 sndSePlay(battle_sound, 0x52, 0);
             }
         }
-        reaction = 2;
-        if (((s16)hit->param->hit_flags & 0x2) != 0) {
-            reaction = 4;
+
+        reaction = ACTION_REACTION_STAGGER;
+
+        if ((hit->param->hit_flags & DAMAGE_HIT_KNOCKDOWN) != 0) {
+            reaction = ACTION_REACTION_KNOCKDOWN;
         }
-        if (((s16)hit->param->hit_flags & 0x4) != 0) {
-            reaction = 1;
+
+        if ((hit->param->hit_flags & DAMAGE_HIT_NO_STAGGER) != 0) {
+            reaction = ACTION_REACTION_NONE;
         }
+
         if (guarded != 0) {
-            reaction = 0;
+            reaction = ACTION_REACTION_GUARD;
         }
+
         if (immobilized != 0) {
-            reaction = 3;
+            reaction = ACTION_REACTION_HOLD;
         }
+
         if (battle->GetNowHp_i() <= 0) {
-            if (CheckEquipSetItem(0x111) == 0) {
-                reaction = 6;
+            if (CheckEquipSetItem(ITEM_ID_RESURRECTION_POWDER) == 0) {
+                reaction = ACTION_REACTION_DEAD;
             } else {
                 battle->SetHpRate(0.5f);
                 pallet[0].SetAnim(96, 180, 255, 1, 45, 0);
                 effect_man->CreateEffSpt("\x92\xCA\x8F\xED\x89\xF1\x95\x9C", 0, 0);
                 effect_man->SetScriptTargetId(0, -1, -1);
                 effect_man->SetValue(0, 0, 0, -1);
-                sndSePlay(SystemSND_ID, 0xA, 0);
+                sndSePlay(SystemSND_ID, SYSTEM_SE_RECOVER, 0);
             }
         }
+
         sceVu0CopyVector(blow_vec, hit->hit_vec);
         blow_speed = 4.0f;
         blow_rate = 1.0f;
         blow_decel = 0.0f;
         blow_time = 5;
+
         if (guarded != 0) {
             sndSePlay(battle_sound, 0x21, 0);
+
             if (immobilized == 0) {
                 sndSePlay(chara_sound, 0x1D, 0);
             }
+
             GuardEffectSet(nowScene__2, hit->hit_pos);
+
             if (battle->chr_no == USER_CHARA_MONICA) {
                 element = -1;
-                if (battle->equip->data.weapon.status[1] >= 31) {
+
+                if (battle->equip->data.weapon.status[WEAPON_STAT_DURABILITY] > 30) {
                     strongest = 0;
+
                     for (index = 0; index < 4; index++) {
                         if (strongest < hit->param->element[index]) {
                             strongest = hit->param->element[index];
                             element = index;
                         }
                     }
+
                     if (element >= 0) {
                         battle->SetMagicSwordPow(element, hit->damage);
                     }
                 }
             }
+
             if (damage > 0.0f) {
                 HitEffectSet(nowScene__2, hit->hit_pos);
                 pallet[0].SetAnim(255, 128, 128, 1, 45, 0);
@@ -2687,7 +3151,7 @@ int CActionChara::CheckDamage() {
                 GamePad__2.SetVibration(0, 72, 6);
             }
         } else {
-            if (reaction == 4) {
+            if (reaction == ACTION_REACTION_KNOCKDOWN) {
                 damage_time = hit->param->stun_time * 7;
                 pallet[0].SetAnim(255, 128, 128, 1, 90, 0);
                 shake.time = 8;
@@ -2698,135 +3162,164 @@ int CActionChara::CheckDamage() {
                 shake.time = 8;
                 GamePad__2.SetVibration(1, 128, 20);
             }
+
             if (immobilized == 0) {
                 sndSePlay(chara_sound, 0x24, 0);
             }
+
             sndSePlay(battle_sound, 0x16, 0);
             HitEffectSet(nowScene__2, hit->hit_pos);
             DamageScore2.SetValue(0, damage_points, body_height);
         }
+
         switch (reaction) {
-        case 0:
-        case 1:
-        case 5:
-            break;
-        case 3:
-            handled = 1;
-            damage_req = ACTION_DAMAGE_REQ_HOLD;
-            break;
-        case 2:
-            stagger += hit->param->stagger;
-            stagger_time = 60;
-            if (stagger >= 2 || (menu_flag != 0 && stand_flag != 0)) {
-                damage_req = ACTION_DAMAGE_REQ_SMALL;
-            }
-            handled = 1;
-            break;
-        case 4:
-            handled = 1;
-            damage_req = ACTION_DAMAGE_REQ_LARGE;
-            break;
-        case 6:
-            handled = 1;
-            break;
+            case ACTION_REACTION_GUARD:
+            case ACTION_REACTION_NONE:
+            case ACTION_REACTION_UNUSED:
+                break;
+            case ACTION_REACTION_HOLD:
+                handled = true;
+                damage_req = ACTION_DAMAGE_REQ_HOLD;
+                break;
+            case ACTION_REACTION_STAGGER:
+                stagger += hit->param->stagger;
+                stagger_time = 60;
+
+                if (stagger >= 2 || (menu_flag != 0 && stand_flag != 0)) {
+                    damage_req = ACTION_DAMAGE_REQ_SMALL;
+                }
+
+                handled = true;
+                break;
+            case ACTION_REACTION_KNOCKDOWN:
+                handled = true;
+                damage_req = ACTION_DAMAGE_REQ_LARGE;
+                break;
+            case ACTION_REACTION_DEAD:
+                handled = true;
+                break;
         }
     }
+
     if (handled != 0) {
         menu_flag = 0;
     }
+
     return handled;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", CheckDamage__12CActionCharaFv);
-#endif
 
-int CActionChara::LoadActionFile(char *data, int size, mgCMemory *memory) {
+int CActionChara::LoadActionFile(char *script, int size, mgCMemory *memory) {
     SetActionExtendTable();
     chara_kind = ACTION_KIND_SCRIPT;
-    script_buf = (char *)memory->stAlloc64(size / 16 + 1);
-    memcpy(script_buf, data, size);
-    SetActionScript(&script, script_buf, memory);
-    return 1;
+    script_buf = reinterpret_cast<char *>(memory->stAlloc64(size / 16 + 1));
+    memcpy(script_buf, script, size);
+    SetActionScript(&this->script, script_buf, memory);
+    return true;
 }
 
 void CActionChara::InitScript() {
     ResetScript();
     action_info.chara = this;
-    if (script.check_program(ACTION_PROG_INIT) != 0) {
-        script.run(ACTION_PROG_INIT);
+
+    if (this->script.check_program(ACTION_PROG_INIT) != 0) {
+        this->script.run(ACTION_PROG_INIT);
     }
+
     prog_no = ACTION_PROG_MAIN;
 }
 
 void CActionChara::SetHold() {
-    if (script.check_program(ACTION_PROG_HOLD) != 0) {
-        script.run(ACTION_PROG_HOLD);
+    if (this->script.check_program(ACTION_PROG_HOLD) != 0) {
+        this->script.run(ACTION_PROG_HOLD);
         AllDeleteDamage();
         damage_req = ACTION_DAMAGE_REQ_NONE;
         prog_no = ACTION_PROG_RUNNING;
     }
 }
 
-#ifdef NONMATCHING
-void CActionChara::RunScript(CScene *scene, RUN_SCRIPT_ENV *env) {
-    sceVu0FVECTOR     adjusted_velocity = { 0.0f, 0.0f, 0.0f, 0.0f };
-    sceVu0FVECTOR     old_velocity;
-    sceVu0FVECTOR     position;
-    sceVu0FVECTOR     rotation;
-    sceVu0FVECTOR     new_position;
-    CCPoly            polys[128];
-    mgVu0FBOX         box;
-    CBattleCharaInfo *battle;
-    CTreasureBoxManager *treasure;
-    CSphida          *sphida;
-    CMap             *map;
-    ACTION_DAMAGE    *entry;
-    CColPrim         *reversed;
-    float             frame;
-    float             target_distance;
-    int               count;
-    int               foot;
-    int               index;
-    int               pallet_no;
-    int               target;
+/**
+ *
+ * Gives the radius with which a character of the given body width is checked against the map.
+ *
+ */
+static inline float MoveCheckRadius(float width) {
+    return 4.0f + 2.0f * width;
+}
 
-    action_info.chara = this;
+void CActionChara::RunScript(CScene *scene, RUN_SCRIPT_ENV *env) {
+    int                  pallet_u;
+    int                  history;
+    CBattleCharaInfo    *battle;
+    CSphida             *sphida;
+    int                  poly_count;
+    float                frame;
+    int                  sword_no;
+    int                  pallet_no;
+    int                  nearest_target;
+    int                  pallet_v;
+    int                  index;
+    int                  foot_sound;
+    ACTION_DAMAGE       *entry;
+    DNG_BATTLE_AREA     *area;
+    CColPrim            *reversed;
+    CTreasureBoxManager *treasure;
+    CMap                *map;
+    float                target_distance;
+
     nowScene__2 = scene;
-    action_info.camera = (mgCCameraFollow *)scene->GetCamera(scene->GetCameraID("MainCam"));
+    area = &scene->battle_area;
+    action_info.chara = this;
+    action_info.camera = static_cast<mgCCameraFollow *>(scene->GetCamera(scene->GetCameraID("MainCam")));
     action_info.env = env;
-    menu_flag = 0;
-    dir_gun = 0;
-    action_info.chara->pad_history |= PadCtrl.Btn(0x32);
-    if (PadCtrl.Btn(0x38) != 0) {
+    sceVu0FVECTOR adjusted_velocity = {0.0f, 0.0f, 0.0f, 0.0f};
+    sceVu0FVECTOR old_velocity;
+    sceVu0FVECTOR position;
+    sceVu0FVECTOR rotation;
+    sceVu0FVECTOR new_position;
+    CCPoly        polys[128];
+    mgVu0FBOX     box;
+    menu_flag = false;
+    dir_gun = false;
+    history = action_info.chara->pad_history;
+    history |= PadCtrl.Btn(PAD_BTN_ACTION_CONFIRM);
+    action_info.chara->pad_history = history;
+
+    if (PadCtrl.Btn(PAD_BTN_ACTION_HELD) != 0) {
         action_info.chara->acumu_pad++;
     } else {
         action_info.chara->acumu_pad = 0;
     }
-    if (unk_bec != 0) {
-        prog_no = 700;
-        unk_bec = 0;
+
+    if (melee_hit != 0) {
+        prog_no = ACTION_PROG_MELEE_HIT;
+        melee_hit = false;
     }
+
     if (damage_req == ACTION_DAMAGE_REQ_DEAD) {
         AllDeleteDamage();
         prog_no = ACTION_PROG_DEAD;
         damage_req = ACTION_DAMAGE_REQ_NONE;
         scene->battle_area.script.event_no = 1200;
     }
+
     if (damage_req == ACTION_DAMAGE_REQ_HOLD) {
         AllDeleteDamage();
         prog_no = ACTION_PROG_HOLD;
         damage_req = ACTION_DAMAGE_REQ_NONE;
     }
+
     if (damage_req == ACTION_DAMAGE_REQ_SMALL) {
         AllDeleteDamage();
         prog_no = ACTION_PROG_DAMAGE_SMALL;
         damage_req = ACTION_DAMAGE_REQ_NONE;
     }
+
     if (damage_req == ACTION_DAMAGE_REQ_LARGE) {
         AllDeleteDamage();
         prog_no = ACTION_PROG_DAMAGE_LARGE;
         damage_req = ACTION_DAMAGE_REQ_NONE;
     }
+
     if (prog_no != ACTION_PROG_RUNNING) {
         if (script.check_program(prog_no) != 0) {
             script.run(prog_no);
@@ -2834,10 +3327,12 @@ void CActionChara::RunScript(CScene *scene, RUN_SCRIPT_ENV *env) {
         }
     } else {
         script.resume();
+
         if (script.end != 0) {
             prog_no = ACTION_PROG_MAIN;
         }
     }
+
     GetPosition(position);
     GetRotation(rotation);
     sceVu0CopyVector(old_velocity, velocity);
@@ -2851,67 +3346,85 @@ void CActionChara::RunScript(CScene *scene, RUN_SCRIPT_ENV *env) {
     box.min[2] = position[2] - 40.0f;
     box.max[3] = 1.0f;
     box.min[3] = 1.0f;
-    count = map->GetColPoly(polys, box, 128);
-    treasure = scene->battle_area.treasure_box;
+    poly_count = map->GetColPoly(polys, box, 128);
+    treasure = area->treasure_box;
+
     if (treasure != NULL) {
-        count += treasure->PickupCollision(position, &polys[count], box, 128 - count);
+        poly_count += treasure->PickupCollision(position, &polys[poly_count], box, 128 - poly_count);
     }
+
     sphida = GetSphidaPtr();
+
     if (sphida != NULL) {
-        count += sphida->PickupCollision(position, &polys[count], box, 128 - count);
+        poly_count += sphida->PickupCollision(position, &polys[poly_count], box, 128 - poly_count);
     }
-    move_check.radius = 4.0f + 2.0f * body_width;
-    MoveCheck(position, adjusted_velocity, new_position, &move_check, polys, count, 1);
+
+    move_check.radius = MoveCheckRadius(body_width);
+    MoveCheck(position, adjusted_velocity, new_position, &move_check, polys, poly_count, 1);
     adjusted_velocity[0] = new_position[0] - position[0];
     adjusted_velocity[2] = new_position[2] - position[2];
     battle = GetBattleCharaInfo();
+
     if (move_check.landed != 0) {
-        foot = move_check.ground_poly.foot_sound;
-        if (foot == 0 && map != NULL) {
-            foot = map->def_foot;
+        foot_sound = move_check.ground_poly.foot_sound;
+
+        if (foot_sound == 0 && map != NULL) {
+            foot_sound = map->map_info.def_foot;
         }
-        foot_sound_id = foot;
+
+        sound_info.foot_sound_id = foot_sound;
         adjusted_velocity[1] = 0.0f;
     } else {
         if (battle->chr_no == USER_CHARA_ROBO) {
             adjusted_velocity[1] -= 3.0f;
+
             if (adjusted_velocity[1] <= -5.0f) {
                 adjusted_velocity[1] = -5.0f;
             }
         } else {
             adjusted_velocity[1] -= 0.5f;
+
             if (adjusted_velocity[1] <= -3.5f) {
                 adjusted_velocity[1] = -3.5f;
             }
         }
-        foot_sound_id = -1;
+
+        sound_info.foot_sound_id = -1;
     }
+
     if (new_position[1] < -500.0f) {
         new_position[1] = 500.0f;
     }
+
     SetPosition(new_position);
     sceVu0CopyVector(velocity, adjusted_velocity);
+
     if (hold_type == ACTION_HOLD_NONE &&
         (battle->chr_no == USER_CHARA_MAX || battle->chr_no == USER_CHARA_MONICA) &&
         move_check.landed != 0 && old_velocity[1] <= -3.5f) {
         SetMotion("\x92\x85\x92\x6E", 6, 1);
         prog_no = ACTION_PROG_LAND;
     }
+
     if (move_check.landed == 0) {
-        menu_flag = 0;
+        menu_flag = false;
     }
-    for (index = 0; index < 11; index++) {
+
+    for (index = 0; index < ACTION_DAMAGE_MAX; index++) {
         entry = &damage[index];
-        if (entry->use != 0) {
+
+        if (entry->use) {
             frame = GetNowFrame(entry->chara);
+
             if (entry->prim == NULL) {
                 if (frame >= entry->start_frame && frame < entry->end_frame) {
                     entry->prim = ColPrimMan.GetPrim();
+
                     if (entry->prim != NULL) {
                         entry->prim->SetDamage(entry->damage, 0);
                         entry->prim->SetCoord(entry->frame0, entry->frame1, entry->radius);
                         SetDamageParam(entry->prim, 0);
-                        entry->prim->damage = (int)(entry->prim->damage * entry->power_rate);
+                        entry->prim->damage = (int) (entry->prim->damage * entry->power_rate);
                     }
                 }
             } else if (frame < entry->start_frame || frame > entry->end_frame) {
@@ -2919,244 +3432,308 @@ void CActionChara::RunScript(CScene *scene, RUN_SCRIPT_ENV *env) {
                 entry->prim = NULL;
             } else {
                 reversed = ColPrimMan.IsReversVec(entry->prim);
+
                 if (reversed != NULL) {
-                    reversed->reversed = 1;
+                    reversed->reversed = true;
                     reversed->GetReversVec(reversed->revers_vec);
                 }
             }
         }
     }
+
     pallet_no = battle->GetPalletNo(0);
+
     if (pallet_no >= 0) {
-        for (index = 0; index < 3; index++) {
-            if (sword_effect[index] != NULL) {
-                sword_effect[index]->SetTexture((pallet_no % 2) * 64, (pallet_no / 2) * 32, 64, 32);
+        pallet_u = pallet_no % 2;
+        pallet_v = pallet_no / 2;
+
+        for (sword_no = 0; sword_no < CHARA_SWORD_EFFECT_MAX; sword_no++) {
+            if (sword_effect[sword_no] != NULL) {
+                sword_effect[sword_no]->SetTexture(pallet_u * 64, pallet_v * 32, 64, 32);
             }
         }
     }
-    if (scene->battle_area.unk_9e == 2) {
+
+    if (area->lock_on_mode == DNG_LOCK_ON_SELECT) {
         target_no = RockOn_TargetSel(scene, target_no);
     }
-    if (scene->battle_area.unk_9e == 0) {
+
+    if (area->lock_on_mode == DNG_LOCK_ON_NEAREST) {
         if (lock_on == 0) {
             target_no = DistCheck_Action2(scene, 0.5f, 400.0f, &target_distance, 0, NULL);
         } else {
             lock_on = Check_LockOn(scene, 300.0f, target_no);
+
             if (lock_on == 0) {
-                target = DistCheck_Action2(scene, 0.5f, 400.0f, &target_distance, 0, NULL);
-                target_no = target;
-                if (target != -1) {
-                    lock_on = 1;
-                    return;
+                nearest_target = DistCheck_Action2(scene, 0.5f, 400.0f, &target_distance, 0, NULL);
+
+                if (nearest_target != -1) {
+                    target_no = nearest_target;
+                    lock_on = true;
+                } else {
+                    target_no = nearest_target;
                 }
             }
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", RunScript__12CActionCharaFP6CSceneP14RUN_SCRIPT_ENV);
-#endif
 
-int CActionChara::CheckReleaseTimming(int type) {
-    if (type == -1) {
+int CActionChara::CheckReleaseTimming(int hold_kind) {
+    if (hold_kind == -1) {
         return release_timing;
     }
-    if (type == hold_type) {
+
+    if (hold_kind == hold_type) {
         return release_timing;
     }
-    return 0;
+
+    return ACTION_RELEASE_NONE;
 }
 
-#ifdef NONMATCHING
 void CActionChara::StepParam() {
-    sceVu0FVECTOR   movement;
-    sceVu0FVECTOR   rotation;
-    sceVu0FVECTOR   arm_rotation;
-    sceVu0FVECTOR   forward = {0.0f, 0.0f, 1.0f, 1.0f};
-    sceVu0FVECTOR   added_movement;
-    sceVu0FVECTOR   knockback;
-    sceVu0FMATRIX   facing_matrix;
-    CActionChara   *arm;
-    int             i;
+    float         move_copy[4];
+    float         self_rot[4];
+    float         target_rot[4];
+    CActionChara *target;
+    int           i;
 
-    sceVu0CopyVector(movement, velocity);
-    movement[0] = 0.0f;
-    movement[2] = 0.0f;
-    sceVu0CopyVector(velocity, movement);
+    sceVu0CopyVector(move_copy, velocity);
+    move_copy[0] = 0.0f;
+    move_copy[2] = 0.0f;
+    sceVu0CopyVector(velocity, move_copy);
+
     if (chara_type == ACTION_CHARA_ROBO) {
-        arm = SearchChara("arm");
-        if (arm != NULL) {
-            GetRotation(rotation);
-            arm->GetRotation(arm_rotation);
-            rotation[1] += arm_rotation[1];
-            if (rotation[1] > 3.1415927f) {
-                rotation[1] -= 6.2831855f;
+        target = SearchChara("arm");
+
+        if (target != NULL) {
+            GetRotation(self_rot);
+            target->GetRotation(target_rot);
+            self_rot[1] += target_rot[1];
+
+            if (!(self_rot[1] <= PI)) {
+                self_rot[1] -= TWO_PI;
             }
-            if (rotation[1] < -3.1415927f) {
-                rotation[1] += 6.2831855f;
+
+            if (self_rot[1] < -PI) {
+                self_rot[1] += TWO_PI;
             }
-            sceVu0UnitMatrix(facing_matrix);
-            sceVu0RotMatrixY(facing_matrix, facing_matrix, rotation[1]);
-            sceVu0ApplyMatrix(front_vec, facing_matrix, forward);
+
+            ActionVector forward = {
+                {0.0f, 0.0f, 1.0f, 1.0f}
+            };
+            float matrix[4][4];
+            sceVu0UnitMatrix(matrix);
+            sceVu0RotMatrixY(matrix, matrix, self_rot[1]);
+            sceVu0ApplyMatrix(front_vec, matrix, forward.f);
         }
     } else {
-        GetRotation(rotation);
-        sceVu0UnitMatrix(facing_matrix);
-        sceVu0RotMatrixY(facing_matrix, facing_matrix, rotation[1]);
-        sceVu0ApplyMatrix(front_vec, facing_matrix, forward);
+        float self_rot2[4];
+        GetRotation(self_rot2);
+        ActionVector forward2 = {
+            {0.0f, 0.0f, 1.0f, 1.0f}
+        };
+        float matrix2[4][4];
+        sceVu0UnitMatrix(matrix2);
+        sceVu0RotMatrixY(matrix2, matrix2, self_rot2[1]);
+        sceVu0ApplyMatrix(front_vec, matrix2, forward2.f);
     }
+
     add_vec[1] = 0.0f;
-    if (add_speed > 0.0f && add_time != 0) {
-        sceVu0ScaleVectorXYZ(added_movement, add_vec, add_speed);
-        sceVu0AddVector(velocity, velocity, added_movement);
+
+    if (!(add_speed <= 0.0f) && add_time != 0) {
+        float knock[4];
+        sceVu0ScaleVectorXYZ(knock, add_vec, add_speed);
+        sceVu0AddVector(velocity, velocity, knock);
+
         if (add_time > 0) {
-            if (add_speed > 0.0f) {
-                add_speed -= add_decel;
+            if (!(add_speed <= 0.0f)) {
+                add_speed = add_speed - add_decel;
             }
+
             add_time--;
+
             if (add_time <= 0) {
                 add_speed = 0.0f;
             }
         }
     }
-    if (blow_speed > 0.0f && blow_time != 0) {
-        sceVu0ScaleVectorXYZ(knockback, blow_vec, blow_speed);
-        sceVu0AddVector(velocity, velocity, knockback);
+
+    if (!(blow_speed <= 0.0f) && blow_time != 0) {
+        float push[4];
+        sceVu0ScaleVectorXYZ(push, blow_vec, blow_speed);
+        sceVu0AddVector(velocity, velocity, push);
+
         if (blow_time > 0) {
-            if (blow_speed > 0.0f) {
-                blow_speed -= blow_decel;
+            if (!(blow_speed <= 0.0f)) {
+                blow_speed = blow_speed - blow_decel;
             }
+
             blow_time--;
+
             if (blow_time <= 0) {
                 blow_speed = 0.0f;
             }
         }
     }
-    if (catch_state == 2) {
+
+    if (catch_state == ACTION_CATCH_THROWN) {
         sceVu0CopyVector(velocity, blow_vec);
         blow_vec[1] -= 0.6f;
     }
-    if (unk_75e != 0) {
-        unk_760 += 0.016666668f;
-        if (unk_760 >= 1.0f) {
-            unk_760 = 1.0f;
+
+    if (battle_stance != 0) {
+        battle_stance_rate += 0.016666668f;
+
+        if (!(battle_stance_rate < 1.0f)) {
+            battle_stance_rate = 1.0f;
         }
     } else {
-        unk_760 -= 0.016666668f;
-        if (unk_760 <= 0.0f) {
-            unk_760 = 0.0f;
+        battle_stance_rate = battle_stance_rate - 0.016666668f;
+
+        if (battle_stance_rate <= 0.0f) {
+            battle_stance_rate = 0.0f;
         }
     }
+
     if (stagger_time > 0) {
         stagger_time--;
+
         if (stagger_time <= 0 && stagger > 0) {
             stagger = 0;
         }
     }
+
     if (shot_wait > 0) {
         shot_wait--;
     }
+
     if (murderous_time > 0) {
         murderous_time--;
     }
+
     if (damage_time > 0) {
         damage_time--;
     }
+
     if (unk_be4 > 0) {
         unk_be4--;
     }
+
     if (muteki_time > 0) {
         muteki_time--;
     }
+
     if (no_hit_time > 0) {
         no_hit_time--;
     }
+
+    i = 0;
+
     if (shake.time > 0) {
         shake.offset = 2.5f * mgRnd();
         shake.time--;
     }
-    for (i = 0; i < 3; i++) {
+
+    for (i = 0; i < ACTION_PALLET_MAX; i++) {
         pallet[i].Step();
     }
-    release_timing = 0;
-}
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", StepParam__12CActionCharaFv);
-#endif
 
-#ifdef NONMATCHING
+    release_timing = ACTION_RELEASE_NONE;
+}
+
 void CActionChara::Step() {
-    sceVu0FVECTOR position;
-    sceVu0FVECTOR rotation;
-    sceVu0FVECTOR arm_position;
-    sceVu0FVECTOR target_position;
-    sceVu0FMATRIX arm_matrix;
-    sceVu0FMATRIX aim_matrix;
-    CActionChara *part;
-    mgCFrame     *arm;
+    float         held_pos[4];
+    float         rotation[4];
+    float         gun_pos[4];
+    float         target_pos[4];
+    float         matrix[4][4];
+    float         pitch_matrix[4][4];
+    CActionChara *link;
+    CCharacter2  *chained;
+    CCharacter2  *self = this;
+    mgCFrame     *gun;
+    int           monster_index;
 
     StepParam();
-    if (se_positional != 2) {
-        se_positional = 1;
+
+    if (self->sound_info.se_positional != CHARA_SE_POSITIONAL_FIXED) {
+        self->sound_info.se_positional = CHARA_SE_POSITIONAL_HEAD;
     }
-    CCharacter2::Step();
-    for (part = next; part != NULL; part = part->next) {
-        if (part->se_positional != 2) {
-            part->se_positional = 0;
-        }
-        part->CCharacter2::Step();
+
+    self->CCharacter2::Step();
+    link = next;
+
+    if (link != NULL) {
+        do {
+            chained = link;
+
+            if (chained->sound_info.se_positional != CHARA_SE_POSITIONAL_FIXED) {
+                chained->sound_info.se_positional = CHARA_SE_POSITIONAL_CHAINED;
+            }
+
+            chained->CCharacter2::Step();
+            link = link->next;
+        } while (link != NULL);
     }
+
     if (hold_type == ACTION_HOLD_STONE && hold_parts != NULL && hold_frame != NULL) {
         GetRotation(rotation);
-        hold_frame->GetWorldPosition0(position);
-        position[3] = 1.0f;
-        position[1] -= 1.0f;
-        hold_parts->SetPosition(position);
+        hold_frame->GetWorldPosition0(held_pos);
+        held_pos[3] = 1.0f;
+        held_pos[1] -= 1.0f;
+        hold_parts->SetPosition(held_pos);
         hold_parts->SetRotation(rotation);
     }
-    arm = SearchObject("L_arm");
-    if (arm != NULL) {
+
+    gun = SearchObject("L_arm");
+
+    if (gun != NULL) {
         static float ang = 0.0f;
 
-        arm->GetWorldPosition0(arm_position);
+        gun->GetWorldPosition0(gun_pos);
+
         if (lock_on != 0 && dir_gun != 0) {
-            ActiveMonster->active[target_no - 24]->GetEntryObjectPos(0, target_position);
-            sceVu0SubVector(arm_position, target_position, arm_position);
-            sceVu0CopyVector(target_position, arm_position);
-            target_position[3] = 1.0f;
-            target_position[1] = 0.0f;
-            ang = -atan2f(arm_position[1], mgDistVector(target_position));
+            monster_index = target_no - MONSTER_ACTIVE_MAX;
+            ActiveMonster->active[monster_index]->GetEntryObjectPos(0, target_pos);
+            sceVu0SubVector(gun_pos, target_pos, gun_pos);
+            sceVu0CopyVector(target_pos, gun_pos);
+            target_pos[3] = 1.0f;
+            target_pos[1] = 0.0f;
+            ang = -atan2f(gun_pos[1], mgDistVector(target_pos));
         } else {
             ang = 0.0f;
         }
-        sceVu0CopyMatrix(arm_matrix, arm->trans_matrix);
-        sceVu0UnitMatrix(aim_matrix);
-        sceVu0RotMatrixZ(aim_matrix, aim_matrix, ang);
-        sceVu0MulMatrix(arm_matrix, arm_matrix, aim_matrix);
-        arm->SetTransMatrix(arm_matrix);
+
+        sceVu0CopyMatrix(matrix, gun->trans_matrix);
+        sceVu0UnitMatrix(pitch_matrix);
+        sceVu0RotMatrixZ(pitch_matrix, pitch_matrix, ang);
+        sceVu0MulMatrix(matrix, matrix, pitch_matrix);
+        gun->SetTransMatrix(matrix);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", Step__12CActionCharaFv);
-#endif
 
 void CActionChara::ShadowStep() {
-    CActionChara *part;
+    CActionChara *current;
 
-    for (part = this; part != NULL; part = part->next) {
-        part->CCharacter2::ShadowStep();
+    current = this;
+
+    if (this != NULL) {
+        do {
+            current->CCharacter2::ShadowStep();
+            current = current->next;
+        } while (current != NULL);
     }
 }
 
-#ifdef NONMATCHING
 void CActionChara::Initialize(mgCMemory *memory) {
     int i;
+    int j;
 
     CCharacter2::Initialize();
     accume_effect = NULL;
-    old_pos[0] = 0.0f;
-    old_pos[1] = 0.0f;
     old_pos[2] = 0.0f;
+    old_pos[1] = 0.0f;
+    old_pos[0] = 0.0f;
     old_pos[3] = 1.0f;
     chara_kind = ACTION_KIND_NONE;
     script_buf = NULL;
@@ -3165,7 +3742,7 @@ void CActionChara::Initialize(mgCMemory *memory) {
     pad_history = 0;
     parent = NULL;
     next = NULL;
-    accele.speed = 0.0f;
+    accele.speed = 0;
     accele.move_speed = 3.0f;
     accele.accele[0] = 0.0f;
     accele.accele[1] = 0.0f;
@@ -3173,17 +3750,17 @@ void CActionChara::Initialize(mgCMemory *memory) {
     accele.accele[3] = 0.0f;
     acumu_pad = 0;
     now_status = 0;
-    unk_bec = 0;
-    unk_75e = 0;
-    unk_760 = 0.0f;
+    melee_hit = false;
+    battle_stance = false;
+    battle_stance_rate = 0.0f;
     muteki_time = 0;
-    guard_flag = 0;
-    menu_flag = 0;
+    guard_flag = false;
+    menu_flag = false;
     add_speed = 0.0f;
     add_time = 0;
-    blow_vec[0] = 0.0f;
-    blow_vec[1] = 0.0f;
     blow_vec[2] = 0.0f;
+    blow_vec[1] = 0.0f;
+    blow_vec[0] = 0.0f;
     blow_vec[3] = 1.0f;
     blow_speed = 0.0f;
     blow_time = 0;
@@ -3192,23 +3769,24 @@ void CActionChara::Initialize(mgCMemory *memory) {
     stagger = 0;
     stagger_time = 0;
     mask_flag = 0;
-    dir_gun = 0;
+    dir_gun = false;
     default_motion = "\x97\xA7\x82\xBF";
     shot_wait = 0;
     murderous = 0;
     murderous_time = 0;
     target_no = -1;
-    lock_on = 0;
+    lock_on = false;
     damage_req = ACTION_DAMAGE_REQ_NONE;
     catch_frame = NULL;
-    catch_state = 0;
+    catch_state = ACTION_CATCH_NONE;
     no_hit_time = 0;
-    release_timing = 0;
+    release_timing = ACTION_RELEASE_NONE;
     hold_parts = NULL;
     hold_frame = NULL;
     hold_type = ACTION_HOLD_NONE;
     unk_72a = -1;
-    for (i = 0; i < 9; i++) {
+
+    for (i = 0; i < ACTION_SW_EFFECT_MAX; i++) {
         sw_effect[i].sword_no = 0;
         sw_effect[i].frame0 = NULL;
         sw_effect[i].frame1 = NULL;
@@ -3217,98 +3795,96 @@ void CActionChara::Initialize(mgCMemory *memory) {
         sw_effect[i].wait = 0;
         sw_effect_num = 0;
     }
+
     effect_man = NULL;
     shake.time = 0;
-    for (i = 0; i < 3; i++) {
-        pallet[i].Initialize();
+
+    for (j = 0; j < ACTION_PALLET_MAX; j++) {
+        pallet[j].Initialize();
     }
+
     ResetScript();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", Initialize__12CActionCharaFP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
 void CActionChara::Copy(CActionChara &dest, mgCMemory *memory) {
     dest = *this;
+
     if (memory != NULL) {
         CCharacter2::Copy(dest, memory);
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", Copy__12CActionCharaFR12CActionCharaP9mgCMemory);
-#endif
 
-#ifdef NONMATCHING
-// CCharacter2::operator= is the compiler-generated copy assignment (character.hpp).
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/actionchara", __as__11CCharacter2FRC11CCharacter2);
-#endif
+/**
+ *
+ * Creates guard effects at the impact point facing the active camera.
+ *
+ */
+void GuardEffectSet(CScene *scene, float *point) {
+    float            to_camera[4];
+    float            position[4];
+    CCameraControl  *camera;
+    CHitEffectImage *hit;
+    CFlushEffect    *flush;
+    float            spread = 50.0f;
 
+    camera = static_cast<CCameraControl *>(scene->GetCamera(scene->active_camera));
 
-// Initialised data (.data)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1398__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2048__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2543__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2586__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2720__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2818__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2846__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_3289__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_3291__DATA);
+    if (camera == NULL) {
+        return;
+    }
 
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1325__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1357__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1358__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1394__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1427__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_1428__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2209__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2210__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2211__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2212__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2213__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2214__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2215__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2216__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2217__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2294__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2295__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2333__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2334__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2420__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2421__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2422__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2423__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2504__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2505__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2506__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2507__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2508__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2509__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2510__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2629__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2630__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2631__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2632__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2633__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2634__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2713__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2714__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_2840__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_3085__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_3262__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_3263__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", at_3389__DATA);
+    sceVu0CopyVector(position, point);
+    camera->GetPos(to_camera);
+    sceVu0SubVector(to_camera, to_camera, position);
+    sceVu0Normalize(to_camera, to_camera);
+    sceVu0ScaleVector(to_camera, to_camera, 20.0f);
+    sceVu0AddVector(position, position, to_camera);
+    ActionVector direction = {
+        {0.0f, 1.0f, 0.0f, 1.0f}
+    };
 
-// Virtual tables (.vtables)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/actionchara", __vt__12CActionChara__DATA);
+    if (BattleFX.hit == NULL) {
+        hit = NULL;
+    } else {
+        hit = &BattleFX.hit[BattleFX.hit_next];
+        ++BattleFX.hit_next;
 
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(old_angle, 0x4);
-INCLUDE_BSS(ang_3371, 0x4);
-INCLUDE_BSS(init_3372, 0x4);
+        if (BattleFX.hit_next >= BattleFX.hit_num) {
+            BattleFX.hit_next = 0;
+        }
+    }
 
-// Uninitialised data (.bss)
-INCLUDE_BSS(at_3107, 0x10);
+    hit->SethitEffect(position, direction.f, spread, 30.0f, 0.0f, 0.1f, 30, 32);
+    hit->kind = HIT_EFFECT_SPARK_SHORT;
+
+    if (BattleFX.flush == NULL) {
+        flush = NULL;
+    } else {
+        flush = &BattleFX.flush[BattleFX.flush_next];
+        BattleFX.flush_next++;
+
+        if (BattleFX.flush_next >= BattleFX.flush_num) {
+            BattleFX.flush_next = 0;
+        }
+    }
+
+    if (flush != NULL) {
+        sceVu0CopyVector(flush->pos, position);
+        flush->fade_speed = 16.0f;
+        flush->alpha = 160;
+        flush->active = true;
+        flush->size = 10.0f;
+        flush->grow = 3.0f;
+        flush->tex_u = 65;
+        flush->tex_v = 193;
+        flush->tex_size = 62;
+        flush->follow = NULL;
+    }
+
+    if (FxScriptMan != NULL) {
+        FxScriptMan->CreateEffSpt("\x83K\x81[\x83h\x83G\x83t\x83"
+                                  "F\x83N\x83g\x82`",
+                                  0, 0);
+        FxScriptMan->SetScriptVect1(position, 0, -1);
+    }
+}

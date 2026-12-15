@@ -1,13 +1,18 @@
 #pragma once
 
 /**
+ * @file
+ * Declares SIF DMA transfer structures and functions.
+ */
+
+/**
  * Describes one DMA transfer submitted to the SIF hardware.
  */
 struct sceSifDmaData {
     void *data; /**< EE source address of the transfer. */
     void *addr; /**< IOP destination address of the transfer. */
-    int size;   /**< Number of bytes transferred. */
-    int mode;   /**< SDK transfer-mode flags. */
+    int   size; /**< Number of bytes transferred. */
+    int   mode; /**< SDK transfer-mode flags. */
 };
 
 #ifdef __cplusplus

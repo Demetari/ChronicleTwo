@@ -4,7 +4,10 @@
 
 #include <libvu0.h>
 
+#include "character.hpp"
+#include "mg_camera.hpp"
 #include "mg_frame.hpp"
+#include "mg_memory.hpp"
 #include "mg_tanime.hpp"
 #include "prespr.hpp"
 
@@ -15,10 +18,6 @@
  * the battle effect manager, the healing point's lights, the drifting light balls of some floors, the trails
  * of the pull-item wire and of a sword swing, and the palette flashes of characters.
  */
-
-class mgCCamera;
-class mgCMemory;
-class CCharacter2;
 
 /** Number of shards that one chill after-hit effect throws. */
 #define CHILL_AFTER_HIT_PIECE_MAX 24
@@ -49,6 +48,15 @@ class CCharacter2;
 
 /** Number of bolts that the thunder element can arc between its sparks. */
 #define WEAPON_ELEMENT_BOLT_MAX 16
+
+/** Number of sparks that each pooled hit effect holds. */
+#define HIT_EFFECT_SPARK_MAX 32
+
+/** Number of streaks that each pooled power line holds. */
+#define POWER_LINE_PRIM_MAX 20
+
+/** Number of flecks that each pooled death cloud holds. */
+#define DEAD_EFFECT_PRIM_MAX 48
 
 /**
  *
@@ -145,19 +153,50 @@ enum MAP_EFFECT_TYPE {
 
 /**
  *
+ * Looks of a death-effect fleck.
+ *
+ */
+enum DEAD_EFFECT_FLECK_KIND {
+    DEAD_EFFECT_FLECK_CLOUD = 0,   /**< A cloud puff. */
+    DEAD_EFFECT_FLECK_GLITTER = 1, /**< A shrinking glitter. */
+};
+
+/**
+ *
+ * Pairs of models that a thrown-sparkle model effect draws.
+ *
+ */
+enum SPARC_EFFECT_PATTERN {
+    SPARC_EFFECT_PATTERN_FIRST_PAIR = 0, /**< The first and second models. */
+    SPARC_EFFECT_PATTERN_LAST_PAIR = 1,  /**< The second and third models. */
+    SPARC_EFFECT_PATTERN_OUTER_PAIR = 2, /**< The first and third models. */
+};
+
+/**
+ *
+ * Tints of a mini effect sprite.
+ *
+ */
+enum MINI_EFF_PRIM_COLOR {
+    MINI_EFF_PRIM_GREEN = 0, /**< Green. */
+    MINI_EFF_PRIM_GOLD = 1,  /**< Gold. */
+};
+
+/**
+ *
  * One particle of the battle effect manager's pooled effects, kept in a block allocated beside each effect.
  *
  */
 struct BattleEffectPrim {
-    s32           kind;      /**< Look of a death-effect fleck: 0 a cloud puff, 1 a shrinking glitter. */
-    sceVu0FVECTOR pos;       /**< Position, absolute for hit sparks and relative to the effect for the others. */
-    sceVu0FVECTOR velocity;  /**< Direction of a hit spark, or distance a death-effect fleck moves per step. */
-    float         size;      /**< Drawn size of a death-effect fleck. */
-    float         speed;     /**< Distance a hit spark moves along its direction, or a power-line streak rises, per step. */
-    float         rate;      /**< Speed a hit spark loses per step, or the peak alpha of a death-effect fleck. */
-    s32           life;      /**< Steps left; the particle is free at zero. */
-    s32           life_max;  /**< Steps the death-effect fleck started with. */
-    float         alpha;     /**< Blend of a hit spark, from one down to nothing. */
+    s32           kind;       /**< DEAD_EFFECT_FLECK_KIND look of a death-effect fleck. */
+    sceVu0FVECTOR pos;        /**< Position, absolute for hit sparks and relative to the effect for the others. */
+    sceVu0FVECTOR velocity;   /**< Direction of a hit spark, or distance a death-effect fleck moves per step. */
+    float         size;       /**< Drawn size of a death-effect fleck. */
+    float         speed;      /**< Distance a hit spark moves along its direction, or a power-line streak rises, per step. */
+    float         rate;       /**< Speed a hit spark loses per step, or the peak alpha of a death-effect fleck. */
+    s32           life;       /**< Steps left; the particle is free at zero. */
+    s32           life_max;   /**< Steps the death-effect fleck started with. */
+    float         alpha;      /**< Blend of a hit spark, from one down to nothing. */
     float         alpha_step; /**< Blend a hit spark loses per step. */
 };
 
@@ -171,7 +210,8 @@ STATIC_ASSERT(sizeof(BattleEffectPrim) == 0x50);
 struct BattleEffectChara {
     s32          unk_0;
     s32          unk_4;
-    s32          unk_8;
+    s8           unk_8;
+    u8           unk_9[3];
     u8           unk_c[0xC];
     CCharacter2 *chara; /**< Character the slot holds. */
 };
@@ -184,17 +224,17 @@ STATIC_ASSERT(sizeof(BattleEffectChara) == 0x1C);
  *
  */
 struct CHILL_AFTER_HIT_PIECE {
-    sceVu0FVECTOR pos;        /**< Position of the shard. */
-    sceVu0FVECTOR velocity;   /**< Distance moved per step while the shard still flies. */
-    float         size;       /**< Drawn size of the shard. */
-    float         damping;    /**< Factor the velocity is scaled by each step. */
-    float         angle;      /**< Screen angle the shard is drawn turned by. */
-    float         spin;       /**< Angle added each step while the shard flies; shrinks each step. */
-    s8            rect;       /**< Texture rectangle the shard is drawn with. */
-    s8            move_time;  /**< Steps left for which the shard still flies; once spent it falls and fades. */
-    s8            trail_num;  /**< Number of earlier positions drawn behind the shard. */
-    s8            fade_speed; /**< Alpha the shard loses per step once it stops flying. */
-    s16           alpha;      /**< Blend of the shard; the shard is gone at zero. */
+    sceVu0FVECTOR pos;         /**< Position of the shard. */
+    sceVu0FVECTOR velocity;    /**< Distance moved per step while the shard still flies. */
+    float         size;        /**< Drawn size of the shard. */
+    float         damping;     /**< Factor the velocity is scaled by each step. */
+    float         angle;       /**< Screen angle the shard is drawn turned by. */
+    float         spin;        /**< Angle added each step while the shard flies; shrinks each step. */
+    s8            rect;        /**< Texture rectangle the shard is drawn with. */
+    s8            move_time;   /**< Steps left for which the shard still flies; once spent it falls and fades. */
+    s8            trail_num;   /**< Number of earlier positions drawn behind the shard. */
+    s8            fade_speed;  /**< Alpha the shard loses per step once it stops flying. */
+    s16           alpha;       /**< Blend of the shard; the shard is gone at zero. */
     float         trail[2][3]; /**< The shard's last two positions, newest first. */
 };
 
@@ -207,10 +247,10 @@ STATIC_ASSERT(sizeof(CHILL_AFTER_HIT_PIECE) == 0x50);
  */
 class CChillAfterHit {
 public:
-    s32                   active;    /**< Non-zero while any shard is still drawn. */
-    s32                   piece_num; /**< Number of shards the burst throws. */
-    float                 rate;      /**< Strength of the hit, from nothing to one, which sets the count and size. */
-    sceVu0FVECTOR         center;    /**< Point the hit landed at. */
+    s32                   active;                           /**< Non-zero while any shard is still drawn. */
+    s32                   piece_num;                        /**< Number of shards the burst throws. */
+    float                 rate;                             /**< Strength of the hit, from nothing to one, which sets the count and size. */
+    sceVu0FVECTOR         center;                           /**< Point the hit landed at. */
     CHILL_AFTER_HIT_PIECE piece[CHILL_AFTER_HIT_PIECE_MAX]; /**< The shards. */
 
     /**
@@ -304,11 +344,11 @@ STATIC_ASSERT(sizeof(FIRE_AFTER_HIT_TRAIL) == 0x14);
  */
 class CFireAfterHit {
 public:
-    s32                  active;    /**< Non-zero while any flame or puff is still drawn. */
-    s32                  flame_num; /**< Number of flames the burst throws. */
-    s32                  time;      /**< Steps since the burst started. */
-    float                rate;      /**< Strength of the hit, from nothing to one, which sets the count and size. */
-    FIRE_AFTER_HIT_FLAME flame[FIRE_AFTER_HIT_FLAME_MAX]; /**< The flames. */
+    s32                  active;                                                    /**< Non-zero while any flame or puff is still drawn. */
+    s32                  flame_num;                                                 /**< Number of flames the burst throws. */
+    s32                  time;                                                      /**< Steps since the burst started. */
+    float                rate;                                                      /**< Strength of the hit, from nothing to one, which sets the count and size. */
+    FIRE_AFTER_HIT_FLAME flame[FIRE_AFTER_HIT_FLAME_MAX];                           /**< The flames. */
     FIRE_AFTER_HIT_TRAIL trail[FIRE_AFTER_HIT_FLAME_MAX][FIRE_AFTER_HIT_TRAIL_MAX]; /**< Smoke puffs of each flame. */
 
     /**
@@ -387,11 +427,11 @@ STATIC_ASSERT(sizeof(TORNADO_PIECE) == 0x30);
  */
 class CTornado {
 public:
-    mgCFrame     *model;    /**< Ring model, drawn once per ring. */
-    s32           live_num; /**< Number of rings still turning. */
-    s32           active;   /**< Non-zero while any ring is still drawn. */
-    float         rate;     /**< Strength of the hit, from nothing to one, which sets the count and the ring height. */
-    sceVu0FVECTOR center;   /**< Point the hit landed at. */
+    mgCFrame     *model;                    /**< Ring model, drawn once per ring. */
+    s32           live_num;                 /**< Number of rings still turning. */
+    s32           active;                   /**< Non-zero while any ring is still drawn. */
+    float         rate;                     /**< Strength of the hit, from nothing to one, which sets the count and the ring height. */
+    sceVu0FVECTOR center;                   /**< Point the hit landed at. */
     TORNADO_PIECE piece[TORNADO_PIECE_MAX]; /**< The rings. */
 
     /**
@@ -461,13 +501,13 @@ STATIC_ASSERT(sizeof(THUNDER_SPARK) == 0x40);
  */
 class CThunder {
 public:
-    mgCFrame      frame;    /**< Frame that places the sparks and draws them as one sprite visual. */
-    mgCFrameAttr  attr;     /**< Drawing attributes of the frame. */
+    mgCFrame      frame; /**< Frame that places the sparks and draws them as one sprite visual. */
+    mgCFrameAttr  attr;  /**< Drawing attributes of the frame. */
     u8            unk_1a0[0x10];
     THUNDER_SPARK spark[THUNDER_SPARK_MAX]; /**< The sparks. */
-    s8            active;   /**< Non-zero while any spark is still drawn. */
-    s8            live_num; /**< Number of sparks still alive. */
-    float         rate;     /**< Strength of the hit, from nothing to one, which sets the count and size. */
+    s8            active;                   /**< Non-zero while any spark is still drawn. */
+    s8            live_num;                 /**< Number of sparks still alive. */
+    float         rate;                     /**< Strength of the hit, from nothing to one, which sets the count and size. */
 
     /**
      *
@@ -477,7 +517,7 @@ public:
      * @address 0x1C17C0
      * @size 0x200
      */
-    void SetPos(float *pos, float size, float strength);
+    void SetPos(float *pos, float width, float power);
 
     /**
      *
@@ -524,9 +564,9 @@ public:
     u8            unk_20[0x80];
     float         alpha_max; /**< Blend the models fade in to. */
     float         alpha;     /**< Current blend of the models. */
-    s8            pattern;   /**< Pair of models drawn: 0 the first two, 1 the last two, 2 the first and last. */
+    s8            pattern;   /**< Pair of models drawn, a SPARC_EFFECT_PATTERN value. */
     s8            state;     /**< Fade state, a SPARC_EFFECT_STATE value. */
-    s8            color;     /**< Tint: 0 fire, 1 cold, 2 thunder, 3 wind. */
+    s8            color;     /**< Tint, a WEAPON_ELEMENT_KIND value. */
 
     /**
      *
@@ -570,7 +610,7 @@ class CMiniEffPrim {
 public:
     sceVu0FVECTOR pos;   /**< Position of the sprite. */
     s8            state; /**< State, a MINI_EFF_PRIM_STATE value. */
-    s8            color; /**< Tint: 0 green, 1 gold. */
+    s8            color; /**< Tint, a MINI_EFF_PRIM_COLOR value. */
     float         alpha; /**< Blend, from one down to nothing. */
     float         size;  /**< Drawn size. */
 
@@ -582,7 +622,7 @@ public:
      * @address 0x1C2190
      * @size 0x70
      */
-    void SetPrim(float *pos, int color);
+    void SetPrim(float *pos, int kind);
 
     /**
      *
@@ -592,7 +632,7 @@ public:
      * @address 0x1C2200
      * @size 0x150
      */
-    void Draw(CPreSprite *prim);
+    void Draw(CPreSprite *sprite);
 
     /**
      *
@@ -627,7 +667,7 @@ public:
     CMiniEffPrim prim[MINI_EFF_PRIM_MAX]; /**< The sprites. */
     s32          active_num;              /**< Number of sprites in use. */
     u8           unk_804[0xC];
-    CPreSprite   draw_prim;               /**< Primitive batch the sprites are drawn with. */
+    CPreSprite   draw_prim; /**< Primitive batch the sprites are drawn with. */
 
     /**
      *
@@ -637,7 +677,7 @@ public:
      * @address 0x1C23E0
      * @size 0x70
      */
-    void CreatPrim(float *pos, int color);
+    void CreatPrim(float *pos, int kind);
 
     /**
      *
@@ -753,11 +793,11 @@ STATIC_ASSERT(sizeof(HEALING_LIGHT) == 0x30);
  */
 class CHealingEffectMan {
 public:
-    s16           active;     /**< Non-zero once a healing point has been placed. */
+    s16           active;                   /**< Non-zero once a healing point has been placed. */
     HEALING_LIGHT light[HEALING_LIGHT_MAX]; /**< The lights. */
-    float         brightness; /**< Fade value that the mode animates. */
-    s16           mode;       /**< State, a HEALING_EFFECT_MODE value. */
-    sceVu0FVECTOR center;     /**< Position of the healing point. */
+    float         brightness;               /**< Fade value that the mode animates. */
+    s16           mode;                     /**< State, a HEALING_EFFECT_MODE value. */
+    sceVu0FVECTOR center;                   /**< Position of the healing point. */
 
     /**
      *
@@ -823,8 +863,8 @@ public:
     mgCFrame *tip_frame;  /**< Frame at the tip of the blade. */
     mgCFrame *root_frame; /**< Frame at the root of the blade. */
     u8        unk_c[4];
-    float     fade;       /**< Fade value that the mode animates. */
-    float     pulse;      /**< Phase of the glow's size pulse. */
+    float     fade;  /**< Fade value that the mode animates. */
+    float     pulse; /**< Phase of the glow's size pulse. */
 
     /**
      *
@@ -856,12 +896,12 @@ STATIC_ASSERT(sizeof(CSwordLuminous) == 0x18);
  */
 class CSWordAfterImage {
 public:
-    sceVu0FVECTOR *edge_point;   /**< Ring of recorded points along the leading edge. */
-    sceVu0FVECTOR *back_point;   /**< Ring of recorded points along the trailing edge. */
-    float         *life;         /**< Ring of the recorded pairs' remaining lives. */
-    sceVu0FVECTOR *smooth_edge;  /**< Smoothed leading edge built from the ring. */
-    sceVu0FVECTOR *smooth_back;  /**< Smoothed trailing edge built from the ring. */
-    float         *smooth_life;  /**< Life interpolated along the smoothed edges. */
+    sceVu0FVECTOR *edge_point;  /**< Ring of recorded points along the leading edge. */
+    sceVu0FVECTOR *back_point;  /**< Ring of recorded points along the trailing edge. */
+    float         *life;        /**< Ring of the recorded pairs' remaining lives. */
+    sceVu0FVECTOR *smooth_edge; /**< Smoothed leading edge built from the ring. */
+    sceVu0FVECTOR *smooth_back; /**< Smoothed trailing edge built from the ring. */
+    float         *smooth_life; /**< Life interpolated along the smoothed edges. */
     u8             unk_18[8];
     s32            edge_color[4]; /**< Colour and peak alpha of the leading edge. */
     s32            back_color[4]; /**< Colour and peak alpha of the trailing edge. */
@@ -902,7 +942,7 @@ public:
      * @address 0x1C3490
      * @size 0xD0
      */
-    void AddPoint(float *edge, float *back, float life);
+    void AddPoint(float *tip, float *base, float fade);
 
     /**
      *
@@ -922,7 +962,7 @@ public:
      * @address 0x1C3620
      * @size 0x180
      */
-    void Initialize(mgCMemory *memory, int point_max, int division);
+    void Initialize(mgCMemory *memory, int capacity, int division);
 };
 
 STATIC_ASSERT(sizeof(CSWordAfterImage) == 0x60);
@@ -934,13 +974,13 @@ STATIC_ASSERT(sizeof(CSWordAfterImage) == 0x60);
  */
 class CAfterWire {
 public:
-    s32           mode;        /**< Non-zero while the wire is drawn. */
+    s32           mode;                        /**< Non-zero while the wire is drawn. */
     sceVu0FVECTOR point[AFTER_WIRE_POINT_MAX]; /**< Ring of recent positions. */
-    s16           smooth_num;  /**< Number of smoothed points last built. */
-    s16           point_num;   /**< Number of positions in the ring. */
-    s16           oldest;      /**< Ring slot of the oldest position. */
-    s16           write_index; /**< Ring slot written next. */
-    s16           newest;      /**< Ring slot written last. */
+    s16           smooth_num;                  /**< Number of smoothed points last built. */
+    s16           point_num;                   /**< Number of positions in the ring. */
+    s16           oldest;                      /**< Ring slot of the oldest position. */
+    s16           write_index;                 /**< Ring slot written next. */
+    s16           newest;                      /**< Ring slot written last. */
 
     /**
      *
@@ -980,7 +1020,7 @@ public:
      * @address 0x1C3870
      * @size 0x180
      */
-    void DrawWire(sceVu0FVECTOR *work);
+    void DrawWire(sceVu0FVECTOR *smooth);
 
     /**
      *
@@ -994,11 +1034,6 @@ public:
 };
 
 STATIC_ASSERT(sizeof(CAfterWire) == 0x120);
-
-/**
- * Dungeon trail slots used by weapon experience pickups.
- */
-extern CAfterWire afterWire[16];
 
 /**
  *
@@ -1020,7 +1055,7 @@ public:
     float             sprite_size; /**< Drawn size of a quad spark. */
     s32               kind;        /**< Way the sparks are drawn, a HIT_EFFECT_KIND value. */
     u8                unk_48[8];
-    mgRect<int>       tex_rect;    /**< Texture position and size of a quad spark. */
+    mgRect<int>       tex_rect; /**< Texture position and size of a quad spark. */
 
     /**
      *
@@ -1040,8 +1075,8 @@ public:
      * @address 0x1C3A10
      * @size 0x310
      */
-    void SethitEffect(float *pos, float *direction, float spread, float distance, float slow, float gravity,
-                      int life, int spark_num);
+    void SethitEffect(float *pos, float *hit_dir, float spread, float hit_speed, float hit_power, float gravity,
+                      int life, int count);
 
     /**
      *
@@ -1081,7 +1116,14 @@ public:
      * @address 0x1C4140
      * @size 0x1C0
      */
-    void DrawSpark(float length);
+    void DrawSpark(float size);
+
+    /**
+     *
+     * Sets the texture position and size of a quad spark.
+     *
+     */
+    void SetTexRect(mgRect<int> rect) { tex_rect = rect; }
 };
 
 STATIC_ASSERT(sizeof(CHitEffectImage) == 0x60);
@@ -1103,7 +1145,6 @@ public:
     s16           tex_u;      /**< Left texel of the flash's texture square. */
     s16           tex_v;      /**< Top texel of the flash's texture square. */
     s16           tex_size;   /**< Width and height of the texture square. */
-
     /**
      *
      * Draws the flash as a textured quad.
@@ -1145,12 +1186,12 @@ public:
     s32               prim_life; /**< Steps a new streak lives. */
     float             height;    /**< Height range a new streak starts in, over five. */
     u8                unk_44[0xC];
-    mgRect<int>       tex_rect;  /**< Texture position of a streak. */
-    s32               color[4];  /**< Colour and alpha of the streaks. */
-    BattleEffectPrim *prim;      /**< The streaks. */
-    s32               prim_max;  /**< Number of streaks the block holds. */
-    s32               live_num;  /**< Number of streaks still alive. */
-    s32               next;      /**< Block slot the next streak is written to. */
+    mgRect<int>       tex_rect; /**< Texture position of a streak. */
+    s32               color[4]; /**< Colour and alpha of the streaks. */
+    BattleEffectPrim *prim;     /**< The streaks. */
+    s32               prim_max; /**< Number of streaks the block holds. */
+    s32               live_num; /**< Number of streaks still alive. */
+    s32               next;     /**< Block slot the next streak is written to. */
 
     /**
      *
@@ -1327,7 +1368,7 @@ public:
      * @address 0x1C5B50
      * @size 0x160
      */
-    void Init_LightBoll(mgCMemory *memory, int sprite_num);
+    void Init_LightBoll(mgCMemory *memory, int count);
 
     /**
      *
@@ -1359,24 +1400,24 @@ STATIC_ASSERT(sizeof(CMapEffectsManeger) == 0x14);
  */
 class BattleEffectMan {
 public:
-    BattleEffectPrim  *hit_prim;    /**< Spark block shared by the hit effects. */
-    CHitEffectImage   *hit;         /**< Hit effects. */
-    s32                hit_num;     /**< Number of hit effects. */
-    s32                hit_next;    /**< Hit effect handed out next. */
-    CFlushEffect      *flush;       /**< Flashes. */
-    s32                flush_num;   /**< Number of flashes. */
-    s32                flush_next;  /**< Flash handed out next. */
-    BattleEffectPrim  *power_prim;  /**< Streak block shared by the power lines. */
-    CPowerLine        *power;       /**< Power lines. */
-    s32                power_num;   /**< Number of power lines. */
-    s32                power_next;  /**< Power line handed out next. */
-    BattleEffectPrim  *dead_prim;   /**< Fleck block shared by the death clouds. */
-    CDeadEffect       *dead;        /**< Death clouds. */
-    s32                dead_num;    /**< Number of death clouds. */
-    s32                dead_next;   /**< Death cloud handed out next. */
-    CCharacter2       *chara;       /**< Pooled characters. */
-    BattleEffectChara *chara_slot;  /**< Slot record of each pooled character. */
-    s32                chara_num;   /**< Number of pooled characters. */
+    BattleEffectPrim  *hit_prim;   /**< Spark block shared by the hit effects. */
+    CHitEffectImage   *hit;        /**< Hit effects. */
+    s32                hit_num;    /**< Number of hit effects. */
+    s32                hit_next;   /**< Hit effect handed out next. */
+    CFlushEffect      *flush;      /**< Flashes. */
+    s32                flush_num;  /**< Number of flashes. */
+    s32                flush_next; /**< Flash handed out next. */
+    BattleEffectPrim  *power_prim; /**< Streak block shared by the power lines. */
+    CPowerLine        *power;      /**< Power lines. */
+    s32                power_num;  /**< Number of power lines. */
+    s32                power_next; /**< Power line handed out next. */
+    BattleEffectPrim  *dead_prim;  /**< Fleck block shared by the death clouds. */
+    CDeadEffect       *dead;       /**< Death clouds. */
+    s32                dead_num;   /**< Number of death clouds. */
+    s32                dead_next;  /**< Death cloud handed out next. */
+    CCharacter2       *chara;      /**< Pooled characters. */
+    BattleEffectChara *chara_slot; /**< Slot record of each pooled character. */
+    s32                chara_num;  /**< Number of pooled characters. */
 
     /**
      *
@@ -1419,8 +1460,8 @@ STATIC_ASSERT(sizeof(BattleEffectMan) == 0x48);
  */
 class CWeaponElement {
 public:
-    sceVu0FVECTOR *origin;     /**< Point the cloud is drawn around, held by the weapon. */
-    sceVu0FVECTOR  fire_pos;   /**< Point the fire element was started at, which its sparks stay around. */
+    sceVu0FVECTOR *origin;                               /**< Point the cloud is drawn around, held by the weapon. */
+    sceVu0FVECTOR  fire_pos;                             /**< Point the fire element was started at, which its sparks stay around. */
     sceVu0FVECTOR  offset[WEAPON_ELEMENT_SPARK_MAX];     /**< Distance of each spark from the origin. */
     sceVu0FVECTOR  velocity[WEAPON_ELEMENT_SPARK_MAX];   /**< Distance each spark moves per step. */
     float          size[WEAPON_ELEMENT_SPARK_MAX];       /**< Width each spark draws at before it shrinks. */
@@ -1464,7 +1505,7 @@ public:
      * @address 0x1C7040
      * @size 0xC0
      */
-    void Set(sceVu0FVECTOR *origin, float *position, float power, int kind, float spread);
+    void Set(sceVu0FVECTOR *base, float *center, float level, int element_type, float spread);
 
     /**
      *
@@ -1628,7 +1669,7 @@ int CreatSmoothPass(sceVu0FVECTOR *out, sceVu0FVECTOR *ring, int point_num, int 
  * @address 0x1CA400
  * @size 0x270
  */
-float unitRotation(mgCFrame *frame, float target, float divide);
+float unitRotation(mgCFrame *frame, float target, float speed);
 
 /**
  *
@@ -1649,3 +1690,13 @@ int iRand(int limit);
  * @size 0x40
  */
 float fRand(float limit);
+
+/**
+ *
+ * Projects a rotated world-space sprite into four screen-space corners.
+ *
+ * @mangled LocalTransWorldPrimPos__FPA4_iPffff
+ * @address 0x1C0050
+ * @size 0x4AC
+ */
+int LocalTransWorldPrimPos(int (*corners)[4], float *pos, float width, float height, float angle);

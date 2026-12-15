@@ -10,7 +10,9 @@
  */
 
 /**
+ *
  * Limits of the MIDI ports the sound driver addresses.
+ *
  */
 // clang-format off
 enum MidiPortLimit {
@@ -20,20 +22,26 @@ enum MidiPortLimit {
     MIDI_PORT_SEQ_MAX    = 10, /**< Number of sequence slots one port holds. */
     MIDI_MSIN_PORT_COUNT = 9,  /**< Number of ports fed through the MIDI stream input module. */
 };
+
 // clang-format on
 
 /**
+ *
  * Directions a port's banks are laid out in sound processor memory.
+ *
  */
 // clang-format off
 enum SpuAllocDirection {
     SPU_ALLOC_UPWARD   = 0, /**< Each bank body goes at the port's next address, which then moves past it. */
     SPU_ALLOC_DOWNWARD = 1, /**< Each bank body goes just below the port's next address, which then moves down to it. */
 };
+
 // clang-format on
 
 /**
+ *
  * One volume fade the sequencer advances once a frame.
+ *
  */
 struct MIDI_FADE {
     s32   active;        /**< Non-zero while the fade runs. */
@@ -45,26 +53,28 @@ struct MIDI_FADE {
 STATIC_ASSERT(sizeof(MIDI_FADE) == 0x10);
 
 /**
+ *
  * What the sound driver holds for one MIDI port: the banks loaded into the
  * sound processor for it, the sequences loaded beside them, the ports that
  * share its memory, and its fades.
+ *
  */
 struct MIDI_PORT {
     s32       unk_00;
-    u8        spu_direction;                     /**< Direction the port's banks are laid out in, a SpuAllocDirection. */
-    s32       linked_port;                       /**< Port that is given every bank this port loads, or -1. */
+    u8        spu_direction;                      /**< Direction the port's banks are laid out in, a SpuAllocDirection. */
+    s32       linked_port;                        /**< Port that is given every bank this port loads, or -1. */
     s32       dependent_port[MIDI_PORT_BANK_MAX]; /**< Ports placed at this port's sound processor address, reset when it loads or is deleted. */
-    s32       dependent_port_count;              /**< Number of entries in dependent_port. */
-    void     *bank[MIDI_PORT_BANK_MAX];          /**< IOP address of each loaded bank header. */
-    s32       bank_count;                        /**< Number of banks loaded. */
-    s32       spu_address;                       /**< Sound processor address the port's first bank body loads to. */
-    s32       unk_98;
-    s32       spu_next_address;                  /**< Sound processor address the port's next bank body loads at. */
-    void     *sequence[MIDI_PORT_SEQ_MAX];       /**< IOP address of each loaded sequence. */
-    void     *resident_sequence;                 /**< IOP address of the sequence the sequencer is given for the port, kept when the port is deleted. */
+    s32       dependent_port_count;               /**< Number of entries in dependent_port. */
+    void     *bank[MIDI_PORT_BANK_MAX];           /**< IOP address of each loaded bank header. */
+    s32       bank_count;                         /**< Number of banks loaded. */
+    s32       spu_address;                        /**< Sound processor address the port's first bank body loads to. */
+    s32       ezmidi_param;                       /**< Value sent with the port's EZMIDI 0xA0 message after a bank loads. */
+    s32       spu_next_address;                   /**< Sound processor address the port's next bank body loads at. */
+    void     *sequence[MIDI_PORT_SEQ_MAX];        /**< IOP address of each loaded sequence. */
+    void     *resident_sequence;                  /**< IOP address of the sequence the sequencer is given for the port, kept when the port is deleted. */
     s32       unk_CC[MIDI_PORT_SEQ_MAX];
-    s32       sequence_count;                    /**< Number of sequences loaded. */
-    MIDI_FADE fade[2];                           /**< The port's two volume fades. */
+    s32       sequence_count; /**< Number of sequences loaded. */
+    MIDI_FADE fade[2];        /**< The port's two volume fades. */
     s32       unk_118;
     s32       unk_11C;
     s32       unk_120;
@@ -73,7 +83,9 @@ struct MIDI_PORT {
 STATIC_ASSERT(sizeof(MIDI_PORT) == 0x124);
 
 /**
+ *
  * What the sound driver holds for the sequencer, one record per port.
+ *
  */
 struct MIDI_STATE {
     MIDI_PORT port[MIDI_PORT_COUNT]; /**< State of each port. */
@@ -82,9 +94,11 @@ struct MIDI_STATE {
 STATIC_ASSERT(sizeof(MIDI_STATE) == 0x1240);
 
 /**
+ *
  * The bank a load hands to the sequencer: its number within the port, where
  * its header and body sit in IOP memory and where the body goes in the sound
  * processor.
+ *
  */
 struct MIDI_BANK {
     s32   bank_no;     /**< Index of the bank within the port's banks. */
@@ -98,8 +112,10 @@ struct MIDI_BANK {
 STATIC_ASSERT(sizeof(MIDI_BANK) == 0x44);
 
 /**
+ *
  * One buffer of MIDI messages queued for the MIDI stream input module,
  * copied across to the IOP once a frame.
+ *
  */
 struct MSIN_BUFFER {
     s32 size;            /**< Size of the buffer in bytes. */
@@ -110,7 +126,9 @@ struct MSIN_BUFFER {
 STATIC_ASSERT(sizeof(MSIN_BUFFER) == 0x200);
 
 /**
+ *
  * Names sent to the stream server when opening an audio file in a pack.
+ *
  */
 struct STREAM_PACK_REQUEST {
     char name[52];      /**< Name of the audio file within the pack. */
@@ -120,12 +138,15 @@ struct STREAM_PACK_REQUEST {
 STATIC_ASSERT(sizeof(STREAM_PACK_REQUEST) == 0x40);
 
 /**
+ *
  * The sound driver the whole game plays through. It holds nothing of its
  * own: every call reaches the sound processor or an IOP server behind it.
+ *
  */
 class CSound {
 public:
     /**
+     *
      * Silences every voice of one sound processor core.
      *
      * @mangled StopVoice__6CSoundFi
@@ -135,6 +156,7 @@ public:
     void StopVoice(int core);
 
     /**
+     *
      * Routes the sound processor's inputs into reverberation, or keeps them
      * out of it.
      *
@@ -145,6 +167,7 @@ public:
     void SndInReverb(bool enable);
 
     /**
+     *
      * Sets the reverberation mode and depth of one sound processor core.
      *
      * @mangled SetReverb__6CSoundFiii
@@ -154,16 +177,18 @@ public:
     void SetReverb(int core, int mode, int depth);
 
     /**
+     *
      * Starts the sound processor, the EZMIDI and EZBGM servers and the MIDI
      * stream input module, and sets every port to its starting layout.
      *
      * @mangled Init__6CSoundFiiii
      * @address 0x18A410
-     * @size 0x780
+     * @size 0x77C
      */
     int Init(int mode0, int mode1, int depth0, int depth1);
 
     /**
+     *
      * Stops every port, frees the IOP memory its banks and sequences hold
      * and releases the bank staging area.
      *
@@ -174,6 +199,7 @@ public:
     int Exit();
 
     /**
+     *
      * Stops a port and the ports linked to and dependent on it, and frees
      * the sequences they hold beyond the resident one.
      *
@@ -184,6 +210,7 @@ public:
     void DEL_PORT(int port);
 
     /**
+     *
      * Starts one of a port's loaded sequences playing at a volume.
      *
      * @mangled SQ_Play__6CSoundFiii
@@ -193,6 +220,7 @@ public:
     void SQ_Play(int port, int seq_no, int volume);
 
     /**
+     *
      * Starts a port's sequence again.
      *
      * @mangled SQ_RePlay__6CSoundFi
@@ -202,6 +230,7 @@ public:
     void SQ_RePlay(int port);
 
     /**
+     *
      * Plays one sound effect note on a port with every parameter given.
      *
      * @mangled SE_Play__6CSoundFiiiiiiiii
@@ -211,6 +240,7 @@ public:
     void SE_Play(int port, int bank, int program, int key, int pan, int velocity, int volume, int pitch, int id);
 
     /**
+     *
      * Sets the volume of a sounding effect note.
      *
      * @mangled SE_SetVol__6CSoundFiiiiii
@@ -220,6 +250,7 @@ public:
     void SE_SetVol(int port, int bank, int program, int key, int volume, int id);
 
     /**
+     *
      * Sets the stereo position of a sounding effect note.
      *
      * @mangled SE_SetPan__6CSoundFiiiiii
@@ -229,6 +260,7 @@ public:
     void SE_SetPan(int port, int bank, int program, int key, int pan, int id);
 
     /**
+     *
      * Stops a sounding effect note.
      *
      * @mangled SE_Stop__6CSoundFiiiii
@@ -238,6 +270,7 @@ public:
     void SE_Stop(int port, int bank, int program, int key, int id);
 
     /**
+     *
      * Advances the ports' fades and sends the queued MIDI stream input
      * messages to the IOP, once a frame.
      *
@@ -248,6 +281,7 @@ public:
     void Step();
 
     /**
+     *
      * Stops a port's sequence.
      *
      * @mangled Stop__6CSoundFi
@@ -257,6 +291,7 @@ public:
     void Stop(int port);
 
     /**
+     *
      * Sets a port's sequence volume, out of 256.
      *
      * @mangled SetVol__6CSoundFii
@@ -266,6 +301,7 @@ public:
     void SetVol(int port, int volume);
 
     /**
+     *
      * Chooses between stereo and monaural output.
      *
      * @mangled SetStereoMode__6CSoundFi
@@ -275,6 +311,7 @@ public:
     void SetStereoMode(int mode);
 
     /**
+     *
      * Sets the master volume of one sound processor core.
      *
      * @mangled SetMasterVol__6CSoundFii
@@ -284,6 +321,7 @@ public:
     void SetMasterVol(int core, int volume);
 
     /**
+     *
      * Loads a port's first bank, replacing the banks and sequences it
      * held.
      *
@@ -294,6 +332,7 @@ public:
     void LoadHdBd(int port, int hd, int hd_size, int bd, int bd_size);
 
     /**
+     *
      * Loads a port's first bank into the sound processor, replacing the
      * banks and sequences it and its linked port held, and places its
      * dependent ports after it.
@@ -305,6 +344,7 @@ public:
     void LoadHdBd2(int port, int hd, int hd_size, int bd, int bd_size);
 
     /**
+     *
      * Loads one more bank for a port into the sound processor, after the
      * banks it already holds.
      *
@@ -315,6 +355,7 @@ public:
     int LoadHdBdAdd(int port, int hd, int hd_size, int bd, int bd_size);
 
     /**
+     *
      * Copies one sequence into IOP memory and adds it to a port's
      * sequences.
      *
@@ -325,6 +366,7 @@ public:
     int LoadSeq(int port, int address, int size);
 
     /**
+     *
      * Sets the pitch bend of a sounding effect note.
      *
      * @mangled SE_SetPitch__6CSoundFiiiiii
@@ -334,6 +376,7 @@ public:
     void SE_SetPitch(int port, int bank, int program, int key, int pitch, int id);
 
     /**
+     *
      * Opens a streamed audio file on one stream channel.
      *
      * @mangled StreamOpenFast__6CSoundFiPc
@@ -343,6 +386,7 @@ public:
     void StreamOpenFast(int channel, char *name);
 
     /**
+     *
      * Opens a streamed audio file held in a file pack on one stream
      * channel.
      *
@@ -353,6 +397,7 @@ public:
     void StreamOpenFromFPLFast(int channel, char *name, char *pack_name);
 
     /**
+     *
      * Starts a stream channel playing.
      *
      * @mangled StreamPlay__6CSoundFi
@@ -362,6 +407,7 @@ public:
     void StreamPlay(int channel);
 
     /**
+     *
      * Halts a stream channel where it is, by the same request as
      * StreamPause.
      *
@@ -372,6 +418,7 @@ public:
     void StreamStop(int channel);
 
     /**
+     *
      * Stops and closes a stream channel.
      *
      * @mangled StreamClose__6CSoundFi
@@ -381,6 +428,7 @@ public:
     void StreamClose(int channel);
 
     /**
+     *
      * Ends and closes a stream channel.
      *
      * @mangled StreamEND__6CSoundFi
@@ -390,6 +438,7 @@ public:
     void StreamEND(int channel);
 
     /**
+     *
      * Pauses a stream channel.
      *
      * @mangled StreamPause__6CSoundFi
@@ -399,6 +448,7 @@ public:
     void StreamPause(int channel);
 
     /**
+     *
      * Resumes a paused stream channel.
      *
      * @mangled StreamRePlay__6CSoundFi
@@ -408,6 +458,7 @@ public:
     void StreamRePlay(int channel);
 
     /**
+     *
      * Sets the left and right volumes of a stream channel.
      *
      * @mangled StreamSetVol__6CSoundFiii
@@ -417,6 +468,7 @@ public:
     void StreamSetVol(int channel, int left, int right);
 
     /**
+     *
      * Gives the state of a stream channel, without its low twelve bits.
      *
      * @mangled StreamGetState__6CSoundFi
@@ -426,6 +478,7 @@ public:
     int StreamGetState(int channel);
 
     /**
+     *
      * Gives the output level of a stream channel, the left level in the
      * high half and the right in the low half.
      *
@@ -436,6 +489,7 @@ public:
     int StreamGetLevel(int channel);
 
     /**
+     *
      * Readies an opened stream channel, setting it up for its file's mono
      * or stereo layout, and starts it buffering.
      *
@@ -446,6 +500,7 @@ public:
     void StreamStandBy(int channel);
 
     /**
+     *
      * Gives the state of the transfer of a bank body into the sound
      * processor on one channel; zero while it runs.
      *
@@ -456,6 +511,7 @@ public:
     int TransBdState(int channel);
 
     /**
+     *
      * Gives the state of the last request sent to the EZBGM server;
      * non-zero while it runs.
      *
@@ -469,6 +525,7 @@ public:
 STATIC_ASSERT(sizeof(CSound) == 1);
 
 /**
+ *
  * Starts the sound processor and sets the reverberation mode and depth of
  * both of its cores.
  *
@@ -479,6 +536,7 @@ STATIC_ASSERT(sizeof(CSound) == 1);
 void set_spu(int mode0, int mode1, int depth0, int depth1);
 
 /**
+ *
  * Copies a bank header into newly allocated IOP memory and sends the bank
  * body into the sound processor through the staging area, filling gBank.
  *
@@ -489,6 +547,7 @@ void set_spu(int mode0, int mode1, int depth0, int depth1);
 int TransHdBd(int hd, int hd_size, int bd, int bd_size);
 
 /**
+ *
  * IOP memory bank bodies are staged in before they are sent into the sound
  * processor.
  *
@@ -496,3 +555,5 @@ int TransHdBd(int hd, int hd_size, int bd, int bd_size);
  * @size 0x4
  */
 extern void *iop_bd_addr;
+
+extern CSound CSnd;

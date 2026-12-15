@@ -1,0 +1,26 @@
+--!strict
+--- Palm Brinks house interior script that places the player on entry and handles villager dialogue.
+
+local cutscene = require("@lib/event/cutscene")
+local map = require("@lib/event/map")
+local npc = require("@lib/event/npc")
+
+local script: { [any]: (...any) -> ...any } = {}
+
+--- Runs once when the script loads and needs no setup.
+function script.setup() end
+
+--- Places the player at the entrance when the interior is entered.
+function script.default_event()
+	cutscene.noop()
+	event.set_character_position(0, 0.0, 9.0, 171.0)
+	event.set_character_rotation(0, 0, 3.14, 0)
+end
+
+--- Event 200, which map data, a script or the engine runs by number.
+script[200] = map.enter_door
+
+--- Event 1000, which map data, a script or the engine runs by number.
+script[1000] = npc.talk_to_triggered_npc
+
+return script

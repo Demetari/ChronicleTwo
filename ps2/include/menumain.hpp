@@ -4,8 +4,19 @@
 
 #include <libvu0.h>
 
+#include "menucls1.hpp"
+#include "menudraw.hpp"
+#include "menusys.hpp"
+#include "menusystemdata.hpp"
 #include "mg_camera.hpp"
+#include "mg_drawprim.hpp"
 #include "mg_memory.hpp"
+#include "mg_texture.hpp"
+#include "nd_meswin.hpp"
+#include "savedata.hpp"
+#include "savedatadungeon.hpp"
+#include "scenesnd.hpp"
+#include "userdata.hpp"
 
 /**
  * @file
@@ -14,21 +25,16 @@
  * per-frame entry points that run whichever menu mode is active.
  */
 
-class CDC2Mes;
-class CFishAquarium;
-class CMenuItemUse;
-class CMenuKeyFunc;
-class CMenuMoveItem;
-class CMenuPosDataForm;
-class CMenuSystemData;
-class CSaveData;
-class CSaveDataDungeon;
-class CScene;
-class CUserDataManager;
-class ClsMes;
-class mgCDrawPrim;
-class mgCTexture;
-struct SV_CONFIG_OPTION;
+/**
+ * Identifies status flags displayed by the internal menu's debug panel.
+ */
+enum MENU_DEBUG_BIT_CTRL {
+    MENU_DEBUG_BIT_CTRL_NO_MOVE = 0x01,      /**< Displays the movement restriction. */
+    MENU_DEBUG_BIT_CTRL_NO_GEORAMA = 0x02,   /**< Displays the georama restriction. */
+    MENU_DEBUG_BIT_CTRL_NO_FISHING = 0x04,   /**< Displays the fishing restriction. */
+    MENU_DEBUG_BIT_CTRL_ATRA_OFF = 0x08,     /**< Displays the Atra OFF status. */
+    MENU_DEBUG_BIT_CTRL_BOOT_TREEMAP = 0x10, /**< Displays the Boot Treemap status. */
+};
 
 /**
  *
@@ -68,6 +74,7 @@ enum MenuModeID {
     MENU_MODE_SPHIDA_SCORE_VIEW = 29, /**< Spheda score view. */
     MENU_MODE_NUM               = 30, /**< Number of entries in the key and draw function tables. */
 };
+
 // clang-format on
 
 /**
@@ -107,9 +114,10 @@ enum MenuOpenType {
     MENU_OPEN_TITLE_SUBGAME_SAVE      = 27, /**< Mini-game save menu from the title screen. */
     MENU_OPEN_SPHIDA_SCORE_VIEW       = 28, /**< Spheda score view. */
     MENU_OPEN_MAIN_CHARA_BG           = 29, /**< Main character display in a town. */
-    MENU_OPEN_NUM                     = 30, /**< Number of open requests. */
+    MENU_OPEN_GYORACE_LOAD            = 30, /**< Save menu loading a saved game's fish for the fish race, opened from the fish race menu. */
     MENU_OPEN_ITEM_OVER               = 16, /**< Added to a top-menu request when items overflow. */
 };
+
 // clang-format on
 
 /**
@@ -122,7 +130,40 @@ enum MenuLoopType {
     MENU_LOOP_TOWN    = 0, /**< Opened in a town; the world map is offered. */
     MENU_LOOP_DUNGEON = 1, /**< Opened in a dungeon; the floor map is offered. */
 };
+
 // clang-format on
+
+/**
+ *
+ * How the main menu ended, as MENU_INIT_ARG::end_code holds it for the game loop to act on.
+ *
+ */
+// clang-format off
+enum MenuEndCode {
+    MENU_END_NONE              = 0,  /**< Nothing for the game loop to do. */
+    MENU_END_CHARA_CHANGE      = 1,  /**< The active character changed to result[0]. */
+    MENU_END_DNG_MOVE          = 5,  /**< The player chose to leave the dungeon floor; result says where to go. */
+    MENU_END_WORLD_MOVE        = 6,  /**< The player chose a place on the world map; result holds its game loop, map and floor. */
+    MENU_END_ENTER_HOUSE       = 9,  /**< The player entered a house from the removal menu. */
+    MENU_END_LOAD              = 10, /**< A saved game or its fish data was loaded. */
+    MENU_END_FISHING           = 11, /**< A fishing rod is equipped; result holds the rod and bait to fish with. */
+    MENU_END_COSTUME           = 12, /**< The costume screen changed costumes; result[0..2] hold them. */
+    MENU_END_RESIDENT_CHANGE   = 13, /**< The removal menu changed a house's resident. */
+    MENU_END_SPHIDA_START      = 18, /**< A new game of Spheda was started under the name entered. */
+    MENU_END_SUBGAME_LOAD      = 19, /**< Mini-game data was loaded. */
+    MENU_END_CHARA_CHANGE_FADE = 21, /**< The active character changed to result[0] from the main character display, with a cross-fade. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Flags that tell the game loop what else the menu did, as SetMenuEtcFlag adds them.
+ *
+ */
+enum MenuEtcFlag {
+    MENU_ETC_FLAG_CHARA_RELOAD = 0x1, /**< The player character's model was read again, so a running fishing game restarts. */
+};
 
 /**
  *
@@ -136,6 +177,7 @@ enum MenuInterStep {
     MENU_INTER_STEP_CLOSE   = 2,  /**< The menu frame closes before the menu ends. */
     MENU_INTER_STEP_MESSAGE = 13, /**< A message says that the chosen sub-menu cannot be used. */
 };
+
 // clang-format on
 
 /**
@@ -149,6 +191,7 @@ enum MenuInterBGReadStep {
     MENU_INTER_BG_READ_BUSY = 1, /**< The file is being read. */
     MENU_INTER_BG_READ_DONE = 2, /**< The file is in memory, or there is none. */
 };
+
 // clang-format on
 
 /**
@@ -157,26 +200,26 @@ enum MenuInterBGReadStep {
  *
  */
 struct MENU_INIT_ARG {
-    mgCMemory *stack;            /**< Memory whose free stack space the menu builds its work area in. */
-    mgCMemory *chara_stack;      /**< Memory that character models shown by the menu are read into. */
-    mgCMemory *base_chara_stack; /**< Memory holding the party characters' base data. */
-    s16 chara_tex_block;         /**< Texture block of the characters the menu shows. */
-    s16 unk_0E;
-    s32 unk_10;
-    s32 unk_14;
-    CScene *scene;               /**< Scene that the menu opens over. */
-    CUserDataManager *user_data; /**< Player data that the menu shows and changes. */
-    u_int *pack;                 /**< Pack file of menu data loaded by the game loop. */
-    int pack_size;               /**< Size of the pack file in bytes. */
-    int open_type;               /**< What to open. @see MenuOpenType */
-    int tex_block_top;           /**< First texture block the menu may use. */
-    int tex_block_num;           /**< Number of texture blocks the menu may use. */
-    int mes_tex_block;           /**< Texture block of the message font. */
-    int active_chara_no;         /**< Party character that is active. */
-    int end_code;                /**< How the menu ended, for the game loop to act on. */
-    int result[5];               /**< Values that the menu hands back with its end code. */
-    s32 unk_54;
-    int param[16];               /**< Values that an event passes to the menu it opens. */
+    mgCMemory        *stack;            /**< Memory whose free stack space the menu builds its work area in. */
+    mgCMemory        *chara_stack;      /**< Memory that character models shown by the menu are read into. */
+    mgCMemory        *base_chara_stack; /**< Memory holding the party characters' base data. */
+    s16               chara_tex_block;  /**< Texture block of the characters the menu shows. */
+    s16               unk_0E;
+    s32               unk_10;
+    s32               unk_14;
+    CScene           *scene;           /**< Scene that the menu opens over. */
+    CUserDataManager *user_data;       /**< Player data that the menu shows and changes. */
+    u_int            *pack;            /**< Pack file of menu data loaded by the game loop. */
+    int               pack_size;       /**< Size of the pack file in bytes. */
+    int               open_type;       /**< What to open. @see MenuOpenType */
+    int               tex_block_top;   /**< First texture block the menu may use. */
+    int               tex_block_num;   /**< Number of texture blocks the menu may use. */
+    int               mes_tex_block;   /**< Texture block of the message font. */
+    int               active_chara_no; /**< Party character that is active. */
+    int               end_code;        /**< How the menu ended, for the game loop to act on. @see MenuEndCode */
+    int               result[5];       /**< Values that the menu hands back with its end code. */
+    s32               unk_54;
+    int               param[16]; /**< Values that an event passes to the menu it opens. */
 };
 
 STATIC_ASSERT(sizeof(MENU_INIT_ARG) == 0x98);
@@ -187,16 +230,23 @@ STATIC_ASSERT(sizeof(MENU_INIT_ARG) == 0x98);
  *
  */
 struct MENU_DRAW_ENV {
-    mgCCamera camera;           /**< Camera that menu models are viewed through. */
-    u8 unk_70[0x10];
-    sceVu0FVECTOR ref;          /**< Point that the camera looks at. */
-    sceVu0FVECTOR pos;          /**< Position of the camera. */
-    float speed;                /**< Number of steps the camera takes to reach its next position. */
-    float projection;           /**< Projection distance used while the menu draws. */
-    float old_projection;       /**< Projection distance to restore when the menu ends. */
-    s32 unk_AC;
-    sceVu0FVECTOR old_ambient;  /**< Ambient light to restore after menu models are drawn. */
-    sceVu0FVECTOR ambient;      /**< Ambient light that menu models are drawn with. */
+    mgCCamera     camera; /**< Camera that menu models are viewed through. */
+    u8            unk_70[0x10];
+    sceVu0FVECTOR ref;            /**< Point that the camera looks at. */
+    sceVu0FVECTOR pos;            /**< Position of the camera. */
+    float         speed;          /**< Number of steps the camera takes to reach its next position. */
+    float         projection;     /**< Projection distance used while the menu draws. */
+    float         old_projection; /**< Projection distance to restore when the menu ends. */
+    s32           unk_AC;
+    sceVu0FVECTOR old_ambient; /**< Ambient light to restore after menu models are drawn. */
+    sceVu0FVECTOR ambient;     /**< Ambient light that menu models are drawn with. */
+
+    /**
+     *
+     * Creates the menu camera with its initial movement speed.
+     *
+     */
+    MENU_DRAW_ENV() : camera(8.0f) {}
 };
 
 STATIC_ASSERT(sizeof(MENU_DRAW_ENV) == 0xD0);
@@ -207,8 +257,8 @@ STATIC_ASSERT(sizeof(MENU_DRAW_ENV) == 0xD0);
  *
  */
 struct MENU_ETC_INFO {
-    int tex_block;   /**< Texture block of the message font. */
-    mgCTexture *tex; /**< Main menu texture. */
+    int         tex_block; /**< Texture block of the message font. */
+    mgCTexture *tex;       /**< Main menu texture. */
 };
 
 STATIC_ASSERT(sizeof(MENU_ETC_INFO) == 0x8);
@@ -220,15 +270,15 @@ STATIC_ASSERT(sizeof(MENU_ETC_INFO) == 0x8);
  */
 class CMenuInter {
 public:
-    int select_no;    /**< Cursor position among the sub-menu icons; -1 while the menu closes. */
-    int select_num;   /**< Cursor limit that the selection check is given. */
-    int next_mode;    /**< Sub-menu picked and waiting to open, or -1. @see MenuModeID */
-    int *mode_list;   /**< Sub-menus offered, in icon order, ended by -1. @see MenuModeID */
-    s16 step;         /**< Phase of the top menu. @see MenuInterStep */
-    s8 bg_read_step;  /**< Progress of the background read. @see MenuInterBGReadStep */
-    s8 bg_read_wait;  /**< Frames to wait before the background read starts. */
-    s8 cursor_jump;   /**< Non-zero moves the cursor straight to its new icon instead of sliding. */
-    u8 help_update;   /**< Non-zero rewrites the help message for the icon under the cursor. */
+    int  select_no;    /**< Cursor position among the sub-menu icons; -1 while the menu closes. */
+    int  select_num;   /**< Cursor limit that the selection check is given. */
+    int  next_mode;    /**< Sub-menu picked and waiting to open, or -1. @see MenuModeID */
+    int *mode_list;    /**< Sub-menus offered, in icon order, ended by -1. @see MenuModeID */
+    s16  step;         /**< Phase of the top menu. @see MenuInterStep */
+    s8   bg_read_step; /**< Progress of the background read. @see MenuInterBGReadStep */
+    s8   bg_read_wait; /**< Frames to wait before the background read starts. */
+    s8   cursor_jump;  /**< Non-zero moves the cursor straight to its new icon instead of sliding. */
+    u8   help_update;  /**< Non-zero rewrites the help message for the icon under the cursor. */
 
     /**
      *
@@ -268,7 +318,7 @@ public:
      * @address 0x238540
      * @size 0x160
      */
-    int ReadBGTexture(int mode, int restart);
+    int ReadBGTexture(int bg_no, int restart);
 };
 
 STATIC_ASSERT(sizeof(CMenuInter) == 0x18);
@@ -281,7 +331,7 @@ STATIC_ASSERT(sizeof(CMenuInter) == 0x18);
  * @address 0x234C80
  * @size 0x10
  */
-void MenuScreenBlackBeltSet(int flag);
+void MenuScreenBlackBeltSet(int show);
 
 /**
  *
@@ -321,7 +371,7 @@ CSaveDataDungeon *menu_GetSaveDataDungeon();
  * @address 0x234D10
  * @size 0x30
  */
-void *menu_GetBattleAreaScene();
+DNG_BATTLE_AREA *menu_GetBattleAreaScene();
 
 /**
  *
@@ -351,7 +401,7 @@ int CheckBitFlagMenu(int flag_no);
  * @address 0x234DC0
  * @size 0x50
  */
-short CheckShortFlagMenu(int flag_no);
+int CheckShortFlagMenu(int flag_no);
 
 /**
  *
@@ -421,7 +471,7 @@ void MenuMainImageDataEnter(int tex_block);
  * @address 0x234F30
  * @size 0x10
  */
-void SetMenuFrameRate(int rate);
+void SetMenuFrameRate(int value);
 
 /**
  *
@@ -431,7 +481,7 @@ void SetMenuFrameRate(int rate);
  * @address 0x234F40
  * @size 0xB0
  */
-void SetMenuKeyCtrlEnv(int env);
+void SetMenuKeyCtrlEnv(int layout);
 
 /**
  *
@@ -491,7 +541,7 @@ void MenuMainDraw();
  * @address 0x236620
  * @size 0x200
  */
-int NextMenuInit(int mode, mgCMemory *stack, int *tex_blocks);
+int NextMenuInit(int menu, mgCMemory *memory, int *args);
 
 /**
  *
@@ -501,7 +551,7 @@ int NextMenuInit(int mode, mgCMemory *stack, int *tex_blocks);
  * @address 0x236820
  * @size 0x50
  */
-void MenuCamInit(float speed);
+void MenuCamInit(float roll);
 
 /**
  *
@@ -511,7 +561,7 @@ void MenuCamInit(float speed);
  * @address 0x236970
  * @size 0x70
  */
-char *GetMenuCfgFileName(int cfg_no, int unused);
+char *GetMenuCfgFileName(int index, int unused);
 
 /**
  *
@@ -531,7 +581,7 @@ short *GetMenuMainMessageBuffer();
  * @address 0x236A10
  * @size 0x20
  */
-u_int *GetMenuMainIMGPtr();
+u_char *GetMenuMainIMGPtr();
 
 /**
  *
@@ -541,7 +591,7 @@ u_int *GetMenuMainIMGPtr();
  * @address 0x236A30
  * @size 0x20
  */
-u_int *GetMenuMainPosCfgBuffer(int *size);
+char *GetMenuMainPosCfgBuffer(int *size);
 
 /**
  *
@@ -571,7 +621,7 @@ int *GetCommonMenuModeID();
  * @address 0x236B20
  * @size 0x50
  */
-bool CursorSaveOptionState();
+int CursorSaveOptionState();
 
 /**
  *
@@ -581,7 +631,7 @@ bool CursorSaveOptionState();
  * @address 0x236B70
  * @size 0x50
  */
-void ReturnMenuIntern(int out);
+void ReturnMenuIntern(int index);
 
 /**
  *
@@ -601,7 +651,7 @@ void MenuAreaBoardNameStep();
  * @address 0x237B10
  * @size 0x130
  */
-void MenuCommonBaseDataEnter(mgCMemory *stack, u_int *pack, int pack_size, int tex_block);
+void MenuCommonBaseDataEnter(mgCMemory *pallet_memory, u_int *pack, int pack_size, int tex_block);
 
 /**
  *
@@ -641,7 +691,7 @@ int CopyActiveIconTexture(mgCTexture **tex, int chara_no, u_int *unused);
  * @address 0x2392F0
  * @size 0x180
  */
-void BookshelfMessageMake(ClsMes *mes, int mes_offset, int item_no, int monster_no);
+void BookshelfMessageMake(ClsMes *mes, int base_window, int item_no, int monster_no);
 
 /** Scene that the menu opens over. */
 extern CScene *MenuMainScene;
@@ -717,3 +767,10 @@ extern mgCMemory MenuSoundBuffer;
 
 /** Arguments the main menu uses when a game loop passes none. */
 extern MENU_INIT_ARG MenuArg;
+
+/**
+ *
+ * Saved position of the active character while the menu preview is open.
+ *
+ */
+extern float menu_old_chara_position[4];

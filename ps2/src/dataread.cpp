@@ -1,34 +1,121 @@
 #include "common.h"
+
+#include <eekernel.h>
+#include <libcdvd.h>
+#include <sifdev.h>
+
+#include <cstdio>
+#include <cstring>
+
 #include "dataread.hpp"
 #include "filesocket.hpp"
 #include "hddinstall.hpp"
 #include "mglib.hpp"
-#include <eekernel.h>
-#include <libcdvd.h>
-#include <sifdev.h>
-#include <cstdio>
-#include <cstring>
 
+/**
+ *
+ * Root directory restored when changing the file device or current directory.
+ *
+ */
 static char TopDir[256] = "";
-static char CurrentDir[256] = "";
-static int  DefaultFileDev = FILE_DEV_CDROM;
 
+/**
+ *
+ * Directory prepended to file names without an explicit device prefix.
+ *
+ */
+static char CurrentDir__2[256] = "";
+
+/**
+ *
+ * Device selected for file names without a device prefix.
+ *
+ */
+static int DefaultFileDev = FILE_DEV_CDROM;
+
+/**
+ *
+ * Number of file records loaded from DATA.HD4.
+ *
+ */
 static int header_num;
+
+/**
+ *
+ * Logical sector at which DATA.DAT begins on the disc.
+ *
+ */
 static int data_sector;
+
+/**
+ *
+ * Callback receiving failed hard-disk file operation results.
+ *
+ */
 static int (*error_cb)(int);
+
+/**
+ *
+ * Vsync count at which the background-read queue was last stepped.
+ *
+ */
 static int old_vsync;
+
+/**
+ *
+ * Background-read steps elapsed since the current request was issued.
+ *
+ */
 static int start_vsync;
 
-static u_char       header_buff[0x50000];
-static BG_READ_INFO bg_read_info[32];
-static FILE_CACHE   FileCache[16];
+/**
+ *
+ * Loaded DATA.HD4 records and their file-name text.
+ *
+ */
+static u_char header_buff[0x50000];
 
-#ifdef NONMATCHING
-static u_int     *packfile_buff;
+/**
+ *
+ * Background file-read request slots.
+ *
+ */
+static BG_READ_INFO bg_read_info[BG_READ_MAX];
+
+/**
+ *
+ * File names, addresses, and pending uses held by the cache.
+ *
+ */
+static FILE_CACHE FileCache[FILE_CACHE_MAX];
+
+/**
+ *
+ * Pack-file buffer cleared when initializing the disc file index.
+ *
+ */
+static u_int *packfile_buff;
+
+/**
+ *
+ * Aligned base address of the file-cache memory region.
+ *
+ */
 static u_long128 *CacheAddress;
+
+/**
+ *
+ * Next quadword address used to allocate a cached file.
+ *
+ */
 static u_long128 *NowCacheAddress;
-static int        FileCacheType;
-#endif
+
+/**
+ *
+ * Direction in which the cache allocates file data.
+ *
+ */
+static int FileCacheType;
 
 static DATA_HEADER *SearchFile(char *name);
 static int          GetDevType(char *path, char *out_name);
@@ -40,13 +127,12 @@ static FILE_CACHE  *GetNewFileCache();
 static int          EntryFileCache(char *path, u_long128 *address, int size);
 static FILE_CACHE  *SearchFileCache(char *path);
 
-// Code (.text)
 int size_to_sector(int size) {
     int sectors;
 
-    sectors = size / 2048;
+    sectors = size / DATAREAD_SECTOR_SIZE;
 
-    if (size % 2048) {
+    if (size % DATAREAD_SECTOR_SIZE) {
         sectors++;
     }
 
@@ -72,7 +158,7 @@ int ChangeHddFile() {
 
     DefaultFileDev = FILE_DEV_HDD;
     strcpy(TopDir, "/");
-    strcpy(CurrentDir, "/");
+    strcpy(CurrentDir__2, "/");
     return 1;
 }
 
@@ -84,7 +170,7 @@ int ChangeDefaultFile() {
     UmountHDDFileSystem();
     DefaultFileDev = FILE_DEV_CDROM;
     strcpy(TopDir, "");
-    strcpy(CurrentDir, "");
+    strcpy(CurrentDir__2, "");
     return 1;
 }
 
@@ -98,32 +184,34 @@ void SetCurrentDir(char *dir) {
             dir++;
         }
 
-        strcpy(CurrentDir, dir);
+        strcpy(CurrentDir__2, dir);
         return;
     }
 
-    strcpy(CurrentDir, TopDir);
+    strcpy(CurrentDir__2, TopDir);
 }
 
 void GetCurrentDir(char *out_dir) {
-    strcpy(out_dir, CurrentDir);
+    strcpy(out_dir, CurrentDir__2);
 }
 
 void ChangeDir(char *dir) {
-    strcpy(CurrentDir, TopDir);
+    strcpy(CurrentDir__2, TopDir);
 
     if (dir) {
         if (*dir == '/') {
             dir++;
         }
 
-        strcat(CurrentDir, dir);
+        strcat(CurrentDir__2, dir);
     }
 }
 
 /**
+ *
  * Finds a file's record in the DATA.DAT index
  * by name, or null when it is not there.
+ *
  */
 static DATA_HEADER *SearchFile(char *name) {
     DATA_HEADER *header;
@@ -137,184 +225,167 @@ static DATA_HEADER *SearchFile(char *name) {
         }
     }
 
-    return 0;
+    return NULL;
 }
 
 void InitReadBG() {
-    int i;
-
-    for (i = 0; i < 32; i++) {
-        bg_read_info[i].busy = false;
+    for (int i = 0; i < BG_READ_MAX; i++) {
+        bg_read_info[i].busy = 0;
     }
 
     start_vsync = 0;
     old_vsync = -1;
 }
 
-#ifdef NONMATCHING
 int LoadFileBG(char *name, u_long128 *buffer, int *out_size) {
-    BG_READ_INFO *info;
-    DATA_HEADER  *header;
-    int           dev;
+    int           loaded_size;
+    int           device;
     int           i;
-    int           size;
-    char          file_name[256];
+    BG_READ_INFO *info;
+    DATA_HEADER  *file;
 
-    if (out_size) {
+    if (out_size != NULL) {
         *out_size = 0;
     }
 
-    if (!name) {
-        return 0;
+    if (name == NULL) {
+        return false;
     }
 
-    if (*name == 0) {
-        return 0;
+    if (*name == '\0') {
+        return false;
     }
 
-    char path[256] = "";
+    char full_path[256] = "";
+    char rest[256];
 
-    strcpy(path, CurrentDir);
-    strcat(path, name);
-    dev = GetDevType(name, file_name);
+    strcpy(full_path, CurrentDir__2);
+    strcat(full_path, name);
+    device = GetDevType(name, rest);
 
-    if (dev == FILE_DEV_DEFAULT) {
-        dev = DefaultFileDev;
+    if (device == FILE_DEV_DEFAULT) {
+        device = DefaultFileDev;
     }
 
-    info = bg_read_info;
-
-    for (i = 0; i < 32; i++, info++) {
+    for (i = 0, info = bg_read_info; i < BG_READ_MAX; i++, info++) {
         if (!info->busy) {
             break;
         }
     }
 
-    if (i == 32) {
-        return 0;
+    if (i == BG_READ_MAX) {
+        return false;
     }
 
-    if (dev == FILE_DEV_CDROM) {
-        header = SearchFile(path);
+    if (device == FILE_DEV_CDROM) {
+        file = SearchFile(full_path);
 
-        if (!header) {
-            return 0;
+        if (file == NULL) {
+            return false;
         }
 
-        strcpy(info->name, path);
+        strcpy(info->name, full_path);
         info->busy = true;
         info->dev = FILE_DEV_CDROM;
-        info->issued = 0;
-        info->done = 0;
+        info->issued = false;
+        info->done = false;
         info->buffer = buffer;
-        info->size = header->size;
+        info->size = file->size;
 
-        if (out_size) {
-            *out_size = header->size;
+        if (out_size != NULL) {
+            *out_size = file->size;
         }
 
-        info->sector = header->sector + data_sector;
-        info->sectors = size_to_sector(header->size);
-        return 1;
+        info->fd = file->sector + data_sector;
+        info->sectors = size_to_sector(file->size);
+        return true;
     }
 
-    strcpy(info->name, path);
+    strcpy(info->name, full_path);
     info->busy = true;
-    info->dev = dev;
-    info->issued = 0;
-    info->done = 0;
+    info->dev = device;
+    info->issued = false;
+    info->done = false;
     info->buffer = buffer;
 
-    // A cached file is copied at once, so its read is queued as already finished.
-    if (SearchFileCache(name, &size)) {
-        info->fd = LoadFile2(name, buffer, &size, LOAD_FILE_READ);
-        info->size = size;
+    if (SearchFileCache(name, &loaded_size) != NULL) {
+        info->fd = LoadFile2(name, buffer, &loaded_size, LOAD_FILE_READ);
+        info->size = loaded_size;
 
-        if (!info->fd) {
+        if (info->fd == 0) {
             info->busy = false;
-            return 0;
+            return false;
         }
 
-        info->issued = 1;
-        info->done = 1;
+        info->issued = true;
+        info->done = true;
 
-        if (out_size) {
-            *out_size = size;
+        if (out_size != NULL) {
+            *out_size = loaded_size;
         }
 
-        return 1;
+        return true;
     }
 
-    // The network socket has no asynchronous read, so the file is read at once.
-    if (dev == FILE_DEV_NET) {
-        info->fd = LoadFile2(name, buffer, &size, LOAD_FILE_READ);
-        info->size = size;
+    if (device == FILE_DEV_NET) {
+        info->fd = LoadFile2(name, buffer, &loaded_size, LOAD_FILE_READ);
+        info->size = loaded_size;
         info->busy = true;
-        info->issued = 1;
-        info->done = 1;
+        info->issued = true;
+        info->done = true;
 
-        if (out_size) {
-            *out_size = size;
+        if (out_size != NULL) {
+            *out_size = loaded_size;
         }
 
-        return 1;
+        return true;
     }
 
-    info->fd = LoadFile2(name, buffer, &size, LOAD_FILE_OPEN);
-    info->size = size;
+    info->fd = LoadFile2(name, buffer, &loaded_size, LOAD_FILE_OPEN);
+    info->size = loaded_size;
 
     if (info->fd < 0) {
         info->busy = false;
-        info->issued = 0;
-        info->done = 0;
-        return 0;
+        info->issued = false;
+        info->done = false;
+        return false;
     }
 
-    info->issued = 0;
-    info->done = 0;
+    info->issued = false;
+    info->done = false;
 
-    if (out_size) {
-        *out_size = size;
+    if (out_size != NULL) {
+        *out_size = loaded_size;
     }
 
-    return 1;
+    return true;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", LoadFileBG__FPcP1Pi);
-#endif
 
-#ifdef NONMATCHING
 BG_READ_INFO *GetReadBGFile(char *name) {
-    BG_READ_INFO *info;
     int           i;
+    BG_READ_INFO *info = bg_read_info;
 
-    info = bg_read_info;
-
-    for (i = 0; i < 32; i++, info++) {
+    for (i = 0; i < BG_READ_MAX; i++, info++) {
         if (info->busy && strcasecmp(name, info->name) == 0) {
             return info;
         }
     }
 
-    return 0;
+    return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", GetReadBGFile__FPc);
-#endif
 
 BG_READ_INFO *GetReadBGFile(int index) {
-    if (index < 0 || index >= 32) {
-        return 0;
+    if (index < 0 || index >= BG_READ_MAX) {
+        return NULL;
     }
 
-    return bg_read_info[index].busy ? &bg_read_info[index] : 0;
+    return bg_read_info[index].busy ? &bg_read_info[index] : NULL;
 }
 
 void StartReadBG() {
     InitReadBG();
 }
 
-#ifdef NONMATCHING
 void ReadBG() {
     BG_READ_INFO *info;
     sceCdRMode    mode;
@@ -335,32 +406,34 @@ void ReadBG() {
     mode.datapattern = 0;
     info = bg_read_info;
 
-    for (i = 0; i < 32; i++, info++) {
+    for (i = 0; i < BG_READ_MAX; i++, info++) {
         if (info->busy) {
-            if (info->issued != 0 && info->done == 0) {
+            if (info->issued && !info->done) {
                 break;
             }
 
-            if (info->issued == 0 && info->done == 0) {
+            if (!info->issued && !info->done) {
                 break;
             }
         }
     }
 
-    if (i == 32) {
+    if (i == BG_READ_MAX) {
         return;
     }
 
-    if (info->issued == 0) {
+    if (!info->issued) {
         start_vsync = 0;
 
         if (info->dev == FILE_DEV_CDROM) {
             info->issued = sceCdRead(info->sector, info->sectors, info->buffer, &mode);
         } else {
-            info->issued = 1;
+            info->issued = true;
             sceRead(info->fd, info->buffer, info->size);
         }
-    } else if (info->issued != 0) {
+
+        return;
+    } else if (info->issued) {
         if (info->dev == FILE_DEV_CDROM) {
             if (sceCdSync(1)) {
                 return;
@@ -368,51 +441,39 @@ void ReadBG() {
 
             if (sceCdGetError()) {
                 printf("error at %s\n", info->name);
-                info->issued = 0;
+                info->issued = false;
                 return;
             }
 
             printf("LoadBG %s\n", info->name);
-            info->done = 1;
+            info->done = true;
         } else {
             sceIoctl(info->fd, SCE_FS_EXECUTING, &status);
 
             if (status == 0) {
                 sceClose(info->fd);
-                info->done = 1;
+                info->done = true;
             }
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", ReadBG__Fv);
-#endif
 
-#ifdef NONMATCHING
 int ReadBGSync() {
-    BG_READ_INFO *info;
-    int           i;
-
     ReadBG();
-    info = bg_read_info;
+    int           i = 0;
+    BG_READ_INFO *info = bg_read_info;
 
-    for (i = 0; i < 32; i++, info++) {
-        if (info->busy) {
-            if (info->issued == 0) {
-                break;
-            }
-
-            if (info->done == 0) {
-                break;
-            }
+    do {
+        if (info->busy && (!info->issued || !info->done)) {
+            break;
         }
-    }
 
-    return i != 32;
+        i++;
+        info++;
+    } while (i < BG_READ_MAX);
+
+    return (i == BG_READ_MAX) ^ 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", ReadBGSync__Fv);
-#endif
 
 void BreakReadBG() {
     BG_READ_INFO *info;
@@ -425,103 +486,109 @@ void BreakReadBG() {
     sceCdBreak();
     info = bg_read_info;
 
-    for (i = 0; i < 32; i++, info++) {
+    for (i = 0; i < BG_READ_MAX; i++, info++) {
         if (info->busy && info->dev != FILE_DEV_CDROM) {
             sceClose(info->fd);
-            info->done = 1;
+            info->done = true;
         }
     }
 
     InitReadBG();
 }
 
-#ifdef NONMATCHING
 void InitCDFile() {
-    sceCdlFILE   file;
-    int          fd;
-    int          size;
-    DATA_HEADER *records;
-    int          i;
+    sceCdlFILE file;
+    int        fd;
+    int        header_size;
+    uptr       base;
+    int        i;
+    int        offset;
+    char      *name;
+    s8         c;
+    packfile_buff = NULL;
 
-    packfile_buff = 0;
-
-    while (1) {
-        if (sceCdSearchFile(&file, "\\DATA.DAT;1")) {
-            sceCdSync(0);
-
-            if (sceCdGetError() == 0) {
-                break;
+    do {
+        if (sceCdSearchFile(&file, "\\DATA.DAT;1") == 0) {
+            while (sceCdSearchFile(&file, "\\DATA.DAT;1") == 0) {
             }
         }
-    }
+
+        sceCdSync(0);
+    } while (sceCdGetError() != 0);
 
     data_sector = file.lsn;
     fd = sceOpen("cdrom0:\\DATA.HD4;1", SCE_RDONLY);
 
     if (fd < 0) {
         printf("File open error \"\"\n \n \n");
-        Exit(0);
+        Exit__2(0);
     }
 
-    size = sceLseek(fd, 0, SCE_SEEK_END);
+    header_size = sceLseek(fd, 0, SCE_SEEK_END);
     sceLseek(fd, 0, SCE_SEEK_SET);
-    sceRead(fd, header_buff, size);
+    sceRead(fd, header_buff, header_size);
     sceClose(fd);
-    printf("head size = %d/%d\n", size, sizeof(header_buff));
-    records = (DATA_HEADER *) header_buff;
-    // The names follow the last record, so the first name's offset counts the records.
-    header_num = records->name_offset / (int) sizeof(DATA_HEADER);
+    printf("head size = %d/%d\n", header_size, sizeof(header_buff));
+    base = (uptr) header_buff;
+    i = 0;
+    offset = 0;
+    header_num = *(u32 *) base / sizeof(DATA_HEADER);
 
-    for (i = 0; i < header_num; i++) {
-        char *cursor;
-        char  ch;
+    while (i < header_num) {
+        DATA_HEADER *entry = (DATA_HEADER *) (base + offset);
+        entry->name += base;
+        name = entry->name;
 
-        records[i].name = (char *) &header_buff[records[i].name_offset];
-
-        for (cursor = records[i].name; (ch = *cursor) != 0; cursor++) {
-            if (ch == '\\') {
-                *cursor = '/';
+        while ((c = *name) != 0) {
+            if (c == '\\') {
+                *name = '/';
             }
+
+            name++;
         }
+
+        offset += sizeof(DATA_HEADER);
+        i++;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", InitCDFile__Fv);
-#endif
 
-#ifdef NONMATCHING
 /**
+ *
  * Identifies the device a path names with its prefix and copies the path
  * without the prefix; a single-letter drive is left to the default device.
+ *
  */
 static int GetDevType(char *path, char *out_name) {
-    char *cursor;
-    char *device_end;
-    char  device[64];
+    char  device[0x40];
+    char *scan;
+    char *out;
 
     if (path[1] == ':') {
         strcpy(out_name, path);
         return FILE_DEV_DEFAULT;
     }
 
-    cursor = path;
-    device_end = device;
+    scan = path;
+    out = device;
 
-    while (*cursor != 0) {
-        *device_end = *cursor;
-        device_end++;
-
-        if (*cursor == ':') {
+    for (;;) {
+        if (*scan == '\0') {
             break;
         }
 
-        cursor++;
+        *out++ = *scan;
+
+        if (*scan == ':') {
+            break;
+        }
+
+        scan++;
     }
 
-    *device_end = 0;
+    *out = '\0';
 
-    if (*cursor != 0) {
-        strcpy(out_name, cursor + 1);
+    if (*scan != '\0') {
+        strcpy(out_name, &scan[1]);
     } else {
         strcpy(out_name, path);
     }
@@ -542,24 +609,19 @@ static int GetDevType(char *path, char *out_name) {
         return FILE_DEV_NET;
     }
 
-    if (strcmp(device, "psf0:") == 0) {
-        return FILE_DEV_HDD;
-    }
-
-    return FILE_DEV_DEFAULT;
+    return strcmp(device, "psf0:") == 0 ? FILE_DEV_HDD : FILE_DEV_DEFAULT;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", GetDevType__FPcPc);
-#endif
 
 /**
+ *
  * Converts the upper-case letters of a string
  * to lower case in place.
+ *
  */
 static void ConvStr(char *text) {
     char ch;
 
-    while ((ch = *text) != 0) {
+    while ((ch = *text) != '\0') {
         if (ch >= 'A' && ch <= 'Z') {
             *text += 'a' - 'A';
         }
@@ -569,66 +631,62 @@ static void ConvStr(char *text) {
 }
 
 /**
+ *
  * Builds the path a file is opened by on its device, with the device's
  * prefix and the current directory; returns the device.
+ *
  */
 static int GetFullPath(char *path, char *out_path) {
-    int  dev;
-    int  has_device;
-    char name[256];
+    char rest[256];
+    int  device = GetDevType(path, rest);
+    int  has_device = false;
 
-    dev = GetDevType(path, name);
-    has_device = false;
-
-    if (dev == FILE_DEV_DEFAULT) {
-        dev = DefaultFileDev;
+    if (device == FILE_DEV_DEFAULT) {
+        device = DefaultFileDev;
     } else {
         has_device = true;
     }
 
     char prefix[16] = "";
 
-    if (dev == FILE_DEV_HOST) {
+    if (device == FILE_DEV_HOST) {
         strcpy(prefix, "host:");
     }
 
-    if (dev == FILE_DEV_HDD) {
+    if (device == FILE_DEV_HDD) {
         strcpy(prefix, "pfs0:");
     }
 
     strcpy(out_path, prefix);
 
     if (!has_device) {
-        strcat(out_path, CurrentDir);
+        strcat(out_path, CurrentDir__2);
     }
 
-    strcat(out_path, name);
+    strcat(out_path, rest);
 
-    if (dev == FILE_DEV_HDD) {
+    if (device == FILE_DEV_HDD) {
         ConvStr(out_path);
     }
 
-    return dev;
+    return device;
 }
 
 int LoadFile(char *path, void *buffer, int *out_size) {
     if (!LoadFile2(path, buffer, out_size, LOAD_FILE_READ)) {
         printf("File open error \"%s\"\n \n \n", path);
-        Exit(0);
+        Exit__2(0);
     }
 
-    return 1;
+    return true;
 }
 
-#ifdef NONMATCHING
 int LoadFile2(char *path, void *buffer, int *out_size, int mode) {
-    FILE_CACHE     *cache;
-    DATA_HEADER    *header;
-    int             dev;
-    int             size;
-    int             result;
-    int             fd;
-    struct sce_stat stat;
+    FILE_CACHE  *cache;
+    DATA_HEADER *header;
+    int          dev;
+    int          size;
+    int          result;
 
     if (out_size) {
         *out_size = 0;
@@ -650,7 +708,8 @@ int LoadFile2(char *path, void *buffer, int *out_size, int mode) {
         return 1;
     }
 
-    char full_path[256] = "";
+    char            full_path[256] = "";
+    struct sce_stat stat;
 
     dev = GetFullPath(path, full_path);
 
@@ -710,26 +769,26 @@ int LoadFile2(char *path, void *buffer, int *out_size, int mode) {
         }
 
         if (mode == LOAD_FILE_OPEN) {
-            fd = sceOpen(full_path, SCE_RDONLY | SCE_NOWAIT);
+            dev = sceOpen(full_path, SCE_RDONLY | SCE_NOWAIT, 0x1FF);
 
-            if (fd < 0 && error_cb) {
-                error_cb(fd);
+            if (dev < 0 && error_cb) {
+                error_cb(dev);
             }
 
-            return fd;
+            return dev;
         }
 
-        fd = sceOpen(full_path, SCE_RDONLY);
+        dev = sceOpen(full_path, SCE_RDONLY, 0x1FF);
 
-        if (fd < 0) {
+        if (dev < 0) {
             if (error_cb) {
-                error_cb(fd);
+                error_cb(dev);
             }
 
             return 0;
         }
 
-        size = sceLseek(fd, 0, SCE_SEEK_END);
+        size = sceLseek(dev, 0, SCE_SEEK_END);
 
         if (out_size) {
             *out_size = size;
@@ -740,155 +799,150 @@ int LoadFile2(char *path, void *buffer, int *out_size, int mode) {
         }
 
         if (mode != LOAD_FILE_SIZE) {
-            result = sceLseek(fd, 0, SCE_SEEK_SET);
+            result = sceLseek(dev, 0, SCE_SEEK_SET);
 
             if (result < 0 && error_cb) {
                 error_cb(result);
             }
 
-            result = sceRead(fd, buffer, size);
+            result = sceRead(dev, buffer, size);
 
             if (result < 0 && error_cb) {
                 error_cb(result);
             }
         }
 
-        sceClose(fd);
+        sceClose(dev);
         return 1;
     }
 
-    fd = sceOpen(full_path, SCE_RDONLY);
+    result = sceOpen(full_path, SCE_RDONLY);
 
-    if (fd < 0) {
+    if (result < 0) {
         return mode == LOAD_FILE_OPEN ? -1 : 0;
     }
 
-    size = sceLseek(fd, 0, SCE_SEEK_END);
+    size = sceLseek(result, 0, SCE_SEEK_END);
 
     if (out_size) {
         *out_size = size;
     }
 
     if (mode != LOAD_FILE_SIZE) {
-        sceLseek(fd, 0, SCE_SEEK_SET);
+        sceLseek(result, 0, SCE_SEEK_SET);
 
         // The size is learnt through a blocking descriptor; the read itself is left to ReadBG.
         if (mode == LOAD_FILE_OPEN) {
-            sceClose(fd);
+            sceClose(result);
             return sceOpen(full_path, SCE_RDONLY | SCE_NOWAIT);
         }
 
-        sceRead(fd, buffer, size);
+        sceRead(result, buffer, size);
     }
 
-    sceClose(fd);
+    sceClose(result);
     return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", LoadFile2__FPcPvPii);
-#endif
 
 /**
+ *
  * Reads a file inside DATA.DAT from the disc, retrying
  * until the read succeeds; reports whether the file exists.
+ *
  */
 static int CDRead(char *path, u_int *buffer, int *out_size) {
-    DATA_HEADER *header;
+    DATA_HEADER *entry;
     sceCdRMode   mode;
-
     printf("Load %s\n", path);
-    header = SearchFile(path);
+    entry = SearchFile(path);
 
-    if (!header) {
-        return 0;
+    if (entry == NULL) {
+        return false;
     }
 
-    printf("%s %d %d\n", header->name, header->sector, size_to_sector(header->size));
+    printf("%s %d %d\n", entry->name, entry->sector, size_to_sector(entry->size));
     mode.trycount = 0;
     mode.spindlctrl = 1;
     mode.datapattern = 0;
 
-    while (1) {
-        if (sceCdRead(header->sector + data_sector, size_to_sector(header->size), buffer, &mode)) {
-            sceCdSync(0);
-
-            if (sceCdGetError() == 0) {
-                break;
-            }
+    do {
+        while (sceCdRead(entry->sector + data_sector, size_to_sector(entry->size), buffer, &mode) == 0) {
         }
+
+        sceCdSync(0);
+    } while (sceCdGetError() != 0);
+
+    if (out_size != NULL) {
+        *out_size = entry->size;
     }
 
-    if (out_size) {
-        *out_size = header->size;
-    }
-
-    return 1;
+    return true;
 }
 
-#ifdef NONMATCHING
 /**
+ *
  * Rounds a size up to the next
  * multiple of an alignment.
+ *
  */
 static u_int align_size(u_int size, u_int alignment) {
-    if (size % alignment) {
-        size += alignment - size % alignment;
+    u32 rest = size % alignment;
+
+    if (rest != 0) {
+        size += alignment - rest;
     }
 
     return size;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", align_size__FUiUi);
-#endif
 
 /**
+ *
  * Gives a free file cache entry,
  * or null when every entry is in use.
+ *
  */
 static FILE_CACHE *GetNewFileCache() {
     int i;
 
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < FILE_CACHE_MAX; i++) {
         if (!FileCache[i].address) {
             return &FileCache[i];
         }
     }
 
-    return 0;
+    return NULL;
 }
 
-#ifdef NONMATCHING
 void InitFileCache(u_long128 *address, int type) {
     int i;
 
-    CacheAddress = 0;
+    CacheAddress = NULL;
 
-    for (i = 0; i < 16; i++) {
-        FileCache[i].address = 0;
+    for (i = 0; i < FILE_CACHE_MAX; i++) {
+        FileCache[i].address = NULL;
     }
 
     if (type == FILE_CACHE_DOWN || type == FILE_CACHE_UP) {
-        CacheAddress = (u_long128 *) align_size((u_int) address, 64);
+        CacheAddress = (u_long128 *) align_size((uptr) address, 64);
         NowCacheAddress = CacheAddress;
 
         if (type == FILE_CACHE_DOWN) {
-            NowCacheAddress -= 64 / sizeof(u_long128);
+            NowCacheAddress -= 4;
         }
 
         FileCacheType = type;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", InitFileCache__FP1i);
-#endif
 
 void DeleteFileCache() {
-    InitFileCache(0, FILE_CACHE_NONE);
+    InitFileCache(NULL, FILE_CACHE_NONE);
 }
 
 /**
+ *
  * Records a file as held in the file cache at an address,
  * with one pending use; reports whether an entry was free.
+ *
  */
 static int EntryFileCache(char *path, u_long128 *address, int size) {
     FILE_CACHE *entry;
@@ -896,89 +950,86 @@ static int EntryFileCache(char *path, u_long128 *address, int size) {
     entry = GetNewFileCache();
 
     if (!entry) {
-        return 0;
+        return false;
     }
 
     entry->address = address;
     entry->size = size;
     entry->ref_count = 1;
     strcpy(entry->name, path);
-    return 1;
+    return true;
 }
 
-#ifdef NONMATCHING
 int LoadFileCacheBG(char *path) {
-    FILE_CACHE *entry;
     int         size;
-    int         aligned_size;
+    int         aligned;
+    u_long128  *buffer;
+    FILE_CACHE *entry;
 
-    if (!path || *path == 0) {
-        return 0;
+    if (path == NULL || *path == '\0') {
+        return false;
     }
 
-    if (!CacheAddress) {
-        return 0;
+    if (CacheAddress == NULL) {
+        return false;
     }
 
     entry = SearchFileCache(path);
 
-    if (entry) {
-        entry->ref_count++;
-        return 1;
+    if (entry != NULL) {
+        entry->ref_count += 1;
+        return true;
     }
 
     size = 0;
 
-    if (!LoadFile2(path, 0, &size, LOAD_FILE_SIZE)) {
-        return 0;
+    if (LoadFile2(path, NULL, &size, LOAD_FILE_SIZE) == 0) {
+        return false;
     }
 
-    aligned_size = align_size(size, 2048);
+    aligned = align_size(size, DATAREAD_SECTOR_SIZE);
+    buffer = NowCacheAddress;
 
     if (FileCacheType == FILE_CACHE_DOWN) {
-        NowCacheAddress -= aligned_size / 16;
+        NowCacheAddress -= aligned / 16;
+        buffer = NowCacheAddress;
     }
 
     if (FileCacheType == FILE_CACHE_UP) {
-        NowCacheAddress += aligned_size / 16;
+        NowCacheAddress += aligned / 16;
     }
 
-    if (!LoadFileBG(path, NowCacheAddress, 0)) {
-        return 0;
+    if (!LoadFileBG(path, buffer, NULL)) {
+        return false;
     }
 
-    return EntryFileCache(path, NowCacheAddress, size);
+    return EntryFileCache(path, buffer, size);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", LoadFileCacheBG__FPc);
-#endif
 
-#ifdef NONMATCHING
 /**
+ *
  * Finds the file cache entry held under a path,
  * or null when the file is not cached.
+ *
  */
 static FILE_CACHE *SearchFileCache(char *path) {
-    FILE_CACHE *entry;
     int         i;
+    FILE_CACHE *entry;
 
-    if (!CacheAddress) {
-        return 0;
+    if (CacheAddress == NULL) {
+        return NULL;
     }
 
     entry = FileCache;
 
-    for (i = 0; i < 16; i++, entry++) {
-        if (entry->address && strcasecmp(entry->name, path) == 0) {
+    for (i = 0; i < FILE_CACHE_MAX; i++, entry++) {
+        if (entry->address != NULL && strcasecmp(entry->name, path) == 0) {
             return entry;
         }
     }
 
-    return 0;
+    return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", SearchFileCache__FPc);
-#endif
 
 u_long128 *SearchFileCache(char *path, int *out_size) {
     FILE_CACHE *entry;
@@ -990,7 +1041,7 @@ u_long128 *SearchFileCache(char *path, int *out_size) {
     entry = SearchFileCache(path);
 
     if (!entry) {
-        return 0;
+        return NULL;
     }
 
     if (out_size) {
@@ -1001,109 +1052,96 @@ u_long128 *SearchFileCache(char *path, int *out_size) {
 }
 
 int WriteFile(char *path, void *buffer, int size) {
-    int fd;
-
     char full_path[256] = "";
+    int  fd;
 
     if (GetFullPath(path, full_path) == FILE_DEV_NET) {
         printf("load %s\n", full_path);
-        WriteFileSocket(full_path, (u_int *) buffer, size);
-        return 1;
+        WriteFileSocket(full_path, (u32 *) buffer, size);
+        return true;
     }
 
     fd = sceOpen(path, SCE_WRONLY | SCE_CREAT | SCE_TRUNC);
 
     if (fd < 0) {
-        return 0;
+        return false;
     }
 
     sceWrite(fd, buffer, size);
     sceClose(fd);
-    return 1;
+    return true;
 }
 
-#ifdef NONMATCHING
 u_int *GetPackFile(u_int *pack, char *name, int *out_size) {
-    char       *base_name;
+    char       *base;
     PACK_ENTRY *entry;
-    u_int      *data;
-    char        ch;
+    char       *scan;
+    char        c;
 
-    if (!pack) {
-        return 0;
+    if (pack == NULL) {
+        return NULL;
     }
 
-    if (!name) {
-        return 0;
+    if (name == NULL) {
+        return NULL;
     }
 
-    base_name = name;
-
-    if (*name == 0) {
-        return 0;
+    if (*name == '\0') {
+        return NULL;
     }
 
-    while ((ch = *name) != 0) {
-        if (ch == '/') {
-            base_name = name + 1;
+    base = name;
+    scan = name;
+
+    while ((c = *scan) != '\0') {
+        if (c == '/') {
+            base = scan + 1;
         }
 
-        name++;
+        scan++;
     }
 
-    entry = (PACK_ENTRY *) pack;
+    for (entry = (PACK_ENTRY *) pack; entry->name[0] != '\0';
+         entry = (PACK_ENTRY *) ((u8 *) entry + entry->next)) {
+        if (strcasecmp(entry->name, base) == 0) {
+            u_int *data = (u_int *) ((u8 *) entry + entry->offset);
 
-    while (entry->name[0]) {
-        if (strcasecmp(entry->name, base_name) == 0) {
-            data = (u_int *) ((char *) entry + entry->offset);
-
-            if (out_size) {
+            if (out_size != NULL) {
                 *out_size = entry->size;
             }
 
             return data;
         }
-
-        entry = (PACK_ENTRY *) ((char *) entry + entry->next);
     }
 
-    return 0;
+    return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", GetPackFile__FPUiPcPi);
-#endif
 
-#ifdef NONMATCHING
 u_int *GetPackFile(u_int *pack, int index, char **out_name, int *out_size) {
-    PACK_ENTRY *entry;
     int         i;
+    PACK_ENTRY *entry = (PACK_ENTRY *) pack;
 
-    entry = (PACK_ENTRY *) pack;
+    if (entry == NULL) {
+        return NULL;
+    }
+
     i = 0;
 
-    if (!entry) {
-        return 0;
-    }
-
-    while (entry->name[0]) {
+    for (; entry->name[0] != '\0'; i++, entry = (PACK_ENTRY *) ((u8 *) entry + entry->next)) {
         if (index == i) {
-            if (out_size) {
+            u_int *data = (u_int *) ((u8 *) entry + entry->offset);
+
+            if (out_size != NULL) {
                 *out_size = entry->size;
             }
 
             *out_name = entry->name;
-            return (u_int *) ((char *) entry + entry->offset);
+            return data;
         }
-
-        i++;
-        entry = (PACK_ENTRY *) ((char *) entry + entry->next);
     }
 
-    return 0;
+    return NULL;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", GetPackFile__FPUiiPPcPi);
-#endif
 
 int GetPackFileExt(u_int *pack, char *extension, u_int **files, int max_files, int *sizes, char **names) {
     int    found_count;
@@ -1126,7 +1164,7 @@ int GetPackFileExt(u_int *pack, char *extension, u_int **files, int max_files, i
 
         ext_start = name;
 
-        while ((ch = *ext_start) != 0) {
+        while ((ch = *ext_start) != '\0') {
             if (ch == '.') {
                 ext_start++;
                 break;
@@ -1159,131 +1197,70 @@ int GetPackFileExt(u_int *pack, char *extension, u_int **files, int max_files, i
     return found_count;
 }
 
-#ifdef NONMATCHING
 int GetPackFileNum(u_int *pack) {
-    int   count;
-    char *name;
     int   size;
+    char *name;
+    int   index;
 
-    count = 0;
+    index = 0;
 
-    while (GetPackFile(pack, count, &name, &size)) {
-        count++;
-    }
-
-    return count;
-}
-#else
-s32 GetPackFileNum(u32 *pack) {
-    s32 file_size;
-    s8 *file_name;
-    s32 count;
-
-    count = 0;
-loop_1:
-    if (GetPackFile(pack, count, &file_name, &file_size) != 0) {
-        count += 1;
-        goto loop_1;
-    }
-    return count;
-}
-#endif
-
-#ifdef NONMATCHING
-void DivPathName(char *path, char *out_dir, char *out_name) {
-    int slash;
-    int i;
-
-    for (slash = strlen(path) - 1; slash >= 0; slash--) {
-        if (path[slash] == '/') {
+    for (;;) {
+        if (GetPackFile(pack, index, &name, &size) == NULL) {
             break;
         }
+
+        index++;
     }
 
-    if (slash == 0) {
-        *out_dir = 0;
+    return index;
+}
+
+void DivPathName(char *path, char *out_dir, char *out_name) {
+    int   last = strlen(path) - 1;
+    char *out = out_dir;
+    char *in;
+    int   i;
+
+    if (last >= 0) {
+        do {
+            if (path[last] == '/') {
+                break;
+            }
+
+            last--;
+        } while (last >= 0);
+    }
+
+    if (last == 0) {
+        *out = '\0';
         strcpy(out_name, path);
         return;
     }
 
-    for (i = 0; i <= slash; i++) {
-        out_dir[i] = path[i];
+    in = path;
+
+    for (i = 0; i <= last; i++) {
+        *out++ = *in++;
     }
 
-    out_dir[i] = 0;
-    strcpy(out_name, &path[slash + 1]);
+    *out = '\0';
+    strcpy(out_name, path + (last + 1));
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", DivPathName__FPcPcPc);
-#endif
 
-#ifdef NONMATCHING
 void DivPathNameExt(char *path, char *out_dir, char *out_name, char *out_ext) {
-    char *ext;
-
-    ext = out_name;
     DivPathName(path, out_dir, out_name);
+    s8    c;
+    char *cursor = out_name;
 
-    while (*ext != 0) {
-        if (*ext == '.') {
-            *ext = 0;
-            ext++;
+    while ((c = *cursor) != '\0') {
+        if (c == '.') {
+            *cursor = '\0';
+            cursor++;
             break;
         }
 
-        ext++;
+        cursor++;
     }
 
-    strcpy(out_ext, ext);
+    strcpy(out_ext, cursor);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/dataread", DivPathNameExt__FPcPcPcPc);
-#endif
-
-// Initialised data (.data)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", TopDir__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", CurrentDir__2__DATA);
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_183__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_190__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_369__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_370__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_438__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_439__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_440__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_441__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_530__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_531__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_532__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_533__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_534__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_564__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_571__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_659__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_660__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_713__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", at_714__DATA);
-
-// Small initialised data (.sdata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/dataread", DefaultFileDev__DATA);
-
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(header_num, 0x4);
-INCLUDE_BSS(packfile_buff, 0x4);
-INCLUDE_BSS(data_sector, 0x4);
-INCLUDE_BSS(error_cb, 0x4);
-INCLUDE_BSS(old_vsync, 0x4);
-INCLUDE_BSS(start_vsync, 0x4);
-INCLUDE_BSS(CacheAddress, 0x4);
-INCLUDE_BSS(NowCacheAddress, 0x4);
-INCLUDE_BSS(FileCacheType, 0x4);
-
-// Uninitialised data (.bss)
-INCLUDE_BSS(header_buff, 0x50000);
-INCLUDE_BSS(bg_read_info, 0x2400);
-INCLUDE_BSS(at_259, 0x100);
-INCLUDE_BSS(at_554, 0x10);
-INCLUDE_BSS(at_583, 0x100);
-INCLUDE_BSS(FileCache, 0x400);
-INCLUDE_BSS(at_845, 0x130);

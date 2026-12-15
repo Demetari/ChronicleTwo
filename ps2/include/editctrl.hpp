@@ -2,7 +2,10 @@
 
 #include "common.h"
 
+#include "collision.hpp"
 #include "dng_main.hpp"
+#include "padcontrol.hpp"
+#include "scenesnd.hpp"
 
 /**
  * @file
@@ -10,10 +13,6 @@
  * against collision, the follow, eye-view and photo cameras, ladder climbing, and the per-frame
  * stepping and drawing of the characters on the edit map.
  */
-
-class CPadControl;
-class CScene;
-struct CCPoly;
 
 /**
  *
@@ -58,12 +57,59 @@ enum EditCharaMotionMode {
 
 /**
  *
+ * Effect script selected by the material beneath the player's feet.
+ *
+ */
+enum EditFootEffect {
+    EDIT_FOOT_EFFECT_NONE = 0,  /**< No footstep effect. */
+    EDIT_FOOT_EFFECT_SAND = 1,  /**< Sand kicked up by a footstep. */
+    EDIT_FOOT_EFFECT_WATER = 2, /**< Water splashed by a footstep. */
+    EDIT_FOOT_EFFECT_GRASS = 3, /**< Grass disturbed by a footstep. */
+};
+
+/**
+ *
+ * Stages of getting on, climbing and getting off a ladder, as the unit's ladder step holds them.
+ *
+ */
+// clang-format off
+enum EditLadderStep {
+    EDIT_LADDER_STEP_START          = 0,  /**< First frame: places the ladder camera, then approaches as EDIT_LADDER_STEP_APPROACH. */
+    EDIT_LADDER_STEP_APPROACH       = 1,  /**< Walks and turns the character onto the spot in front of the ladder. */
+    EDIT_LADDER_STEP_MOUNT_BOTTOM   = 2,  /**< Plays the motion of getting on at the bottom. */
+    EDIT_LADDER_STEP_MOUNTED_BOTTOM = 3,  /**< Has got on at the bottom; switches to the holding motion. */
+    EDIT_LADDER_STEP_MOUNT_TOP      = 4,  /**< Plays the motion of getting on at the top. */
+    EDIT_LADDER_STEP_MOUNTED_TOP    = 5,  /**< Has got on at the top; switches to the holding motion. */
+    EDIT_LADDER_STEP_HOLD           = 7,  /**< Holds on, waiting for the stick to climb up or down. */
+    EDIT_LADDER_STEP_CLIMB_UP       = 8,  /**< Climbs up a rung at a time. */
+    EDIT_LADDER_STEP_CLIMB_DOWN     = 9,  /**< Climbs down a rung at a time. */
+    EDIT_LADDER_STEP_GET_OFF_BOTTOM = 10, /**< Plays the motion of getting off at the bottom. */
+    EDIT_LADDER_STEP_GET_OFF_TOP    = 11, /**< Plays the motion of getting off at the top. */
+    EDIT_LADDER_STEP_WALK_OFF_TOP   = 12, /**< Walks away from the top of the ladder. */
+    EDIT_LADDER_STEP_END            = 13, /**< Leaves the ladder. */
+};
+
+// clang-format on
+
+/**
+ *
+ * Character slots of the scene that the edit map fills.
+ *
+ */
+enum EditCharaSlot {
+    EDIT_CHARA_SLOT_OTHER = 8,      /**< First slot of the edit map's other characters. */
+    EDIT_CHARA_SLOT_OTHER_END = 64, /**< End of the edit map's other character slots. */
+    EDIT_CHARA_SLOT_EXTRA = 120,    /**< First of the four fixed extra character slots. */
+};
+
+/**
+ *
  * Extra collision polygons handed to EditMoveChara, and what the move ran into.
  *
  */
 struct EditMoveCharaInfo {
-    int           poly_num;     /**< Number of extra collision polygons in polys. */
-    CCPoly       *polys;        /**< Extra collision polygons to move against, or null for none. */
+    int           poly_num; /**< Number of extra collision polygons in polys. */
+    CCPoly       *polys;    /**< Extra collision polygons to move against, or null for none. */
     u8            unk_8[8];
     MoveCheckInfo move_info;    /**< What the move ran into. */
     int           hard_landing; /**< Whether the character landed while falling faster than the hard-landing speed. */
@@ -130,7 +176,7 @@ int EditControl(CScene *scene, CPadControl *pad);
  * @address 0x1A5700
  * @size 0x50
  */
-char *GetFootEffName(int ground_kind);
+char *GetFootEffName(int index);
 
 /**
  *

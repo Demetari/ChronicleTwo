@@ -1,13 +1,12 @@
 #include "common.h"
-#include "object.hpp"
 
 #include <libvu0.h>
 
 #include "mg_frame.hpp"
 #include "mg_math.hpp"
 #include "mglib.hpp"
+#include "object.hpp"
 
-// Code (.text)
 void CObject::GetMatrix(float (*out_matrix)[4]) {
     mgUnitMatrix(out_matrix);
     out_matrix[0][0] = scale[0];
@@ -26,7 +25,7 @@ void CObject::GetMatrix(float (*out_matrix)[4]) {
         sceVu0RotMatrixZ(out_matrix, out_matrix, rotation[2]);
     }
 
-    *(u_long128 *)out_matrix[3] = *(u_long128 *)position;
+    *(u_long128 *) out_matrix[3] = *(u_long128 *) position;
     out_matrix[3][3] = 1.0f;
 }
 
@@ -62,12 +61,14 @@ int CObject::FarClip(float dist, float *out_alpha) {
     if (fade) {
         if (draw) {
             fade_alpha += speed;
+
             if (fade_alpha > 1.0f) {
                 fade_alpha = 1.0f;
             }
         } else {
             // Still drawn while it fades out.
             fade_alpha -= speed;
+
             if (fade_alpha <= 0.0f) {
                 fade_alpha = 0.0f;
                 draw = 0;
@@ -132,25 +133,13 @@ float CObject::GetAlpha() {
     return 0.0f;
 }
 
-#ifdef NONMATCHING
 int CObject::PreDraw() {
-    int draw;
-
-    draw = 0;
-
-    if (show) {
-        draw = 1;
-
-        if (draw_off) {
-            draw = 0;
-        }
+    if (show == 0 || draw_off != 0) {
+        return 0;
     }
 
-    return draw;
+    return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/object", PreDraw__7CObjectFv);
-#endif
 
 void CObject::Initialize() {
     SetPosition(0.0f, 0.0f, 0.0f);
@@ -203,18 +192,14 @@ int CObjectFrame::PreDraw() {
     return draw;
 }
 
-#ifdef NONMATCHING
 int CObjectFrame::Draw() {
-    if (!CObjectFrame::PreDraw()) {
+    if (CObjectFrame::PreDraw() == 0) {
         return 0;
     }
 
     mgDraw(frame);
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/object", Draw__12CObjectFrameFv);
-#endif
 
 int CObjectFrame::DrawDirect() {
     if (!CObjectFrame::PreDraw()) {
@@ -226,7 +211,7 @@ int CObjectFrame::DrawDirect() {
 }
 
 void CObjectFrame::Copy(CObjectFrame &dest, mgCMemory *memory) {
-    (CObject &)dest = *this;
+    (CObject &) dest = *this;
 
     // The frame is shared whether or not the copy has memory to duplicate it into.
     if (memory == NULL) {
@@ -244,7 +229,3 @@ void CObjectFrame::Initialize() {
     frame = NULL;
     CObject::Initialize();
 }
-
-// Virtual tables (.vtables)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/object", __vt__12CObjectFrame__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/object", __vt__7CObject__DATA);

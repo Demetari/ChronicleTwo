@@ -1,96 +1,103 @@
 #include "common.h"
-#include "mg_camera.hpp"
-#include "mg_math.hpp"
 
 #include <libvu0.h>
 
 #include <cmath>
 
-// Code (.text)
-#ifdef NONMATCHING
-void mgCCamera::Step(int steps) {
-    sceVu0FVECTOR dir;
-    sceVu0FVECTOR flat;
-    int step;
-    int axis;
+#include "mg_camera.hpp"
+#include "mg_drawenv.hpp"
+#include "mg_drawprim.hpp"
+#include "mg_frame.hpp"
+#include "mg_math.hpp"
+#include "mg_memory.hpp"
+#include "mg_texture.hpp"
+#include "mglib.hpp"
 
-    if (suspended != 0 || mgCCamera::StopCamera != 0) {
-        return;
-    }
+int mgCCamera::StopCamera;
 
-    if (pos_speed <= 0.0f) {
-        pos_speed = 1.0f;
-    }
+void mgCCamera::Step(int frames) {
+    mgCCamera *self = this;
+    float      dir[4];
 
-    if (ref_speed <= 0.0f) {
-        ref_speed = 1.0f;
-    }
+    struct {
+        float x;
+        float y;
+        float z;
+        float w;
+    } flat;
 
-    if (steps < 0) {
-        pos[0] = next_pos[0];
-        ref[0] = next_ref[0];
-        pos[1] = next_pos[1];
-        ref[1] = next_ref[1];
-        pos[2] = next_pos[2];
-        ref[2] = next_ref[2];
-    } else {
-        for (step = 0; step < steps; step++) {
-            for (axis = 0; axis < 3; axis++) {
-                float speed = pos_speed;
+    int frame;
+    int i;
 
-                if (speed <= 1.0f && ref_speed <= 1.0f) {
-                    pos[axis] = next_pos[axis];
-                    ref[axis] = next_ref[axis];
-                } else {
-                    float look_speed = ref_speed;
-                    float left_pos;
-                    float left_ref;
-
-                    if (look_speed < 1.0f) {
-                        look_speed = 1.0f;
-                    }
-
-                    pos[axis] += (next_pos[axis] - pos[axis]) / speed;
-                    ref[axis] += (next_ref[axis] - ref[axis]) / look_speed;
-
-                    // The last step of the movement is not exact, so the eye
-                    // and the look-at point snap on once they are near enough.
-                    left_pos = pos[axis] - next_pos[axis];
-                    left_ref = ref[axis] - next_ref[axis];
-
-                    if (left_pos < 0.0f) {
-                        left_pos = -left_pos;
-                    }
-
-                    if (left_pos < snap_range) {
-                        pos[axis] = next_pos[axis];
-                    }
-
-                    if (left_ref < 0.0f) {
-                        left_ref = -left_ref;
-                    }
-
-                    if (left_ref < snap_range) {
-                        ref[axis] = next_ref[axis];
-                    }
-                }
-            }
+    if (self->suspended == 0 && mgCCamera::StopCamera == 0) {
+        if (self->pos_speed <= 0.0f) {
+            self->pos_speed = 1.0f;
         }
-    }
 
-    // The horizontal angle comes from the view direction with its height taken out.
-    GetDir(dir);
-    flat[0] = dir[0];
-    flat[1] = 0.0f;
-    flat[2] = dir[2];
-    flat[3] = 0.0f;
-    sceVu0Normalize(flat, flat);
-    angle_h = atan2f(-flat[0], -flat[2]);
-    angle_v = -atan2f(dir[1], sqrtf(dir[0] * dir[0] + dir[2] * dir[2]));
+        if (self->ref_speed <= 0.0f) {
+            self->ref_speed = 1.0f;
+        }
+
+        if (frames < 0) {
+            self->pos[0] = self->next_pos[0];
+            self->ref[0] = self->next_ref[0];
+            self->pos[1] = self->next_pos[1];
+            self->ref[1] = self->next_ref[1];
+            self->pos[2] = self->next_pos[2];
+            self->ref[2] = self->next_ref[2];
+        } else if (0 < frames) {
+            frame = 0;
+
+            do {
+                i = 0;
+
+                do {
+                    if (self->pos_speed <= 1.0f && self->ref_speed <= 1.0f) {
+                        self->pos[i] = self->next_pos[i];
+                        self->ref[i] = self->next_ref[i];
+                    } else {
+                        float pos_step = (self->next_pos[i] - self->pos[i]) / self->pos_speed;
+                        float ref_rate = self->ref_speed;
+
+                        if (ref_rate < 1.0f) {
+                            ref_rate = 1.0f;
+                        }
+
+                        float ref_step = (self->next_ref[i] - self->ref[i]) / ref_rate;
+                        self->pos[i] += pos_step;
+                        self->ref[i] += ref_step;
+                        float pos_error = self->pos[i] - self->next_pos[i];
+                        float ref_error = self->ref[i] - self->next_ref[i];
+                        pos_error = pos_error < 0.0f ? -pos_error : pos_error;
+
+                        if (pos_error < self->snap_range) {
+                            self->pos[i] = self->next_pos[i];
+                        }
+
+                        ref_error = ref_error < 0.0f ? -ref_error : ref_error;
+
+                        if (ref_error < self->snap_range) {
+                            self->ref[i] = self->next_ref[i];
+                        }
+                    }
+
+                    i++;
+                } while (i < 3);
+
+                frame++;
+            } while (frame < frames);
+        }
+
+        self->GetDir(dir);
+        flat.x = dir[0];
+        flat.y = 0.0f;
+        flat.z = dir[2];
+        flat.w = 0.0f;
+        sceVu0Normalize(&flat.x, &flat.x);
+        self->angle_h = atan2f(-flat.x, -flat.z);
+        self->angle_v = -atan2f(dir[1], sqrtf(dir[0] * dir[0] + dir[2] * dir[2]));
+    }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", Step__9mgCCameraFi);
-#endif
 
 void mgCCamera::Stay() {
     sceVu0CopyVector(next_pos, pos);
@@ -151,25 +158,29 @@ void mgCCamera::GetDir(float *dir) {
     dir[2] = ref[2] - pos[2];
 }
 
-#ifdef NONMATCHING
 void mgCCamera::GetCameraMatrix(float (*matrix)[4]) {
-    sceVu0FVECTOR dir;
-    sceVu0FVECTOR up;
+    struct {
+        float x, y, z;
+        float w;
+    } forward;
 
-    // The up direction lies in the vertical plane of the view direction, at
-    // right angles to it.
-    GetDir(dir);
-    up[0] = dir[0] * dir[1];
-    up[1] = -(dir[0] * dir[0] + dir[2] * dir[2]);
-    up[2] = dir[1] * dir[2];
-    up[3] = 1.0f;
-    sceVu0Normalize(up, up);
-    sceVu0Normalize(dir, dir);
-    sceVu0CameraMatrix(matrix, pos, dir, up);
+    struct {
+        float        x, y, z;
+        unsigned int w;
+    } up;
+
+    GetDir(&forward.x);
+    forward.x = forward.x;
+    forward.y = forward.y;
+    forward.z = forward.z;
+    up.x = forward.x * forward.y;
+    up.y = -(forward.x * forward.x + forward.z * forward.z);
+    up.z = forward.y * forward.z;
+    up.w = 0x3F800000;
+    sceVu0Normalize(&up.x, &up.x);
+    sceVu0Normalize(&forward.x, &forward.x);
+    sceVu0CameraMatrix(matrix, pos, &forward.x, &up.x);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", GetCameraMatrix__9mgCCameraFPA4_f);
-#endif
 
 void mgCCamera::SetSpeed(float pos_speed, float ref_speed) {
     this->pos_speed = pos_speed;
@@ -234,74 +245,67 @@ void mgCCameraFollow::GetFollowNext(float *pos) {
     mgAddVector(pos, follow_offset);
 }
 
-#ifdef NONMATCHING
-void mgCCameraFollow::Step(int steps) {
-    sceVu0FVECTOR next_pos;
-    int step;
+void mgCCameraFollow::Step(int frames) {
+    float pos[4];
+    int   i;
+    float rate;
 
-    if (suspended != 0 || mgCCamera::StopCamera != 0) {
-        return;
-    }
+    if (suspended == 0 && StopCamera == 0) {
+        sceVu0AddVector(follow_next, follow, follow_offset);
 
-    sceVu0AddVector(follow_next, follow, follow_offset);
-
-    // A step count below zero turns the eye onto its angle without any of the
-    // steps in between.
-    if (steps < 0) {
-        if (follow_on != 0) {
-            angle = next_angle;
-            GetFollowNextPos(next_pos);
-            SetNextPos(next_pos);
-            SetNextRef(follow_next[0], follow_next[1], follow_next[2]);
-        }
-
-        mgCCamera::Step(steps);
-        return;
-    }
-
-    // The angle that the eye turns to stays inside one turn.
-    if (next_angle > 6.2831855f) {
-        next_angle -= 6.2831855f;
-    }
-
-    if (next_angle < 0.0f) {
-        next_angle += 6.2831855f;
-    }
-
-    for (step = 0; step < steps; step++) {
-        if (follow_on != 0) {
-            float turn = pos_speed / 2.0f;
-
-            if (turn < 1.0f) {
-                turn = 1.0f;
-            }
-
-            angle = mgAngleInterpolate(angle, next_angle, turn, MG_INTERPOLATE_FRACTION);
-
-            // An eye that reaches its position in about one step turns at
-            // once as well.
-            if (pos_speed < 1.1f) {
+        if (frames < 0) {
+            if (follow_on != 0) {
                 angle = next_angle;
+                GetFollowNextPos(pos);
+                SetNextPos(pos);
+                SetNextRef(follow_next[0], follow_next[1], follow_next[2]);
             }
 
-            GetFollowNextPos(next_pos);
-            SetNextPos(next_pos);
-            SetNextRef(follow_next[0], follow_next[1], follow_next[2]);
+            mgCCamera::Step(frames);
+            return;
         }
 
-        mgCCamera::Step(1);
-    }
+        if (!(next_angle <= TWO_PI)) {
+            next_angle -= TWO_PI;
+        }
 
-    // An eye that no longer circles the point takes the angle that the base
-    // camera measured for it.
-    if (follow_on == 0) {
-        next_angle = angle_h;
-        angle = angle_h;
+        if (next_angle < 0.0f) {
+            next_angle += TWO_PI;
+        }
+
+        i = 0;
+
+        if (0 < frames) {
+            do {
+                if (follow_on != 0) {
+                    rate = pos_speed / 2.0f;
+
+                    if (rate < 1.0f) {
+                        rate = 1.0f;
+                    }
+
+                    angle = mgAngleInterpolate(angle, next_angle, rate, 1);
+
+                    if (pos_speed < 1.1f) {
+                        angle = next_angle;
+                    }
+
+                    GetFollowNextPos(pos);
+                    SetNextPos(pos);
+                    SetNextRef(follow_next[0], follow_next[1], follow_next[2]);
+                }
+
+                mgCCamera::Step(1);
+                i++;
+            } while (i < frames);
+        }
+
+        if (follow_on == 0) {
+            next_angle = angle_h;
+            angle = angle_h;
+        }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", Step__15mgCCameraFollowFi);
-#endif
 
 void mgCCameraFollow::Stay() {
     mgCCamera::Stay();
@@ -374,11 +378,11 @@ void mgCCameraFollow::SetFollowOffset(float x, float y, float z) {
 }
 
 void mgCCameraFollow::GetFollow(float *pos) {
-    *(u_long128 *)pos = *(u_long128 *)follow;
+    *(u_long128 *) pos = *(u_long128 *) follow;
 }
 
 void mgCCameraFollow::GetFollowOffset(float *offset) {
-    *(u_long128 *)offset = *(u_long128 *)follow_offset;
+    *(u_long128 *) offset = *(u_long128 *) follow_offset;
 }
 
 mgCCameraFollow::mgCCameraFollow(float distance, float height, float angle, float speed) : mgCCamera(speed) {
@@ -393,34 +397,7 @@ mgCCameraFollow::mgCCameraFollow(float distance, float height, float angle, floa
     mgZeroVector(follow_offset);
 }
 
-#ifdef NONMATCHING
-    // Defined in mg_camera.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", Iam__15mgCCameraFollowFv);
-#endif
-
-#ifdef NONMATCHING
-    // Defined in mg_camera.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", Suspend__9mgCCameraFv);
-#endif
-
-#ifdef NONMATCHING
-    // Defined in mg_camera.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", Resume__9mgCCameraFv);
-#endif
-
-#ifdef NONMATCHING
-    // Defined in mg_camera.hpp.
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/mg_camera", Iam__9mgCCameraFv);
-#endif
-
-
-// Virtual tables (.vtables)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_camera", __vt__15mgCCameraFollow__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/mg_camera", __vt__9mgCCamera__DATA);
-
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(StopCamera__9mgCCamera, 0x4);
+// Defined in mg_camera.hpp.
+// Defined in mg_camera.hpp.
+// Defined in mg_camera.hpp.
+// Defined in mg_camera.hpp.

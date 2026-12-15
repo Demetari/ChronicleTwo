@@ -10,13 +10,11 @@
 
 /**
  * @file
- * Declares what the map and configuration script loaders fill in: the
- * lighting sets, the function points placed on a map, the material colours
- * of a map piece and the part groups of a fixed camera, together with the
- * time-of-day bands the lighting follows.
+ * Declares what the map and configuration script loaders fill in: the lighting sets, the function
+ * points placed on a map and the conditions they are checked against, the material colours of a map
+ * piece and the part groups of a fixed camera, together with the time-of-day bands the lighting
+ * follows.
  */
-
-class CFuncPointCheck;
 
 /**
  *
@@ -71,6 +69,18 @@ enum FUNC_EVENT_FLAG {
 
 /**
  *
+ * Kinds of light a light function point gives the parts around it.
+ *
+ */
+enum FUNC_PLIGHT_TYPE {
+    FUNC_PLIGHT_DIRECTIONAL = 0, /**< A directional light from the point's direction. */
+    FUNC_PLIGHT_AMBIENT = 1,     /**< The ambient colour. */
+    FUNC_PLIGHT_POINT = 2,       /**< A point light at the point's position; the only kind GetLight hands out. */
+    FUNC_PLIGHT_ADD_AMBIENT = 3, /**< Adds its colour to the ambient colour. */
+};
+
+/**
+ *
  * Ways the strength of a point light function point varies over time.
  *
  */
@@ -109,7 +119,28 @@ public:
      */
     CMapLightingInfo() { memset(this, 0, sizeof(CMapLightingInfo)); }
 };
+
 STATIC_ASSERT(sizeof(CMapLightingInfo) == 0x1D0);
+
+/**
+ *
+ * Conditions function points are checked against: the time of day and the animation frame.
+ *
+ */
+class CFuncPointCheck {
+public:
+    float time;        /**< Time of day, in hours, that a point's time range must contain. */
+    s32   anime_frame; /**< Frames counted by the map, that light animations are timed by. */
+
+    /**
+     *
+     * Creates conditions for midnight.
+     *
+     */
+    CFuncPointCheck() { time = 0.0f; }
+};
+
+STATIC_ASSERT(sizeof(CFuncPointCheck) == 0x8);
 
 /**
  *
@@ -134,10 +165,10 @@ public:
      *
      */
     struct FireData {
-        sceVu0FVECTOR color; /**< Colour, 0 to 128 with w of 128. */
-        int           unk_30;
-        int           unk_34;
-        int           unk_38;
+        sceVu0FVECTOR color;      /**< Colour, 0 to 128 with w of 128. */
+        int           effect_off; /**< Non-zero leaves out the fire effect drawn at the point. */
+        int           heat_haze;  /**< Non-zero draws the map's CFireRaster heat haze above the point. */
+        int           cast_light; /**< Non-zero makes the fire light its surroundings as a point light. */
     };
 
     /**
@@ -146,14 +177,14 @@ public:
      *
      */
     struct PlightData {
-        sceVu0FVECTOR color;          /**< Colour of the light, with w of 0. */
-        float         power;          /**< Strength of the light. */
-        float         range;          /**< Distance the light reaches. */
-        int           unk_38;
-        int           unk_3c;
+        sceVu0FVECTOR color;       /**< Colour of the light, with w of 0. */
+        float         power;       /**< Strength of the light. */
+        float         range;       /**< Distance the light reaches. */
+        int           light_type;  /**< Kind of light, a FUNC_PLIGHT_TYPE. */
+        int           light_chara; /**< Non-zero lets the light reach characters. */
         int           unk_40;
         int           unk_44;
-        int           unk_48;
+        int           no_map_light;   /**< Non-zero keeps the light off the map itself. */
         int           flicker_type;   /**< How the strength varies, a FUNC_PLIGHT_FLICKER. */
         float         flicker_depth;  /**< Largest fraction of the strength that the variation takes away. */
         float         flicker_period; /**< Frames one cycle of the variation lasts. */
@@ -165,16 +196,16 @@ public:
      *
      */
     struct AnimeData {
-        char         *parts_name; /**< Placed part that the animation controls. */
-        char         *piece_name; /**< Name of the map piece animated. */
-        char         *frame_name; /**< Name of the frame of that piece animated. */
-        int           unk_2c;
-        int           unk_30;
-        s16           unk_34;
-        s16           unk_36;
-        sceVu0FVECTOR param;      /**< Parameters handed to the animation. */
-        sceVu0FVECTOR unk_50;
-        sceVu0FVECTOR unk_60;
+        char         *parts_name;  /**< Placed part that the animation controls. */
+        char         *piece_name;  /**< Name of the map piece animated. */
+        char         *frame_name;  /**< Name of the frame of that piece animated. */
+        int           kind;        /**< Value the animation drives, an OBJ_ANIME_PARAM. */
+        int           mode;        /**< How the value moves each step, an OBJ_ANIME_MODE. */
+        s16           uniform;     /**< Non-zero copies the first component to the other two. */
+        s16           piece_space; /**< Non-zero applies a position in the space of the piece. */
+        sceVu0FVECTOR param;       /**< Start value of the animation. */
+        sceVu0FVECTOR speed;       /**< Value added each step; for the clock and time modes, the time range and fade. */
+        sceVu0FVECTOR end;         /**< End value of the animation. */
     };
 
     /**
@@ -183,13 +214,13 @@ public:
      *
      */
     struct EventData {
-        u32  flag;     /**< FUNC_EVENT_FLAG bits. */
-        int  event_no; /**< Event the point starts, used when above zero. */
-        int  point_no; /**< Event point number, or treasure-box index for a box point. */
-        int  unk_2c;
-        int  unk_30;
-        int  unk_34;
-        char unk_38[16];
+        u32  flag;       /**< FUNC_EVENT_FLAG bits. */
+        int  event_no;   /**< Event the point starts, used when above zero. */
+        int  point_no;   /**< Event point number, or treasure-box index for a box point. */
+        int  arg1;       /**< First integer argument of the event point. */
+        int  arg2;       /**< Second integer argument of the event point. */
+        int  arg3;       /**< Third integer argument of the event point. */
+        char target[16]; /**< Name of the event point's target. */
     };
 
     /**
@@ -198,13 +229,13 @@ public:
      *
      */
     struct SoundData {
-        int           se_no;  /**< Sound effect played. */
-        float         unk_24;
-        float         unk_28;
+        int           se_no;     /**< Sound effect played. */
+        float         near_dist; /**< Distance at which the sound starts its spatial falloff. */
+        float         far_dist;  /**< Distance at which the sound ends its spatial falloff. */
         float         unk_2c;
-        int           shape;  /**< 1 to sound along the line from start to end rather than from the point's position. */
-        sceVu0FVECTOR start;  /**< First end of the sounding line, in the point's space. */
-        sceVu0FVECTOR end;    /**< Second end of the sounding line, in the point's space. */
+        int           shape; /**< 1 to sound along the line from start to end rather than from the point's position. */
+        sceVu0FVECTOR start; /**< First end of the sounding line, in the point's space. */
+        sceVu0FVECTOR end;   /**< Second end of the sounding line, in the point's space. */
     };
 
     /**
@@ -213,30 +244,32 @@ public:
      *
      */
     struct InventData {
-        int       unk_20;
+        int       neta_no; /**< Photo subject (neta) the point gives a picture taken of it. */
         int       unk_24;
-        float     unk_28;
-        float     angle;  /**< Angle in radians, given in degrees by the script. */
-        mgVu0FBOX box;    /**< Box the point covers. */
+        float     range; /**< Distance the point reaches, 400 when zero. */
+        float     angle; /**< Angle in radians, given in degrees by the script. */
+        mgVu0FBOX box;   /**< Box the point covers. */
     };
 
-    char    *name;   /**< Name the point is searched by, or null. */
-    int      type;   /**< Kind of point, a FUNC_POINT_TYPE. */
-    int      unk_8;
-    int      unk_c;
-    int      enable; /**< Non-zero while the point works. */
-    float    start;  /**< Hour of the day the point starts working. */
-    float    end;    /**< Hour of the day the point stops working; equal to start for all day. */
+    char *name; /**< Name the point is searched by, or null. */
+    int   type; /**< Kind of point, a FUNC_POINT_TYPE. */
+    int   unk_8;
+    int   flag_no; /**< Map flag that records the point's state, such as an opened treasure box; 0 for none. */
+    int   enable; /**< Non-zero while the point works. */
+    float start;  /**< Hour of the day the point starts working. */
+    float end;    /**< Hour of the day the point stops working; equal to start for all day. */
+
     union {
         int        data[0x14]; /**< Settings of the point as raw words, copied as a whole. */
-        EffectData effect;  /**< Settings of a FUNC_POINT_EFFECT point. */
-        FireData   fire;    /**< Settings of a FUNC_POINT_FIRE or FUNC_POINT_FLARE point. */
-        PlightData plight;  /**< Settings of a FUNC_POINT_PLIGHT point. */
-        AnimeData  anime;   /**< Settings of a FUNC_POINT_ANIME point. */
-        EventData  event;   /**< Settings of a FUNC_POINT_EVENT point. */
-        SoundData  sound;   /**< Settings of a FUNC_POINT_SOUND point. */
-        InventData invent;  /**< Settings of a FUNC_POINT_INVENT point. */
+        EffectData effect;     /**< Settings of a FUNC_POINT_EFFECT point. */
+        FireData   fire;       /**< Settings of a FUNC_POINT_FIRE or FUNC_POINT_FLARE point. */
+        PlightData plight;     /**< Settings of a FUNC_POINT_PLIGHT point. */
+        AnimeData  anime;      /**< Settings of a FUNC_POINT_ANIME point. */
+        EventData  event;      /**< Settings of a FUNC_POINT_EVENT point. */
+        SoundData  sound;      /**< Settings of a FUNC_POINT_SOUND point. */
+        InventData invent;     /**< Settings of a FUNC_POINT_INVENT point. */
     };
+
     mgCFrame      frame;    /**< Places the point in the world. */
     sceVu0FVECTOR position; /**< Position given to the frame. */
     sceVu0FVECTOR rotation; /**< Rotation given to the frame. */
@@ -301,8 +334,9 @@ public:
      * @address 0x1657B0
      * @size 0x20
      */
-    void SetScale(float *scale);
+    void SetScale(float *scl);
 };
+
 STATIC_ASSERT(sizeof(CFuncPoint) == 0x1C0);
 
 /**
@@ -315,8 +349,8 @@ public:
     mgCFrame     *frame;       /**< Frame of the piece that holds the material. */
     int           material_no; /**< Index of the material in the frame's visual. */
     mgMaterial   *material;    /**< Material whose colour is replaced, or null. */
-    int           unk_c;
-    sceVu0FVECTOR color;       /**< Colour the material takes while the piece is drawn. */
+    int           color_no; /**< Colour number of the placed part (CMapParts::color) that also recolours this material. */
+    sceVu0FVECTOR color; /**< Colour the material takes while the piece is drawn. */
 
     /**
      *
@@ -326,7 +360,7 @@ public:
      * @address 0x163B70
      * @size 0x30
      */
-    PieceMaterial() { Initialize(); }
+    PieceMaterial();
 
     /**
      *
@@ -336,8 +370,9 @@ public:
      * @address 0x163BA0
      * @size 0x10
      */
-    void Initialize() { memset(this, 0, sizeof(PieceMaterial)); }
+    void Initialize();
 };
+
 STATIC_ASSERT(sizeof(PieceMaterial) == 0x20);
 
 /**
@@ -358,7 +393,7 @@ public:
      * @address 0x164320
      * @size 0x30
      */
-    CCameraDrawInfo() { Initialize(); }
+    CCameraDrawInfo();
 
     /**
      *
@@ -368,11 +403,9 @@ public:
      * @address 0x164350
      * @size 0x10
      */
-    void Initialize() {
-        unk_4 = 0;
-        group_no = -1;
-    }
+    void Initialize();
 };
+
 STATIC_ASSERT(sizeof(CCameraDrawInfo) == 0x8);
 
 /**
@@ -435,8 +468,9 @@ MAP_TIME_BAND GetTimeBand(float time);
  */
 inline float mgAbs(float value) {
     if (value < 0.0f) {
-        value = -value;
+        return -value;
     }
+
     return value;
 }
 
@@ -448,10 +482,4 @@ inline float mgAbs(float value) {
  * @address 0x163240
  * @size 0x20
  */
-inline unsigned int algn16_size(unsigned int size) {
-    unsigned int units = size >> 4;
-    if (size & 0xF) {
-        units = (size >> 4) + 1;
-    }
-    return units;
-}
+unsigned int algn16_size(unsigned int size);

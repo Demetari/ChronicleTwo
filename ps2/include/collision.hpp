@@ -2,11 +2,15 @@
 
 #include "common.h"
 
-#include <cstring>
 #include <libvu0.h>
 
+#include <cstring>
+
+#include "mg_dataset.hpp"
 #include "mg_drawenv.hpp"
+#include "mg_drawprim.hpp"
 #include "mg_frame.hpp"
+#include "mg_memory.hpp"
 
 /**
  * @file
@@ -15,12 +19,10 @@
  * collision geometry in the frame hierarchy.
  */
 
-class mgCMemory;
-class mgCDrawManager;
-struct MDS_HEADER;
-
 /**
+ *
  * Bits of CColFrame::flags that choose which geometry a query visits.
+ *
  */
 // clang-format off
 enum ColFrameFlag {
@@ -32,34 +34,64 @@ enum ColFrameFlag {
 // clang-format on
 
 /**
+ *
+ * Kinds of area that a map collision triangle marks, as CCPoly::area_kind holds them.
+ *
+ */
+enum CCPolyAreaKind {
+    COL_AREA_NONE = 0,          /**< Ordinary ground. */
+    COL_AREA_WATER = 1,         /**< Water surface that characters splash in. */
+    COL_AREA_FLAT = 5,          /**< Flat floor on which events place objects. */
+    COL_AREA_FISHING_WATER = 7, /**< Water surface that characters splash in and that a fishing line passes through. */
+    COL_AREA_HEALING = 8,       /**< Healing spot that restores the player's characters except the ridepod. */
+    COL_AREA_EDIT_WALK = 9,     /**< Ground from which edit mode lets the player walk out. */
+    COL_AREA_NO_PLACE = 11,     /**< Surface that stops the search for a flat floor below it. */
+};
+
+/**
+ *
+ * Parts of CCPoly::parts_no for a polygon taken from a placed Georama part.
+ *
+ */
+enum CCPolyPartsNo {
+    CCPOLY_PARTS_EDIT = 0x1000,     /**< The polygon belongs to a placed Georama part. */
+    CCPOLY_PARTS_SLOT_MASK = 0xFFF, /**< Placed-part slot of such a polygon. */
+};
+
+/**
+ *
  * Stores a collision triangle, its plane normal, and the surface
  * attributes it was given by its material.
+ *
  */
 struct CCPoly {
     sceVu0FVECTOR vertex[3];   /**< Corners of the triangle. */
     sceVu0FVECTOR normal;      /**< Normal of the triangle's plane. */
-    s16           ground_kind; /**< What the surface is made of. */
-    s16           foot_sound;  /**< Sound the character's feet play on it. */
-    s16           area_kind;   /**< Kind of area the surface marks. */
-    s16           ignore_mask; /**< Collision query modes that pass through the surface. */
-    u16           parts_no;    /**< Index of the map part the triangle was gathered from. */
-    s16           unk_4a;
-    float         unk_4c;
+    short         ground_kind; /**< What the surface is made of. */
+    short         foot_sound;  /**< Sound the character's feet play on it. */
+    short         area_kind;   /**< Kind of area the surface marks, a CCPolyAreaKind on map collision. */
+    short         ignore_mask; /**< Collision query modes that pass through the surface. */
+    u_short       parts_no;    /**< Index of the map part the triangle was gathered from. @see CCPolyPartsNo */
+    short         attr;        /**< Surface attribute returned by ground collision queries. */
+    float         attr_value;  /**< Value associated with the surface attribute. */
 };
 
 STATIC_ASSERT(sizeof(CCPoly) == 0x50);
 
 /**
+ *
  * Provides the common query interface and bounds for collision
  * geometry; on its own it is an empty box that only answers whether a
  * point lies inside it.
+ *
  */
 class CCollision {
 public:
-    s32       unk_00;
+    int       unk_00;
     mgVu0FBOX bbox; /**< Bounds of the geometry, in the geometry's own space. */
 
     /**
+     *
      * Creates empty geometry with cleared bounds.
      *
      * @mangled __ct__10CCollisionFv
@@ -69,6 +101,7 @@ public:
     CCollision() { CCollision::Initialize(); }
 
     /**
+     *
      * Recomputes the bounds from the geometry; the empty box has none.
      *
      * @mangled CreateBBox__10CCollisionFv
@@ -78,6 +111,7 @@ public:
     virtual void CreateBBox() {}
 
     /**
+     *
      * Reports whether a point lies inside the bounds.
      *
      * @mangled InsidePoint__10CCollisionFPf
@@ -87,6 +121,7 @@ public:
     virtual int InsidePoint(float *point);
 
     /**
+     *
      * Finds the height of the highest surface under or over a point,
      * writing it to the point's Y; the empty box finds none.
      *
@@ -97,6 +132,7 @@ public:
     virtual int GetMaxY(float *position) { return 0; }
 
     /**
+     *
      * Finds where a segment first meets the geometry; the empty box
      * never meets it.
      *
@@ -107,6 +143,7 @@ public:
     virtual int Intersection(float *from, float *to, float *hit);
 
     /**
+     *
      * Copies the triangles whose bounds meet a box into an array, and
      * returns how many were copied; the empty box has none.
      *
@@ -117,15 +154,17 @@ public:
     virtual int PickUpNearPoly(CCPoly *poly, const mgVu0FBOX &box, int max);
 
     /**
+     *
      * Copies the bounds into another piece of geometry.
      *
      * @mangled Copy__10CCollisionFR10CCollisionP9mgCMemory
      * @address 0x148A40
      * @size 0x10
      */
-    virtual void Copy(CCollision &dest, mgCMemory *memory) { dest.bbox = bbox; }
+    virtual void Copy(CCollision &dest, mgCMemory *memory);
 
     /**
+     *
      * Clears the bounds.
      *
      * @mangled Initialize__10CCollisionFv
@@ -141,20 +180,29 @@ public:
 STATIC_ASSERT(sizeof(CCollision) == 0x40);
 
 /**
+ *
  * Implements collision queries over the triangles built from an MDT
  * model.
+ *
  */
 class CCollisionMDT : public CCollision {
 public:
     CCPoly *poly;       /**< Triangles the geometry is made of. */
-    s32     poly_count; /**< Number of triangles in poly. */
+    int     poly_count; /**< Number of triangles in poly. */
 
     /**
+     *
      * Creates geometry with no triangles and cleared bounds.
+     *
      */
-    CCollisionMDT() { Initialize(); }
+    CCollisionMDT() {
+        CCollision::Initialize();
+        poly = NULL;
+        poly_count = 0;
+    }
 
     /**
+     *
      * Recomputes the bounds so that they enclose every triangle.
      *
      * @mangled CreateBBox__13CCollisionMDTFv
@@ -164,6 +212,7 @@ public:
     virtual void CreateBBox();
 
     /**
+     *
      * Finds the height of the highest triangle above or below a point
      * inside the bounds, writing it to the point's Y; returns nonzero
      * when one is found.
@@ -175,6 +224,7 @@ public:
     virtual int GetMaxY(float *position);
 
     /**
+     *
      * Copies at most a given number of triangles whose bounds meet a
      * box into an array, and returns how many were copied.
      *
@@ -185,19 +235,17 @@ public:
     virtual int PickUpNearPoly(CCPoly *poly, const mgVu0FBOX &box, int max);
 
     /**
+     *
      * Clears the bounds and drops the triangles.
      *
      * @mangled Initialize__13CCollisionMDTFv
      * @address 0x148A00
      * @size 0x3C
      */
-    virtual void Initialize() {
-        CCollision::Initialize();
-        poly = 0;
-        poly_count = 0;
-    }
+    virtual void Initialize();
 
     /**
+     *
      * Copies the bounds and triangles into other geometry; the triangles
      * are duplicated in a heap when one is given, and shared otherwise.
      *
@@ -211,15 +259,18 @@ public:
 STATIC_ASSERT(sizeof(CCollisionMDT) == 0x50);
 
 /**
+ *
  * Places collision geometry in the frame hierarchy, so that queries
  * made in world space reach the geometry of the frame and its children.
+ *
  */
 class CColFrame : public mgCFrame {
 public:
-    u32         flags;     /**< Which geometry a query visits. @see ColFrameFlag. */
+    u_int       flags;     /**< Which geometry a query visits. @see ColFrameFlag. */
     CCollision *collision; /**< Geometry held by this frame, or null. */
 
     /**
+     *
      * Creates a frame that holds no geometry.
      *
      * @mangled __ct__9CColFrameFv
@@ -229,6 +280,7 @@ public:
     CColFrame();
 
     /**
+     *
      * Gives the frame the geometry it holds.
      *
      * @mangled SetCollision__9CColFrameFP10CCollision
@@ -238,6 +290,7 @@ public:
     void SetCollision(CCollision *col) { collision = col; }
 
     /**
+     *
      * Reports whether a world-space point lies inside the bounds of the
      * frame's geometry.
      *
@@ -248,6 +301,7 @@ public:
     int InsidePoint(float *point);
 
     /**
+     *
      * Copies at most a given number of triangles of this frame and its
      * children whose bounds meet a world-space box into an array, moved
      * into world space, and returns how many were copied.
@@ -259,6 +313,7 @@ public:
     int PickUpNearPoly(CCPoly *poly, const mgVu0FBOX &box, int max);
 
     /**
+     *
      * Resets the frame to query its own geometry and hold none.
      *
      * @mangled Initialize__9CColFrameFv
@@ -268,6 +323,7 @@ public:
     virtual void Initialize();
 
     /**
+     *
      * Computes the world-space bounds of the frame's geometry and its
      * children's, and returns nonzero when there are any.
      *
@@ -278,6 +334,7 @@ public:
     virtual int GetWorldBBox(mgVu0FBOX *box);
 
     /**
+     *
      * Draws nothing, since collision geometry is never seen.
      *
      * @mangled Draw__9CColFrameFP14mgCDrawManager
@@ -287,6 +344,7 @@ public:
     virtual int Draw(mgCDrawManager *manager) { return 0; }
 
     /**
+     *
      * Draws nothing, since collision geometry is never seen.
      *
      * @mangled Draw__9CColFrameFPUiP14mgCDrawManager
@@ -299,6 +357,7 @@ public:
 STATIC_ASSERT(sizeof(CColFrame) == 0x120);
 
 /**
+ *
  * Builds the frame hierarchy of a collision model, giving each frame
  * that has geometry the triangles of its MDT model, and returns the
  * array of frames.
@@ -310,6 +369,7 @@ STATIC_ASSERT(sizeof(CColFrame) == 0x120);
 CColFrame *LoadCollisionFile(MDS_HEADER *header, mgCMemory *memory);
 
 /**
+ *
  * Builds collision geometry from the triangle lists of an MDT model,
  * or returns null when a primitive list is of a kind it does not read
  * or the triangles cannot be allocated.

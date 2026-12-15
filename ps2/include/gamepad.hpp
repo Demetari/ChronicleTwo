@@ -9,7 +9,16 @@
  */
 
 /**
+ *
+ * Stick position at rest.
+ *
+ */
+#define PAD_ANALOG_CENTER 0x80
+
+/**
+ *
  * Steps of a controller's setup, as PAD_STATUS::phase holds them.
+ *
  */
 // clang-format off
 enum PadSetupPhase {
@@ -21,10 +30,13 @@ enum PadSetupPhase {
     PAD_PHASE_ACTUATOR_WAIT  = 71, /**< Waiting for the actuators. */
     PAD_PHASE_READY          = 99, /**< Reading buttons. */
 };
+
 // clang-format on
 
 /**
+ *
  * Controller types that scePadInfoMode and the controller's data report.
+ *
  */
 // clang-format off
 enum PadTerminalId {
@@ -37,10 +49,13 @@ enum PadTerminalId {
     PAD_TERMINAL_EX_TSURICON     = 0x100, /**< Fishing controller. */
     PAD_TERMINAL_EX_JOGCON       = 0x300, /**< Jog controller. */
 };
+
 // clang-format on
 
 /**
+ *
  * Bits of a controller's button word, one per button.
+ *
  */
 // clang-format off
 enum PadButton {
@@ -61,20 +76,26 @@ enum PadButton {
     PAD_DOWN     = 0x4000, /**< Down on the directional pad. */
     PAD_LEFT     = 0x8000, /**< Left on the directional pad. */
 };
+
 // clang-format on
 
 /**
+ *
  * Vibration actuators of a DualShock, as CGamePad::SetVibration selects them.
+ *
  */
 // clang-format off
 enum PadMotor {
     PAD_MOTOR_SMALL = 0, /**< Small actuator, either on or off. */
     PAD_MOTOR_LARGE = 1, /**< Large actuator, with a strength from 0 to 255. */
 };
+
 // clang-format on
 
 /**
+ *
  * Input recording modes, as CGamePad::capture_mode holds them.
+ *
  */
 // clang-format off
 enum PadCaptureMode {
@@ -82,35 +103,51 @@ enum PadCaptureMode {
     PAD_CAPTURE_RECORD = 1, /**< First-controller input is recorded each frame. */
     PAD_CAPTURE_PLAY   = 2, /**< First-controller input is replaced by the recording. */
 };
+
+#pragma push
+#pragma cpp_extensions on
 // clang-format on
 
 /**
+ *
  * Defines the state of one controller: its buttons, sticks, setup
  * progress and vibration.
+ *
  */
 struct PAD_STATUS {
-    int button;              /**< Pressed buttons. @see PadButton */
-    int left_y;              /**< Left stick vertical position, 0 to 255 with 0x80 at rest. */
-    int left_x;              /**< Left stick horizontal position, 0 to 255 with 0x80 at rest. */
-    int right_y;             /**< Right stick vertical position, 0 to 255 with 0x80 at rest. */
-    int right_x;             /**< Right stick horizontal position, 0 to 255 with 0x80 at rest. */
-    int phase;               /**< Controller setup step. @see PadSetupPhase */
-    int state;               /**< Connection state scePadGetState last reported. */
-    int extended_id;         /**< Extended controller type scePadInfoMode reports. @see PadTerminalId */
-    int pad_mode;            /**< Controller type of the latest read. @see PadTerminalId */
-    int previous_pad_mode;   /**< Controller type of the previous successful read. @see PadTerminalId */
-    u8  vibration[6];        /**< Actuator values sent to the controller. @see PadMotor */
-    u8  actuator[6];         /**< Actuator alignment sent to the controller. */
-    int vibration_timer[2];  /**< Remaining time of each actuator, in vertical blanks. @see PadMotor */
-    int unk_3C;
-    int unk_40;
-    int unk_44;
-    int unk_48;
+    int button;            /**< Pressed buttons. @see PadButton */
+    int left_y;            /**< Left stick vertical position, 0 to 255 with 0x80 at rest. */
+    int left_x;            /**< Left stick horizontal position, 0 to 255 with 0x80 at rest. */
+    int right_y;           /**< Right stick vertical position, 0 to 255 with 0x80 at rest. */
+    int right_x;           /**< Right stick horizontal position, 0 to 255 with 0x80 at rest. */
+    int phase;             /**< Controller setup step. @see PadSetupPhase */
+    int state;             /**< Connection state scePadGetState last reported. */
+    int extended_id;       /**< Extended controller type scePadInfoMode reports. @see PadTerminalId */
+    int pad_mode;          /**< Controller type of the latest read. @see PadTerminalId */
+    int previous_pad_mode; /**< Controller type of the previous successful read. @see PadTerminalId */
+    u8  vibration[6];      /**< Actuator values sent to the controller. @see PadMotor */
+    u8  actuator[6];       /**< Actuator alignment sent to the controller. */
+
+    union {
+        int vibration_words[6]; /**< Vibration timers and values viewed as one word array. */
+
+        struct {
+            int vibration_timer[2]; /**< Remaining time of each actuator, in vertical blanks. @see PadMotor */
+            int unk_3C;
+            int unk_40;
+            int unk_44;
+            int unk_48;
+        };
+    };
 };
+
 STATIC_ASSERT(sizeof(PAD_STATUS) == 0x4C);
+#pragma pop
 
 /**
+ *
  * Defines the automatic button repeat state of one controller.
+ *
  */
 struct PAD_REPEAT {
     int enabled;           /**< Buttons with automatic repeat. @see PadButton */
@@ -119,10 +156,13 @@ struct PAD_REPEAT {
     int initial_delay[32]; /**< Frames each button is held before it starts to repeat. */
     int repeat_delay[32];  /**< Frames between repeats of each button. */
 };
+
 STATIC_ASSERT(sizeof(PAD_REPEAT) == 0x188);
 
 /**
+ *
  * Defines one frame of recorded first-controller input.
+ *
  */
 struct PAD_CAPTURE_FRAME {
     u16 button;  /**< Pressed buttons. @see PadButton */
@@ -131,40 +171,49 @@ struct PAD_CAPTURE_FRAME {
     u8  right_y; /**< Right stick vertical position. */
     u8  right_x; /**< Right stick horizontal position. */
 };
+
 STATIC_ASSERT(sizeof(PAD_CAPTURE_FRAME) == 0x6);
+PORT_RECORD_ASSERT(sizeof(PAD_CAPTURE_FRAME) == 0x6);
 
 /**
- * Sizes of the input recording, which fills one megabyte of development
- * kit memory past the retail console's 32 megabytes.
+ *
+ * Sizes of the one-megabyte input recording in development kit memory.
+ *
  */
 enum {
-    PAD_CAPTURE_BUFFER_SIZE = 0x100000,                                             /**< Bytes reserved for the recording. */
-    PAD_CAPTURE_FRAME_MAX   = PAD_CAPTURE_BUFFER_SIZE / sizeof(PAD_CAPTURE_FRAME), /**< Frames the recording holds. */
+    PAD_CAPTURE_BUFFER_SIZE = 0x100000,                                          /**< Bytes reserved for the recording. */
+    PAD_CAPTURE_FRAME_MAX = PAD_CAPTURE_BUFFER_SIZE / sizeof(PAD_CAPTURE_FRAME), /**< Frames the recording holds. */
 };
 
 /**
+ *
  * Start of the input recording in development kit memory.
+ *
  */
 #define PAD_CAPTURE_BUFFER ((PAD_CAPTURE_FRAME *) 0x3000000)
 
 /**
+ *
  * Scheduling priority shared by the main thread and the controller thread,
  * whose ready queue SwitchGamePadThread rotates.
+ *
  */
 enum {
     GAMEPAD_THREAD_PRIORITY = 10, /**< Priority of both threads. */
 };
 
 /**
+ *
  * Manages both game controllers: reads them, keeps the previous frame's
  * state to find newly pressed and released buttons, applies automatic
  * repeat and input locks, drives vibration, and records or replays input.
+ *
  */
 class CGamePad {
 public:
     int        unk_000;
-    PAD_STATUS pad[2];            /**< Current state of each controller. */
-    PAD_STATUS previous_pad[2];   /**< State of each controller on the previous frame. */
+    PAD_STATUS pad[2];          /**< Current state of each controller. */
+    PAD_STATUS previous_pad[2]; /**< State of each controller on the previous frame. */
     int        unk_134;
     int        unk_138;
     int        unk_13C;
@@ -180,6 +229,7 @@ public:
     u32        capture_frame;     /**< Number of frames recorded or replayed. */
 
     /**
+     *
      * Initializes the controller library, clears both controllers' state
      * and opens both controller ports.
      *
@@ -190,6 +240,7 @@ public:
     void Init();
 
     /**
+     *
      * Closes both controller ports and shuts down the controller library.
      *
      * @mangled Close__8CGamePadFv
@@ -199,6 +250,7 @@ public:
     void Close();
 
     /**
+     *
      * Waits until each controller is ready or disconnected.
      *
      * @mangled WaitEnable__8CGamePadFv
@@ -208,6 +260,7 @@ public:
     void WaitEnable();
 
     /**
+     *
      * Tests whether the first controller is connected and usable.
      *
      * @mangled Connect__8CGamePadFv
@@ -217,6 +270,7 @@ public:
     int Connect();
 
     /**
+     *
      * Reads both controllers once a frame and derives the menu, repeat
      * and lock adjustments of their buttons.
      *
@@ -227,6 +281,7 @@ public:
     void UpDate();
 
     /**
+     *
      * Counts down the vibration timers and sends the actuator values.
      *
      * @mangled Step__8CGamePadFi
@@ -236,6 +291,7 @@ public:
     void Step(int elapsed);
 
     /**
+     *
      * Gets the calibrated first-controller right stick horizontal position.
      *
      * @mangled GetRX__8CGamePadFv
@@ -245,6 +301,7 @@ public:
     int GetRX();
 
     /**
+     *
      * Gets the calibrated first-controller right stick vertical position.
      *
      * @mangled GetRY__8CGamePadFv
@@ -254,6 +311,7 @@ public:
     int GetRY();
 
     /**
+     *
      * Gets the calibrated first-controller left stick horizontal position.
      *
      * @mangled GetLX__8CGamePadFv
@@ -263,6 +321,7 @@ public:
     int GetLX();
 
     /**
+     *
      * Gets the calibrated first-controller left stick vertical position.
      *
      * @mangled GetLY__8CGamePadFv
@@ -272,6 +331,7 @@ public:
     int GetLY();
 
     /**
+     *
      * Gets the calibrated second-controller right stick horizontal position.
      *
      * @mangled GetRX2__8CGamePadFv
@@ -281,6 +341,7 @@ public:
     int GetRX2();
 
     /**
+     *
      * Cancels automatic repeat of the first controller's selected buttons.
      *
      * @mangled CancelAutoRepeat__8CGamePadFi
@@ -290,6 +351,7 @@ public:
     void CancelAutoRepeat(int mask);
 
     /**
+     *
      * Cancels automatic repeat of the second controller's selected buttons.
      *
      * @mangled CancelAutoRepeat2__8CGamePadFi
@@ -299,6 +361,7 @@ public:
     void CancelAutoRepeat2(int mask);
 
     /**
+     *
      * Sets up automatic repeat of the first controller's selected buttons.
      *
      * @mangled SetAutoRepeat__8CGamePadFiii
@@ -308,6 +371,7 @@ public:
     void SetAutoRepeat(int mask, int initial_delay, int repeat_delay);
 
     /**
+     *
      * Sets up automatic repeat of the second controller's selected buttons
      * that do not repeat yet.
      *
@@ -318,6 +382,7 @@ public:
     void SetAutoRepeat2(int mask, int initial_delay, int repeat_delay);
 
     /**
+     *
      * Sets the lock that makes both controllers read as idle.
      *
      * @mangled KeyLock__8CGamePadFi
@@ -327,6 +392,7 @@ public:
     void KeyLock(int lock);
 
     /**
+     *
      * Sets the lock that makes the second controller read as idle.
      *
      * @mangled KeyLock2__8CGamePadFi
@@ -336,6 +402,7 @@ public:
     void KeyLock2(int lock);
 
     /**
+     *
      * Sets the debug lock, which also locks the second controller.
      *
      * @mangled DebugKeyLock__8CGamePadFi
@@ -345,6 +412,7 @@ public:
     void DebugKeyLock(int lock);
 
     /**
+     *
      * Gets the buttons held on the first controller.
      *
      * @mangled GetPadOn__8CGamePadFv
@@ -354,6 +422,7 @@ public:
     int GetPadOn();
 
     /**
+     *
      * Gets the buttons newly pressed on the first controller.
      *
      * @mangled GetPadDown__8CGamePadFv
@@ -363,6 +432,7 @@ public:
     int GetPadDown();
 
     /**
+     *
      * Gets the buttons newly released on the first controller.
      *
      * @mangled GetPadUp__8CGamePadFv
@@ -372,6 +442,7 @@ public:
     int GetPadUp();
 
     /**
+     *
      * Gets the first-controller right stick horizontal position from -1 to 1.
      *
      * @mangled GetRXf__8CGamePadFv
@@ -381,6 +452,7 @@ public:
     float GetRXf();
 
     /**
+     *
      * Gets the first-controller right stick vertical position from -1 to 1.
      *
      * @mangled GetRYf__8CGamePadFv
@@ -390,6 +462,7 @@ public:
     float GetRYf();
 
     /**
+     *
      * Gets the first-controller left stick horizontal position from -1 to 1.
      *
      * @mangled GetLXf__8CGamePadFv
@@ -399,6 +472,7 @@ public:
     float GetLXf();
 
     /**
+     *
      * Gets the first-controller left stick vertical position from -1 to 1.
      *
      * @mangled GetLYf__8CGamePadFv
@@ -408,6 +482,7 @@ public:
     float GetLYf();
 
     /**
+     *
      * Gets the second-controller right stick horizontal position from -1 to 1.
      *
      * @mangled GetRXf2__8CGamePadFv
@@ -417,6 +492,7 @@ public:
     float GetRXf2();
 
     /**
+     *
      * Tests whether the first controller holds any of the given buttons.
      *
      * @mangled On__8CGamePadFi
@@ -426,6 +502,7 @@ public:
     int On(int mask);
 
     /**
+     *
      * Tests whether the second controller holds any of the given buttons.
      *
      * @mangled On2__8CGamePadFi
@@ -435,6 +512,7 @@ public:
     int On2(int mask);
 
     /**
+     *
      * Tests whether the first controller newly presses any of the given buttons.
      *
      * @mangled Down__8CGamePadFi
@@ -444,6 +522,7 @@ public:
     int Down(int mask);
 
     /**
+     *
      * Tests whether the second controller newly presses any of the given buttons.
      *
      * @mangled Down2__8CGamePadFi
@@ -453,6 +532,7 @@ public:
     int Down2(int mask);
 
     /**
+     *
      * Tests whether the first controller newly releases any of the given buttons.
      *
      * @mangled Up__8CGamePadFi
@@ -462,6 +542,7 @@ public:
     int Up(int mask);
 
     /**
+     *
      * Cancels automatic repeat of every first-controller button.
      *
      * @mangled AutoRepeatOff__8CGamePadFv
@@ -471,6 +552,7 @@ public:
     void AutoRepeatOff();
 
     /**
+     *
      * Makes the first controller's left stick act as the directional pad
      * past a deflection threshold.
      *
@@ -481,6 +563,7 @@ public:
     void MenuModeOn(int threshold);
 
     /**
+     *
      * Stops the first controller's left stick acting as the directional pad.
      *
      * @mangled MenuModeOff__8CGamePadFv
@@ -490,6 +573,7 @@ public:
     void MenuModeOff();
 
     /**
+     *
      * Runs one actuator of the first controller at a strength for a time.
      *
      * @mangled SetVibration__8CGamePadFiii
@@ -499,6 +583,7 @@ public:
     void SetVibration(int motor, int strength, int duration);
 
     /**
+     *
      * Allows or forbids vibration.
      *
      * @mangled VibrationEnable__8CGamePadFi
@@ -508,6 +593,7 @@ public:
     void VibrationEnable(int enable);
 
     /**
+     *
      * Stops both actuators of the first controller at once.
      *
      * @mangled StopVibration__8CGamePadFv
@@ -517,6 +603,7 @@ public:
     void StopVibration();
 
     /**
+     *
      * Starts recording first-controller input from the first frame.
      *
      * @mangled CaptureStart__8CGamePadFv
@@ -526,6 +613,7 @@ public:
     void CaptureStart();
 
     /**
+     *
      * Stops recording or replaying input.
      *
      * @mangled CaptureEnd__8CGamePadFv
@@ -535,6 +623,7 @@ public:
     void CaptureEnd();
 
     /**
+     *
      * Starts replaying the recorded first-controller input.
      *
      * @mangled CapturePlay__8CGamePadFv
@@ -544,6 +633,7 @@ public:
     void CapturePlay();
 
     /**
+     *
      * Records one frame of a controller's input.
      *
      * @mangled Capture__8CGamePadFP10PAD_STATUS
@@ -553,6 +643,7 @@ public:
     void Capture(PAD_STATUS *status);
 
     /**
+     *
      * Replaces a controller's input with the next recorded frame.
      *
      * @mangled Play__8CGamePadFP10PAD_STATUS
@@ -562,6 +653,7 @@ public:
     void Play(PAD_STATUS *status);
 
     /**
+     *
      * Writes the recorded input to the host as key_cap.bin.
      *
      * @mangled SaveCapture__8CGamePadFv
@@ -571,6 +663,7 @@ public:
     void SaveCapture();
 
     /**
+     *
      * Loads recorded input from key_cap.bin.
      *
      * @mangled LoadCapture__8CGamePadFv
@@ -579,9 +672,11 @@ public:
      */
     void LoadCapture();
 };
+
 STATIC_ASSERT(sizeof(CGamePad) == 0x478);
 
 /**
+ *
  * Yields the processor to the next thread of the same priority, switching
  * between the main thread and the controller thread.
  *
@@ -592,6 +687,7 @@ STATIC_ASSERT(sizeof(CGamePad) == 0x478);
 void SwitchGamePadThread();
 
 /**
+ *
  * Creates and starts the thread that steps a controller manager's
  * vibration every vertical blank.
  *

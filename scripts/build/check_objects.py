@@ -10,7 +10,8 @@ a. its pieces -- the object's sections of that name, in object order -- are
    the symbols scripts/build/disassemble.py cuts the run into, in address
    order, and their sizes add up to exactly the run. A function's section
    may stop short of the next function by the padding its 16-byte alignment
-   adds; a datum's may not stop short at all.
+   adds; a datum's may not stop short at all, except that a run's last datum
+   may leave a zero tail below an address-derived alignment bound.
 b. each piece's bytes equal retail's at its address, once the fields its
    relocations fill in are masked: the low 26 bits for R_MIPS_26, the low 16
    for R_MIPS_HI16, R_MIPS_LO16 and R_MIPS_GPREL16, the whole word for
@@ -20,7 +21,8 @@ c. each relocation resolves to what retail encodes there: the symbol's
    spelling) plus the addend in place gives retail's word for R_MIPS_32, its
    jump target for R_MIPS_26, its offset from `_gp` for R_MIPS_GPREL16, and,
    for a R_MIPS_HI16 paired with the R_MIPS_LO16 after it, retail's two
-   halves. An unpaired R_MIPS_HI16 is not checked.
+   halves. Duplicate, misaligned or out-of-piece sites and unpaired
+   R_MIPS_HI16 entries are errors; standalone R_MIPS_LO16 entries are valid.
 
 A section of the object that belongs to none of the unit's runs is an error.
 Prints one line per unit and exits non-zero if any check fails.
@@ -34,13 +36,14 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools" / "mwccgap"))
+sys.path.insert(0, str(ROOT / "tools" / "kazarov" / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mwccgap.elf import Elf, SHT_NOBITS  # noqa: E402
+from kazarov_elf import Elf, SHT_NOBITS  # noqa: E402
 
 import disassemble  # noqa: E402
 import layout  # noqa: E402
+import lcf  # noqa: E402
 
 SHF_ALLOC = 0x2
 STT_SECTION = 3
@@ -55,11 +58,13 @@ MASKS = {R_MIPS_32: 0xFFFFFFFF, R_MIPS_26: 0x03FFFFFF, R_MIPS_HI16: 0xFFFF,
          R_MIPS_LO16: 0xFFFF, R_MIPS_GPREL16: 0xFFFF}
 
 FUNCTION_ALIGNMENT = 16
+# Cap on the address-derived possible alignment; the original is not known.
+MAX_RUN_ALIGNMENT = 128
 NAMED_ADDRESS = re.compile(r"(?:D_|\.L)([0-9A-F]{8})")
 
 
 def name_sections(elf):
-    """Name every section; mwccgap's reader leaves its `.text` sections unnamed."""
+    """Name every section; the ELF reader leaves its `.text` sections unnamed."""
     for section in elf.sections:
         section.name = elf.shstrtab.get_symbol_by_index(section.sh_name)
 
@@ -75,11 +80,14 @@ class Context:
         self.layout = layout.Layout()
         self.pieces = disassemble.Pieces(self.layout)
         self.retail = layout.Retail()
+        self.linker = lcf.Generator()
         self.addresses = {n: a for a, n, _s, _f in self.pieces.symbols.rows}
         self.gp = self.addresses["_gp"]
         # Names splat made up for values it took for addresses; the linker
         # script defines them.
         undefined = self.obj_dir.parent / "splat" / "main.undefined_syms.txt"
+        if not undefined.is_file():
+            undefined = ROOT / layout.BUILD / "splat" / "main.undefined_syms.txt"
         if undefined.is_file():
             for line in undefined.read_text().splitlines():
                 name, _, value = line.split("//")[0].strip().rstrip(";").partition("=")
@@ -99,6 +107,41 @@ def word(data, offset):
     return struct.unpack_from("<I", data, offset)[0]
 
 
+def next_run_alignment(address):
+    """Bound possible run alignment from its address; no original alignment is inferred."""
+    return min(address & -address, MAX_RUN_ALIGNMENT)
+
+
+def is_retail_tail_padding(ctx, name, section_name, start, end, size, contents_end):
+    """Recognize zero linker padding after the last datum of a unit run.
+
+    A tail must stay below the address-derived alignment bound, capped at 128.
+    This does not prove the next run's original compiler or linker alignment.
+    """
+    symbol = ctx.pieces.symbols.by_name.get(name)
+    if symbol is None or symbol[2] != size:
+        return False
+    pad_start = start + size
+    if pad_start != contents_end or pad_start >= end:
+        return False
+    if end - pad_start >= next_run_alignment(end):
+        return False
+    if any(pad_start <= address < end for address in ctx.retail.relocations):
+        return False
+    if section_name in layout.NOBITS:
+        return True
+    padding = ctx.retail.bytes(pad_start, end)
+    return len(padding) == end - pad_start and not any(padding)
+
+
+def is_zero_padding(ctx, start, end):
+    """Retail bytes in [start, end) are zero and nothing relocates them."""
+    if any(start <= address < end for address in ctx.retail.relocations):
+        return False
+    padding = ctx.retail.bytes(start, end)
+    return len(padding) == end - start and not any(padding)
+
+
 def check_unit(ctx, unit, verbose):
     path = ctx.obj_dir / f"{unit}.cpp.o"
     errors = []
@@ -110,12 +153,14 @@ def check_unit(ctx, unit, verbose):
 
     # The symbol each allocated section starts with, and so its address.
     starts = {}
+    runs = ctx.layout.sections(unit)
     for symbol in symbols:
         index = symbol.st_shndx
         if (symbol.name and symbol.type != STT_SECTION and symbol.st_value == 0
                 and 0 < index < len(elf.sections)
                 and elf.sections[index].sh_flags & SHF_ALLOC
-                and ctx.address_of(symbol.name) is not None):
+                and ctx.address_of(symbol.name) is not None
+                and any(lo <= ctx.address_of(symbol.name) < hi for name, lo, hi in runs)):
             starts.setdefault(index, symbol.name)
 
     by_name = defaultdict(list)
@@ -125,7 +170,6 @@ def check_unit(ctx, unit, verbose):
         by_name[section.name].append(index)
 
     section_address = {}
-    runs = ctx.layout.sections(unit)
     expected_names = {s for s, _lo, _hi in runs}
     for name, indices in by_name.items():
         if name not in expected_names:
@@ -152,17 +196,27 @@ def check_unit(ctx, unit, verbose):
                 if section.sh_addralign != FUNCTION_ALIGNMENT or start % FUNCTION_ALIGNMENT:
                     errors.append(f"{name}: alignment {section.sh_addralign} at 0x{start:08X}")
                 reach = start + -(-size // FUNCTION_ALIGNMENT) * FUNCTION_ALIGNMENT
-                if not (start + size <= end <= reach):
+                # A terminal function need not contain the gap that the
+                # generated linker script fills before the next unit.
+                contents_end = ctx.linker.contents_end(unit, lo, hi)
+                linker_tail = (index == indices[-1]
+                               and start + size == contents_end < end
+                               and is_zero_padding(ctx, contents_end, end))
+                if not (start + size <= end <= reach) and not linker_tail:
                     errors.append(f"{name}: size 0x{size:X} does not reach 0x{end:08X}")
             else:
                 if section.sh_addralign > 1:
                     errors.append(f"{name}: alignment {section.sh_addralign}")
-                if size != end - start:
+                tail_pad = (index == indices[-1] and
+                            is_retail_tail_padding(
+                                ctx, name, section_name, start, end, size,
+                                ctx.linker.contents_end(unit, lo, hi)))
+                if size != end - start and not tail_pad:
                     errors.append(f"{name}: size 0x{size:X}, retail 0x{end - start:X}")
             want_nobits = section_name in layout.NOBITS
             if want_nobits != (section.sh_type == SHT_NOBITS):
                 errors.append(f"{name}: section type {section.sh_type}")
-            cursor = start + size if section_name not in disassemble.CODE_SECTIONS else end
+            cursor = end if section_name in disassemble.CODE_SECTIONS or tail_pad else start + size
         run_end = expected[-1][2] if expected else hi
         if cursor != run_end:
             errors.append(f"{section_name}: run ends 0x{cursor:08X}, retail 0x{run_end:08X}")
@@ -191,6 +245,27 @@ def check_unit(ctx, unit, verbose):
         # The assembler puts each R_MIPS_HI16 just before the R_MIPS_LO16 it
         # pairs with, so the records stay in the order it wrote them.
         relocations = relocs.get(index, [])
+        seen = set()
+        invalid = False
+        for k, relocation in enumerate(relocations):
+            offset = relocation.r_offset
+            label = f"{starts.get(index)}+0x{offset:X}"
+            if offset in seen:
+                errors.append(f"{label}: duplicate relocation site")
+                invalid = True
+            seen.add(offset)
+            if offset % 4 or not 0 <= offset <= len(data) - 4:
+                errors.append(f"{label}: misaligned or out-of-piece relocation site")
+                invalid = True
+            if (relocation.reloc_type == R_MIPS_HI16
+                    and not any(later.reloc_type == R_MIPS_LO16
+                                and later.symbol_index == relocation.symbol_index
+                                for later in relocations[k + 1:])):
+                errors.append(f"{label}: unpaired HI16 relocation")
+                invalid = True
+        if invalid:
+            checked_bytes += len(data)
+            continue
         for relocation in relocations:
             mask = MASKS.get(relocation.reloc_type)
             if mask is None:

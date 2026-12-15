@@ -6,7 +6,10 @@
 #include <libvu0.h>
 
 #include "mg_dataset.hpp"
+#include "mg_drawenv.hpp"
+#include "mg_drawprim.hpp"
 #include "mg_frame.hpp"
+#include "mg_memory.hpp"
 #include "mg_texture.hpp"
 
 /**
@@ -15,10 +18,6 @@
  * together with the heat-haze effect drawn above fire points and the scene's
  * thunder effect state.
  */
-
-class mgCMemory;
-class mgCDrawManager;
-class mgRENDER_INFO;
 
 /**
  *
@@ -33,7 +32,9 @@ struct FireRasterParticle {
     int           unk_1c;
 
     /**
+     *
      * Creates a free slot.
+     *
      */
     FireRasterParticle() { memset(this, 0, sizeof(FireRasterParticle)); }
 };
@@ -51,11 +52,14 @@ public:
     FireRasterParticle particle[20]; /**< Wisps of the effect, spawned one per step into a free slot. */
 
     /**
+     *
      * Creates the effect with every wisp slot free.
+     *
      */
     CFireRaster() { Initialize(); }
 
     /**
+     *
      * Moves every live wisp up and sideways, frees the expired ones and
      * spawns a new wisp in a free slot.
      *
@@ -66,6 +70,7 @@ public:
     void Step();
 
     /**
+     *
      * Takes a copy of the texture the patches are cut from, with its alpha
      * channel ignored.
      *
@@ -76,6 +81,7 @@ public:
     void SetTexture(mgCTexture *texture);
 
     /**
+     *
      * Draws every live wisp above a point as a displaced patch of the
      * frame buffer.
      *
@@ -86,6 +92,7 @@ public:
     void Draw(float *position, float *scale);
 
     /**
+     *
      * Frees every wisp slot.
      *
      * @mangled Initialize__11CFireRasterFv
@@ -104,13 +111,14 @@ STATIC_ASSERT(sizeof(CFireRaster) == 0x2F0);
  */
 class CThunderEffect {
 public:
-    int unk_00;
-    u8  unk_04[0x8C];
-    int unk_90;
-    int unk_94;
-    int unk_98;
+    int    unk_00;
+    u_char unk_04[0x8C];
+    int    unk_90;
+    int    unk_94;
+    int    unk_98;
 
     /**
+     *
      * Clears the thunder effect's state.
      *
      * @mangled Init__14CThunderEffectFv
@@ -127,23 +135,24 @@ public:
  */
 class CWater : public mgCVisual {
 public:
-    float         *height_a; /**< First of the two wave-height buffers. */
-    float         *height_b; /**< Second of the two wave-height buffers. */
-    mgCTexture    *texture;  /**< Texture the surface is drawn with, or NULL for none. */
-    u_int          packet;   /**< Address of the packet that draws the grid, built by CreatePacket. */
-    int            color[4]; /**< Red, green, blue and alpha channels of the surface. */
-    float          speed;    /**< Speed the ripples travel across the grid at. */
-    float          damping;  /**< Rate the ripples lose height at. */
-    float          unk_48;
-    float          unk_4c;
-    int            unk_50;
-    int            rows;     /**< Grid points along the x axis. */
-    int            columns;  /**< Grid points along the z axis. */
-    float         *height;   /**< Wave-height buffer the surface currently draws from. */
-    sceVu0FVECTOR  min;      /**< Minimum corner of the surface. */
-    sceVu0FVECTOR  max;      /**< Maximum corner of the surface. */
+    float        *height_a;       /**< First of the two wave-height buffers. */
+    float        *height_b;       /**< Second of the two wave-height buffers. */
+    mgCTexture   *texture;        /**< Texture the surface is drawn with, or NULL for none. */
+    uptr          packet;         /**< Address of the packet that draws the grid, built by CreatePacket. */
+    int           color[4];       /**< Red, green, blue and alpha channels of the surface. */
+    float         speed;          /**< Speed the ripples travel across the grid at. */
+    float         damping;        /**< Rate the ripples lose height at. */
+    float         surface_param0; /**< First surface parameter sent to the water rendering packet. */
+    float         surface_param1; /**< Second surface parameter sent to the water rendering packet. */
+    int           unk_50;
+    int           rows;    /**< Grid points along the x axis. */
+    int           columns; /**< Grid points along the z axis. */
+    float        *height;  /**< Wave-height buffer the surface currently draws from. */
+    sceVu0FVECTOR min;     /**< Minimum corner of the surface. */
+    sceVu0FVECTOR max;     /**< Maximum corner of the surface. */
 
     /**
+     *
      * Advances the ripples one step, writing into whichever of the two height
      * buffers is not being drawn and drawing from it next.
      *
@@ -154,24 +163,27 @@ public:
     void Hamon();
 
     /**
+     *
      * Sets the extent of the surface from two opposite corners.
      *
      * @mangled SetVertex__6CWaterFPfPf
      * @address 0x185EF0
      * @size 0x18
      */
-    void SetVertex(float *corner0, float *corner1);
+    void SetVertex(float *a, float *b);
 
     /**
+     *
      * Raises one interior grid point, starting a ripple from it.
      *
      * @mangled Shake__6CWaterFiif
      * @address 0x185F10
      * @size 0x90
      */
-    void Shake(int row, int column, float height_change);
+    void Shake(int x, int z, float amount);
 
     /**
+     *
      * Gives the surface its grid size and takes two cleared height buffers
      * out of an arena.
      *
@@ -179,9 +191,10 @@ public:
      * @address 0x186130
      * @size 0xDC
      */
-    void SetSize(int row_count, int column_count, mgCMemory *memory);
+    void SetSize(int x, int z, mgCMemory *memory);
 
     /**
+     *
      * Stores the ripple speed and damping and the two values the surface's
      * microprogram is given.
      *
@@ -192,6 +205,7 @@ public:
     void SetParam(float speed, float damping, float param_48, float param_4c);
 
     /**
+     *
      * Sets the red, green, blue and alpha channels of the surface.
      *
      * @mangled SetColor__6CWaterFUcUcUcUc
@@ -201,6 +215,7 @@ public:
     void SetColor(unsigned char red, unsigned char green, unsigned char blue, unsigned char alpha);
 
     /**
+     *
      * Creates a surface with no grid, a half-bright white colour and the
      * default ripple constants.
      *
@@ -211,6 +226,7 @@ public:
     CWater();
 
     /**
+     *
      * Sends the matrices, screen, colour and draw settings the surface's
      * microprogram needs.
      *
@@ -221,6 +237,7 @@ public:
     virtual int CreateRenderInfoPacket(u_int *packet, float (*matrix)[4], mgRENDER_INFO *info);
 
     /**
+     *
      * Draws the surface by sending its render information, the
      * microprogram and the grid packet built by CreatePacket.
      *
@@ -228,9 +245,10 @@ public:
      * @address 0x186750
      * @size 0x118
      */
-    virtual int Draw(u_int *packet, float (*matrix)[4], mgCDrawManager *draw_manager);
+    virtual int Draw(u_int *tag, float (*matrix)[4], mgCDrawManager *draw_manager);
 
     /**
+     *
      * Builds the packet that draws the grid from the current wave heights,
      * and returns its address.
      *
@@ -238,7 +256,7 @@ public:
      * @address 0x186870
      * @size 0x85C
      */
-    virtual u_int CreatePacket(mgCDrawManager *draw_manager);
+    virtual uptr CreatePacket(mgCDrawManager *draw_manager);
 };
 
 STATIC_ASSERT(sizeof(CWater) == 0x80);
@@ -256,11 +274,14 @@ public:
     int unk_11c;
 
     /**
+     *
      * Creates a water frame with its ripples running.
+     *
      */
     CWaterFrame() { Initialize(); }
 
     /**
+     *
      * Raises the grid point under a world position, starting a ripple from
      * it when the position lies over the surface.
      *
@@ -271,6 +292,7 @@ public:
     void Shake(float x, float z, float height_change);
 
     /**
+     *
      * Returns the water surface the frame draws.
      *
      * @mangled GetWater__11CWaterFrameFv
@@ -280,6 +302,7 @@ public:
     virtual CWater *GetWater();
 
     /**
+     *
      * Sets the texture the surface is drawn with.
      *
      * @mangled SetTexture__11CWaterFrameFP10mgCTexture
@@ -289,6 +312,7 @@ public:
     void SetTexture(mgCTexture *texture);
 
     /**
+     *
      * Advances the ripples one step unless they are held still.
      *
      * @mangled Step__11CWaterFrameFv
@@ -298,6 +322,7 @@ public:
     virtual void Step();
 
     /**
+     *
      * Stores the ripple speed and damping and the two microprogram values
      * of the surface.
      *
@@ -305,9 +330,10 @@ public:
      * @address 0x187170
      * @size 0x6C
      */
-    void SetParam(float speed, float damping, float param_48, float param_4c);
+    void SetParam(float p0, float p1, float p2, float p3);
 
     /**
+     *
      * Sets the red, green, blue and alpha channels of the surface.
      *
      * @mangled SetColor__11CWaterFrameFUcUcUcUc
@@ -317,6 +343,7 @@ public:
     void SetColor(unsigned char red, unsigned char green, unsigned char blue, unsigned char alpha);
 
     /**
+     *
      * Raises one interior grid point of the surface, starting a ripple from
      * it.
      *
@@ -324,9 +351,10 @@ public:
      * @address 0x187250
      * @size 0x5C
      */
-    void Shake(int row, int column, float height_change);
+    void Shake(int x, int z, float amount);
 
     /**
+     *
      * Rebuilds the packet that draws the surface's grid.
      *
      * @mangled CreatePacket__11CWaterFrameFv
@@ -336,6 +364,7 @@ public:
     void CreatePacket();
 
     /**
+     *
      * Clears the frame's own state and resets the frame.
      *
      * @mangled Initialize__11CWaterFrameFv
@@ -348,6 +377,7 @@ public:
 STATIC_ASSERT(sizeof(CWaterFrame) == 0x120);
 
 /**
+ *
  * Creates a water frame whose surface spans two corners with a grid of the
  * given size, taking everything it needs out of an arena.
  *

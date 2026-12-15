@@ -1,8 +1,6 @@
 #include "common.h"
-#include "main.hpp"
-#include "dataread.hpp"
-#include "mainloop.hpp"
-#include <cstdio>
+#include "mw_runtime.h"
+
 #include <eekernel.h>
 #include <libcdvd.h>
 #include <libdma.h>
@@ -10,34 +8,44 @@
 #include <sifdev.h>
 #include <sifrpc.h>
 
-#ifdef NONMATCHING
-/** Vertical blanks counted since start-up, kept non-negative. */
-static volatile int vcount;
-#endif
+#include <cstdio>
 
-// Code (.text)
-#ifdef NONMATCHING
+#include "dataread.hpp"
+#include "main.hpp"
+#include "mainloop.hpp"
+
 /**
- * Vertical-blank interrupt handler: counts the frame and re-enables
- * interrupts before returning.
+ *
+ * Vertical blanks counted since start-up, kept non-negative.
+ *
  */
-static int VSyncCallBack(int) {
+static volatile int vcount;
+
+/**
+ *
+ * Counts vertical blank interrupts and resets the count if it wraps negative.
+ *
+ * @mangled VSyncCallBack__Fi__2
+ * @address 0x15D470
+ * @size 0x2C
+ */
+static int VSyncCallBack(int event) {
     vcount++;
+
     if (vcount < 0) {
         vcount = 0;
     }
-    asm {
-        sync
-        ei
-    }
+
+    ExitHandler();
+
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/main", VSyncCallBack__Fi__2);
-#endif
+
 /**
+ *
  * Sets up a default double buffer, clears both buffers to the given colour
  * and shows each in turn so the screen starts out blank.
+ *
  */
 static void ClearScreen(int r, int g, int b) {
     sceGsDBuff db;
@@ -52,59 +60,73 @@ static void ClearScreen(int r, int g, int b) {
     db.clear0.rgbaq.B = b;
     db.clear1.rgbaq.B = b;
 
-    FlushCache(0);
+    FlushCache(WRITEBACK_DCACHE);
     sceGsSyncV(0);
-    FlushCache(0);
+    FlushCache(WRITEBACK_DCACHE);
     sceGsSyncV(0);
     sceGsSwapDBuff(&db, 0);
     sceGsSyncPath(0, 0);
     sceGsSwapDBuff(&db, 1);
     sceGsSyncPath(0, 0);
 }
-#ifdef NONMATCHING
+
 /**
+ *
  * Resets the graphics hardware, reboots the IOP with the game's IOP image,
  * loads every IOP module the game uses and opens the CD file system.
+ *
  */
 static void init() {
     sceDmaReset(1);
     sceGsResetPath();
-    sceGsResetGraph(0, SCE_GS_INTERLACE, SCE_GS_PAL, 0);
+    sceGsResetGraph(0, SCE_GS_INTERLACE, SCE_GS_PAL, SCE_GS_FRAME);
     sceGsSyncVCallback(VSyncCallBack);
     ClearScreen(0, 0, 0);
     mwInit();
 
     sceSifInitRpc(0);
-    sceCdInit(0);
-    sceCdMmode(2);
+    sceCdInit(SCECdINIT);
+    sceCdMmode(SCECdDVD);
+
     while (!sceSifRebootIop("cdrom0:\\MODULES\\IOPRP243.IMG;1")) {
     }
+
     while (!sceSifSyncIop()) {
     }
+
     sceSifInitRpc(0);
-    sceCdInit(0);
-    sceCdMmode(2);
+    sceCdInit(SCECdINIT);
+    sceCdMmode(SCECdDVD);
     sceFsReset();
     printf("######################%d\n", vcount);
 
     while (sceSifLoadModule("cdrom0:\\MODULES\\SIO2MAN.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\PADMAN.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\MCMAN.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\MCSERV.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\LIBSD.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\SDRDRV.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\MODMIDI.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\MODHSYN.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\EZMIDI.IRX;1", 0, NULL) < 0) {
     }
+
     while (sceSifLoadModule("cdrom0:\\MODULES\\EZBGM.IRX;1", 0, NULL) < 0) {
     }
 
@@ -112,10 +134,7 @@ static void init() {
     sceDmaReset(1);
     sceGsResetPath();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/main", init__Fv);
-#endif
-#ifdef NONMATCHING
+
 int main() {
     MainThreadPriority = 10;
     ChangeThreadPriority(GetThreadId(), MainThreadPriority);
@@ -126,27 +145,7 @@ int main() {
     sceGsSyncPath(0, 0);
     sceGsSyncVCallback(NULL);
     sceGsSyncV(0);
-    sceCdInit(5);
+    sceCdInit(SCECdEXIT);
     sceSifExitCmd();
     return 0;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/main", main);
-#endif
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_846__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_847__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_848__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_849__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_850__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_851__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_852__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_853__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_854__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_855__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_856__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/main", at_857__DATA);
-
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(vcount__2, 0x4);

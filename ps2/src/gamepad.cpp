@@ -1,30 +1,63 @@
 #include "common.h"
-#include "gamepad.hpp"
-#include "dataread.hpp"
-#include "mglib.hpp"
 
-#include <cstdio>
 #include <eekernel.h>
 #include <libgraph.h>
 #include <libpad.h>
 
-#ifdef NONMATCHING
-static int       TheadID;                                           /**< Identifier of the controller thread. */
-static u8        pad_dma_buf[0x400] __attribute__((aligned(64)));  /**< First controller port's DMA buffer. */
-static u8        pad_dma_buf2[0x400] __attribute__((aligned(64))); /**< Second controller port's DMA buffer. */
-static u8        ThreadStack[0x400];                                /**< Stack of the controller thread. */
-#endif
+#include <cstdio>
 
-static CGamePad *GamePad; /**< Controller manager the controller thread steps. */
+#include "dataread.hpp"
+#include "gamepad.hpp"
+#include "mglib.hpp"
+
+/**
+ *
+ * VSync count at the preceding controller-thread update.
+ *
+ */
+static int old_vsync;
+
+/**
+ *
+ * Identifier of the controller thread.
+ *
+ */
+static int TheadID;
+
+/**
+ *
+ * First controller port's DMA buffer.
+ *
+ */
+static u8 pad_dma_buf[0x400] __attribute__((aligned(64)));
+
+/**
+ *
+ * Second controller port's DMA buffer.
+ *
+ */
+static u8 pad_dma_buf2[0x400] __attribute__((aligned(64)));
+
+/**
+ *
+ * Stack of the controller thread.
+ *
+ */
+static u8 ThreadStack[0x400] __attribute__((aligned(16)));
+
+/**
+ *
+ * Controller manager the controller thread steps.
+ *
+ */
+static CGamePad *GamePad;
 
 static int read_pad(PAD_STATUS *status, int port, int slot);
 
-// Code (.text)
-#ifdef NONMATCHING
 void CGamePad::Init() {
-    key_lock = 0;
-    key_lock2 = 0;
-    vibration_enabled = 1;
+    key_lock = false;
+    key_lock2 = false;
+    vibration_enabled = true;
     vibration_elapsed = 0;
     capture_mode = PAD_CAPTURE_OFF;
     capture_frame = 0;
@@ -78,9 +111,6 @@ void CGamePad::Init() {
     sceGsSyncV(0);
     sceGsSyncV(0);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", Init__8CGamePadFv);
-#endif
 
 void CGamePad::Close() {
     scePadPortClose(0, 0);
@@ -88,97 +118,107 @@ void CGamePad::Close() {
     scePadEnd();
 }
 
-#ifdef NONMATCHING
 /**
+ *
  * Reads one controller's buttons and sticks into its state and gives the
  * controller type the data reports, or 0 when nothing was read.
+ *
  */
 static int pad_button_read(PAD_STATUS *status, int port, int slot) {
-    static u16  rpad;
-    static char init;
-    u8          data[32];
+    u8  data[32];
+    int extended_id;
+    int button;
 
-    if (!init) {
-        rpad = 0;
-        init = 1;
-    }
+    /**
+     *
+     * Last button word read from a connected controller.
+     *
+     */
+    static u16 rpad = 0;
 
-    if (!scePadRead(port, slot, data)) {
+    extended_id = 0;
+
+    if (scePadRead(port, slot, data) == 0) {
         return 0;
     }
 
-    int mode = 0;
-
     if (data[0] == 0) {
-        u16 button = ((data[2] << 8) | data[3]) ^ 0xFFFF;
+        button = (data[2] << 8) | data[3];
+        button = button ^ 0xFFFF;
         status->button = button & 0xFFFF;
         status->right_x = data[4];
         status->right_y = data[5];
         status->left_x = data[6];
         status->left_y = data[7];
         rpad = button;
-        mode = data[1] >> 4;
+        extended_id = data[1] >> 4;
     }
 
-    return mode;
+    return extended_id;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", pad_button_read__FP10PAD_STATUSii);
-#endif
 
-#ifdef NONMATCHING
 /**
+ *
  * Advances one controller's setup and, once it is ready, reads it; gives
  * nonzero when the controller's buttons and sticks were read.
+ *
  */
 static int read_pad(PAD_STATUS *status, int port, int slot) {
-    status->state = scePadGetState(port, slot);
+    int  valid;
+    int  terminal_id;
+    int *phase = &status->phase;
+    int *state = &status->state;
+    int *extended_id = &status->extended_id;
+    int *pad_mode = &status->pad_mode;
+    int *previous_pad_mode = &status->previous_pad_mode;
 
-    if (status->state == scePadStateDiscon) {
-        status->phase = PAD_PHASE_QUERY;
+    *state = scePadGetState(port, slot);
+
+    if (*state == scePadStateDiscon) {
+        *phase = PAD_PHASE_QUERY;
     }
 
-    int valid = 0;
+    valid = false;
 
-    switch (status->phase) {
+    switch (*phase) {
         case PAD_PHASE_QUERY:
-            if (status->state == scePadStateStable || status->state == scePadStateFindCTP1) {
-                int terminal_id = scePadInfoMode(port, slot, InfoModeCurID, 0);
+            if (*state == scePadStateStable || *state == scePadStateFindCTP1) {
+                terminal_id = scePadInfoMode(port, slot, InfoModeCurID, 0);
 
                 if (terminal_id != 0) {
-                    status->extended_id = scePadInfoMode(port, slot, InfoModeCurExID, 0);
+                    *extended_id = scePadInfoMode(port, slot, InfoModeCurExID, 0);
 
-                    if (status->extended_id > 0) {
-                        terminal_id = status->extended_id;
+                    if (*extended_id > 0) {
+                        terminal_id = *extended_id;
                     }
 
                     switch (terminal_id) {
                         case PAD_TERMINAL_NEGCON:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                         case PAD_TERMINAL_KONAMI_GUN:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                         case PAD_TERMINAL_DIGITAL:
-                            status->phase = PAD_PHASE_ANALOG_CHECK;
+                            *phase = PAD_PHASE_ANALOG_CHECK;
                             break;
                         case PAD_TERMINAL_ANALOG_JOYSTICK:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                         case PAD_TERMINAL_NAMCO_GUN:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                         case PAD_TERMINAL_DUALSHOCK:
-                            status->phase = PAD_PHASE_ACTUATOR_CHECK;
+                            *phase = PAD_PHASE_ACTUATOR_CHECK;
                             break;
                         case PAD_TERMINAL_EX_TSURICON:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                         case PAD_TERMINAL_EX_JOGCON:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                         default:
-                            status->phase = PAD_PHASE_READY;
+                            *phase = PAD_PHASE_READY;
                             break;
                     }
                 }
@@ -187,61 +227,58 @@ static int read_pad(PAD_STATUS *status, int port, int slot) {
             break;
         case PAD_PHASE_ANALOG_CHECK:
             if (scePadInfoMode(port, slot, InfoModeCurExID, 0) == 0) {
-                status->phase = PAD_PHASE_READY;
+                *phase = PAD_PHASE_READY;
                 break;
             }
 
-            status->phase++;
-            // Fall through.
+            (*phase)++;
+
         case PAD_PHASE_ANALOG_SET:
             if (scePadSetMainMode(port, slot, 1, 3) == 1) {
-                status->phase++;
+                (*phase)++;
             }
 
             break;
         case PAD_PHASE_ANALOG_WAIT:
             if (scePadGetState(port, slot) != scePadStateExecCmd) {
-                status->phase = PAD_PHASE_QUERY;
+                *phase = PAD_PHASE_QUERY;
             }
 
             break;
         case PAD_PHASE_ACTUATOR_CHECK:
             if (scePadInfoAct(port, slot, -1, 0) == 0) {
-                status->phase = PAD_PHASE_READY;
+                *phase = PAD_PHASE_READY;
             }
 
             status->actuator[0] = 0;
             status->actuator[1] = 1;
+            status->actuator[2] = 0xFF;
+            status->actuator[3] = 0xFF;
+            status->actuator[4] = 0xFF;
+            status->actuator[5] = 0xFF;
 
-            for (int i = 2; i < 6; i++) {
-                status->actuator[i] = 0xFF;
-            }
-
-            if (scePadSetActAlign(port, slot, status->actuator)) {
-                status->phase++;
+            if (scePadSetActAlign(port, slot, status->actuator) != 0) {
+                (*phase)++;
             }
 
             break;
         case PAD_PHASE_ACTUATOR_WAIT:
             if (scePadGetState(port, slot) != scePadStateExecCmd) {
-                status->phase = PAD_PHASE_READY;
+                *phase = PAD_PHASE_READY;
             }
 
             break;
         default:
-            if (status->state == scePadStateStable || status->state == scePadStateFindCTP1) {
-                status->pad_mode = pad_button_read(status, port, slot);
-
-                if (status->pad_mode != 0) {
-                    // A change of controller type restarts the setup.
-                    if (status->previous_pad_mode != 0 && status->pad_mode != status->previous_pad_mode) {
-                        status->previous_pad_mode = 0;
-                        status->phase = PAD_PHASE_QUERY;
+            if (*state == scePadStateStable || *state == scePadStateFindCTP1) {
+                if ((*pad_mode = pad_button_read(status, port, slot)) != 0) {
+                    if (*previous_pad_mode != 0 && *pad_mode != *previous_pad_mode) {
+                        *previous_pad_mode = 0;
+                        *phase = PAD_PHASE_QUERY;
                     } else {
-                        valid = 1;
+                        valid = true;
                     }
 
-                    status->previous_pad_mode = status->pad_mode;
+                    *previous_pad_mode = *pad_mode;
                 }
             }
 
@@ -250,24 +287,21 @@ static int read_pad(PAD_STATUS *status, int port, int slot) {
 
     if (!valid) {
         status->button = 0;
-        status->left_y = 0x80;
-        status->left_x = 0x80;
-        status->right_y = 0x80;
-        status->right_x = 0x80;
+        status->left_y = PAD_ANALOG_CENTER;
+        status->left_x = PAD_ANALOG_CENTER;
+        status->right_y = PAD_ANALOG_CENTER;
+        status->right_x = PAD_ANALOG_CENTER;
     }
 
-    if (status->pad_mode == PAD_TERMINAL_DIGITAL) {
-        status->left_y = 0x80;
-        status->left_x = 0x80;
-        status->right_y = 0x80;
-        status->right_x = 0x80;
+    if (*pad_mode == PAD_TERMINAL_DIGITAL) {
+        status->left_y = PAD_ANALOG_CENTER;
+        status->left_x = PAD_ANALOG_CENTER;
+        status->right_y = PAD_ANALOG_CENTER;
+        status->right_x = PAD_ANALOG_CENTER;
     }
 
     return valid;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", read_pad__FP10PAD_STATUSii);
-#endif
 
 void CGamePad::WaitEnable() {
     sceGsSyncV(0);
@@ -293,22 +327,22 @@ int CGamePad::Connect() {
     int state = scePadGetState(0, 0);
 
     if (state == scePadStateStable) {
-        return 1;
+        return true;
     }
 
     return state == scePadStateFindCTP1;
 }
 
-#ifdef NONMATCHING
 void CGamePad::UpDate() {
-    static int  cnt;
-    static char init;
-    int         i;
+    int i;
+    int j;
 
-    if (!init) {
-        cnt = 0;
-        init = 1;
-    }
+    /**
+     *
+     * Alternating controller-update counter.
+     *
+     */
+    static int cnt = 0;
 
     previous_pad[0] = pad[0];
     read_pad(&pad[0], 0, 0);
@@ -350,27 +384,26 @@ void CGamePad::UpDate() {
         }
     }
 
-    for (i = 0; i < 2; i++) {
-        PAD_REPEAT *auto_repeat = &repeat[i];
+    for (j = 0; j < 2; j++) {
         int         bit = 1;
+        PAD_REPEAT *auto_repeat = &repeat[j];
 
-        for (int j = 0; j < 32; j++, bit <<= 1) {
+        for (i = 0; i < 32; i++, bit <<= 1) {
             if (auto_repeat->enabled & bit) {
-                if ((pad[i].button & auto_repeat->enabled) & bit) {
-                    auto_repeat->counter[j]++;
+                if ((pad[j].button & auto_repeat->enabled) & bit) {
+                    auto_repeat->counter[i]++;
 
-                    if (auto_repeat->counter[j] >= auto_repeat->initial_delay[j]) {
+                    if (auto_repeat->counter[i] >= auto_repeat->initial_delay[i]) {
                         auto_repeat->active |= bit;
                     }
                 } else {
-                    auto_repeat->counter[j] = 0;
+                    auto_repeat->counter[i] = 0;
                     auto_repeat->active &= ~bit;
                 }
 
-                // A repeating button reads as released for one frame each repeat.
-                if (auto_repeat->counter[j] >= auto_repeat->repeat_delay[j] && (auto_repeat->active & bit)) {
-                    pad[i].button &= ~bit;
-                    auto_repeat->counter[j] = 0;
+                if (auto_repeat->counter[i] >= auto_repeat->repeat_delay[i] && (auto_repeat->active & bit)) {
+                    pad[j].button &= ~bit;
+                    auto_repeat->counter[i] = 0;
                 }
             }
         }
@@ -388,23 +421,20 @@ void CGamePad::UpDate() {
 
     if (key_lock2) {
         pad[1].button = 0;
-        pad[1].right_x = 0x80;
-        pad[1].right_y = 0x80;
-        pad[1].left_x = 0x80;
-        pad[1].left_y = 0x80;
+        pad[1].right_x = PAD_ANALOG_CENTER;
+        pad[1].right_y = PAD_ANALOG_CENTER;
+        pad[1].left_x = PAD_ANALOG_CENTER;
+        pad[1].left_y = PAD_ANALOG_CENTER;
         previous_pad[1].button = 0;
-        previous_pad[1].right_x = 0x80;
-        previous_pad[1].right_y = 0x80;
-        previous_pad[1].left_x = 0x80;
-        previous_pad[1].left_y = 0x80;
+        previous_pad[1].right_x = PAD_ANALOG_CENTER;
+        previous_pad[1].right_y = PAD_ANALOG_CENTER;
+        previous_pad[1].left_x = PAD_ANALOG_CENTER;
+        previous_pad[1].left_y = PAD_ANALOG_CENTER;
     }
 
     cnt = !cnt;
     SwitchGamePadThread();
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", UpDate__8CGamePadFv);
-#endif
 
 void CGamePad::Step(int elapsed) {
     vibration_elapsed += elapsed;
@@ -440,11 +470,13 @@ void CGamePad::Step(int elapsed) {
 }
 
 /**
+ *
  * Converts a raw stick position to a signed deflection from -128 to 128,
  * with a dead zone around the centre.
+ *
  */
 static int AxisCalibration(int axis) {
-    int calibrated = axis - 0x80;
+    int calibrated = axis - PAD_ANALOG_CENTER;
 
     if (calibrated < 50 && calibrated > -50) {
         return 0;
@@ -477,12 +509,12 @@ int CGamePad::GetRX2() {
     return AxisCalibration(pad[1].right_x);
 }
 
-#ifdef NONMATCHING
 void CGamePad::CancelAutoRepeat(int mask) {
-    PAD_REPEAT *auto_repeat = &repeat[0];
+    int         i;
     int         bit = 1;
+    PAD_REPEAT *auto_repeat = &repeat[0];
 
-    for (int i = 0; i < 32; i++, bit <<= 1) {
+    for (i = 0; i < 32; i++, bit <<= 1) {
         if (mask & bit) {
             auto_repeat->enabled &= ~bit;
             auto_repeat->active &= ~bit;
@@ -492,16 +524,13 @@ void CGamePad::CancelAutoRepeat(int mask) {
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", CancelAutoRepeat__8CGamePadFi);
-#endif
 
-#ifdef NONMATCHING
 void CGamePad::CancelAutoRepeat2(int mask) {
-    PAD_REPEAT *auto_repeat = &repeat[1];
+    int         i;
     int         bit = 1;
+    PAD_REPEAT *auto_repeat = &repeat[1];
 
-    for (int i = 0; i < 32; i++, bit <<= 1) {
+    for (i = 0; i < 32; i++, bit <<= 1) {
         if (mask & bit) {
             auto_repeat->enabled &= ~bit;
             auto_repeat->active &= ~bit;
@@ -511,14 +540,10 @@ void CGamePad::CancelAutoRepeat2(int mask) {
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", CancelAutoRepeat2__8CGamePadFi);
-#endif
 
-#ifdef NONMATCHING
 void CGamePad::SetAutoRepeat(int mask, int initial_delay, int repeat_delay) {
-    PAD_REPEAT *auto_repeat = &repeat[0];
-    int         bit = 1;
+    int i;
+    int bit = 1;
 
     if (repeat_delay < 2) {
         repeat_delay = 2;
@@ -528,7 +553,9 @@ void CGamePad::SetAutoRepeat(int mask, int initial_delay, int repeat_delay) {
         initial_delay = 2;
     }
 
-    for (int i = 0; i < 32; i++, bit <<= 1) {
+    PAD_REPEAT *auto_repeat = &repeat[0];
+
+    for (i = 0; i < 32; i++, bit <<= 1) {
         if (mask & bit) {
             auto_repeat->enabled |= bit;
             auto_repeat->active &= ~bit;
@@ -538,14 +565,10 @@ void CGamePad::SetAutoRepeat(int mask, int initial_delay, int repeat_delay) {
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", SetAutoRepeat__8CGamePadFiii);
-#endif
 
-#ifdef NONMATCHING
 void CGamePad::SetAutoRepeat2(int mask, int initial_delay, int repeat_delay) {
-    PAD_REPEAT *auto_repeat = &repeat[1];
-    int         bit = 1;
+    int i;
+    int bit = 1;
 
     if (repeat_delay < 2) {
         repeat_delay = 2;
@@ -555,7 +578,9 @@ void CGamePad::SetAutoRepeat2(int mask, int initial_delay, int repeat_delay) {
         initial_delay = 2;
     }
 
-    for (int i = 0; i < 32; i++, bit <<= 1) {
+    PAD_REPEAT *auto_repeat = &repeat[1];
+
+    for (i = 0; i < 32; i++, bit <<= 1) {
         if (!(auto_repeat->enabled & bit) && (mask & bit)) {
             auto_repeat->enabled |= bit;
             auto_repeat->active &= ~bit;
@@ -565,9 +590,6 @@ void CGamePad::SetAutoRepeat2(int mask, int initial_delay, int repeat_delay) {
         }
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", SetAutoRepeat2__8CGamePadFiii);
-#endif
 
 void CGamePad::KeyLock(int lock) {
     key_lock = lock;
@@ -612,28 +634,28 @@ int CGamePad::GetPadUp() {
 }
 
 float CGamePad::GetRXf() {
-    return (float) GetRX() / 128.0f;
+    return GetRX() / 128.0f;
 }
 
 float CGamePad::GetRYf() {
-    return (float) GetRY() / 128.0f;
+    return GetRY() / 128.0f;
 }
 
 float CGamePad::GetLXf() {
-    return (float) GetLX() / 128.0f;
+    return GetLX() / 128.0f;
 }
 
 float CGamePad::GetLYf() {
-    return (float) GetLY() / 128.0f;
+    return GetLY() / 128.0f;
 }
 
 float CGamePad::GetRXf2() {
-    return (float) GetRX2() / 128.0f;
+    return GetRX2() / 128.0f;
 }
 
 int CGamePad::On(int mask) {
     if (key_lock) {
-        return 0;
+        return false;
     }
 
     return (pad[0].button & mask) != 0;
@@ -641,11 +663,11 @@ int CGamePad::On(int mask) {
 
 int CGamePad::On2(int mask) {
     if (key_lock) {
-        return 0;
+        return false;
     }
 
     if (key_lock2) {
-        return 0;
+        return false;
     }
 
     return (pad[1].button & mask) != 0;
@@ -653,7 +675,7 @@ int CGamePad::On2(int mask) {
 
 int CGamePad::Down(int mask) {
     if (key_lock) {
-        return 0;
+        return false;
     }
 
     return (mask & (pad[0].button & ~previous_pad[0].button)) != 0;
@@ -661,11 +683,11 @@ int CGamePad::Down(int mask) {
 
 int CGamePad::Down2(int mask) {
     if (key_lock) {
-        return 0;
+        return false;
     }
 
     if (key_lock2) {
-        return 0;
+        return false;
     }
 
     return (mask & (pad[1].button & ~previous_pad[1].button)) != 0;
@@ -673,7 +695,7 @@ int CGamePad::Down2(int mask) {
 
 int CGamePad::Up(int mask) {
     if (key_lock) {
-        return 0;
+        return false;
     }
 
     return (mask & (~pad[0].button & previous_pad[0].button)) != 0;
@@ -732,10 +754,12 @@ void CGamePad::CapturePlay() {
     capture_mode = PAD_CAPTURE_PLAY;
 }
 
-#ifdef NONMATCHING
 void CGamePad::Capture(PAD_STATUS *status) {
-    if (capture_frame < PAD_CAPTURE_FRAME_MAX) {
-        PAD_CAPTURE_FRAME *frame = &PAD_CAPTURE_BUFFER[capture_frame];
+    PAD_CAPTURE_FRAME *frame = PAD_CAPTURE_BUFFER;
+    u32                index = capture_frame;
+
+    if (index < PAD_CAPTURE_FRAME_MAX) {
+        frame += index;
         frame->button = status->button;
         frame->left_y = status->left_y;
         frame->left_x = status->left_x;
@@ -744,14 +768,14 @@ void CGamePad::Capture(PAD_STATUS *status) {
         capture_frame++;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", Capture__8CGamePadFP10PAD_STATUS);
-#endif
 
-#ifdef NONMATCHING
 void CGamePad::Play(PAD_STATUS *status) {
-    if (capture_frame < PAD_CAPTURE_FRAME_MAX) {
-        PAD_CAPTURE_FRAME *frame = &PAD_CAPTURE_BUFFER[capture_frame];
+    PAD_CAPTURE_FRAME *frame;
+    u32                index = capture_frame;
+
+    if (index < PAD_CAPTURE_FRAME_MAX) {
+        frame = PAD_CAPTURE_BUFFER;
+        frame += index;
         status->button = frame->button;
         status->left_y = frame->left_y;
         status->left_x = frame->left_x;
@@ -760,9 +784,6 @@ void CGamePad::Play(PAD_STATUS *status) {
         capture_frame++;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", Play__8CGamePadFP10PAD_STATUS);
-#endif
 
 void CGamePad::SaveCapture() {
     WriteFile("host0:key_cap.bin", PAD_CAPTURE_BUFFER, capture_frame * sizeof(PAD_CAPTURE_FRAME));
@@ -779,12 +800,12 @@ void SwitchGamePadThread() {
 }
 
 /**
+ *
  * Runs the controller thread: steps the controller manager's vibration by
  * the vertical blanks elapsed since its last turn, then yields.
+ *
  */
 static void GamePadStep(void *arg) {
-    static int old_vsync;
-
     while (true) {
         int now = mgGetVSyncCount();
         int elapsed = now - old_vsync;
@@ -802,7 +823,6 @@ static void GamePadStep(void *arg) {
     }
 }
 
-#ifdef NONMATCHING
 void CreateGamePadThread(CGamePad *game_pad) {
     ThreadParam param;
     param.entry = GamePadStep;
@@ -815,27 +835,3 @@ void CreateGamePadThread(CGamePad *game_pad) {
     GamePad = game_pad;
     StartThread(TheadID, NULL);
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/gamepad", CreateGamePadThread__FP8CGamePad);
-#endif
-
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/gamepad", at_248__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/gamepad", at_904__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/gamepad", at_909__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/gamepad", at_910__DATA);
-
-// Small uninitialised data (.sbss)
-INCLUDE_BSS(rpad_256, 0x4);
-INCLUDE_BSS(init_257, 0x4);
-INCLUDE_BSS(cnt_374, 0x4);
-INCLUDE_BSS(init_375, 0x4);
-INCLUDE_BSS(TheadID, 0x4);
-INCLUDE_BSS(GamePad, 0x4);
-INCLUDE_BSS(old_vsync__2, 0x4);
-
-// Uninitialised data (.bss)
-INCLUDE_BSS(pad_dma_buf, 0x400);
-INCLUDE_BSS(pad_dma_buf2, 0x400);
-INCLUDE_BSS(ThreadStack, 0x400);

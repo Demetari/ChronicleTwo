@@ -2,15 +2,15 @@
 
 #include "common.h"
 
+#include "mg_memory.hpp"
+#include "scenesnd.hpp"
+
 /**
  * @file
  * Declares the sub game dispatcher, which starts, runs, draws and ends the mini-games played
  * inside a town or dungeon scene (fishing, the fish race and the buggy game), and the streamed
  * voice player those mini-games use.
  */
-
-class CScene;
-class mgCMemory;
 
 /**
  *
@@ -22,7 +22,8 @@ enum SUBGAME_TYPE {
     SUBGAME_FISHING = 1, /**< Fishing. */
     SUBGAME_GYORACE = 2, /**< The fish race. */
     SUBGAME_BUGGY = 3,   /**< The buggy game. */
-    SUBGAME_UNK_4 = 4,   /**< Accepted sub game with no handlers, which ends on its first frame. */
+    SUBGAME_UNUSED = 4,  /**< Accepted sub game with no handlers, which ends on its first frame. */
+    SUBGAME_MAX = 5,
 };
 
 /**
@@ -39,24 +40,30 @@ enum SG_PLAY_VOICE_STEP {
     SG_PLAY_VOICE_PLAYING = 5, /**< Playing until the stream stops. */
 };
 
+enum SUBGAME_CLEAR {
+    SUBGAME_CHARA_BASE = 0x40,
+    SUBGAME_CHARA_NUM = 0x28,
+    SUBGAME_EFFECT_SLOT = 7,
+};
+
 /**
  *
  * Carries the scene and the mode-specific parameters into a sub game.
  *
  */
 struct SubGameInfo {
-    CScene *scene;        /**< Scene in which the sub game runs. */
-    int texb;             /**< First texture block the sub game may load into, taken from the scene. */
-    int texb_num;         /**< Number of texture blocks the sub game may use, taken from the scene. */
-    int unk_c;
-    mgCMemory *menu_buff; /**< Memory whose stack buffer fishing reuses for its reads, or NULL to use the scene's buffer. */
-    int dungeon;          /**< Non-zero when started from a dungeon, where the fishing motions load with the game data. */
-    int no_map_event;     /**< Non-zero stops fishing from running map events where Max stands. */
-    int record_check;     /**< Non-zero lets a landed fish set a fishing record. */
-    int rod_no;           /**< Item number of the fishing rod in use. */
-    int esa_no;           /**< Item number of the bait in use. */
-    int keep_bgm;         /**< Non-zero keeps the scene's BGM playing, as when fishing restarts with another rod. */
-    mgCMemory *load_buff; /**< Memory fishing loads its data into, or NULL to use a scene stack. */
+    CScene    *scene;    /**< Scene in which the sub game runs. */
+    int        texb;     /**< First texture block the sub game may load into, taken from the scene. */
+    int        texb_num; /**< Number of texture blocks the sub game may use, taken from the scene. */
+    int        unk_c;
+    mgCMemory *menu_buff;    /**< Memory whose stack buffer fishing reuses for its reads, or NULL to use the scene's buffer. */
+    int        dungeon;      /**< Non-zero when started from a dungeon, where the fishing motions load with the game data. */
+    int        no_map_event; /**< Non-zero stops fishing from running map events where Max stands. */
+    int        record_check; /**< Non-zero lets a landed fish set a fishing record. */
+    int        rod_no;       /**< Item number of the fishing rod in use. */
+    int        esa_no;       /**< Item number of the bait in use. */
+    int        keep_bgm;     /**< Non-zero keeps the scene's BGM playing, as when fishing restarts with another rod. */
+    mgCMemory *load_buff;    /**< Memory fishing loads its data into, or NULL to use a scene stack. */
 
     /**
      *
@@ -64,11 +71,10 @@ struct SubGameInfo {
      *
      */
     SubGameInfo() {
-        scene = 0;
         keep_bgm = 0;
         dungeon = 0;
-        menu_buff = 0;
-        load_buff = 0;
+        scene = 0;
+        load_buff = menu_buff = 0;
         no_map_event = 0;
         record_check = 0;
     }
@@ -83,11 +89,11 @@ STATIC_ASSERT(sizeof(SubGameInfo) == 0x30);
  */
 class sgCPlayVoice {
 public:
-    int step;    /**< Current SG_PLAY_VOICE_STEP. */
-    int file_no; /**< Number of the voice file, opened as "<file_no>.wav". */
-    int play;    /**< Non-zero once playing is requested. */
-    float vol_r; /**< Right stream volume, from 0 to 1. */
-    float vol_l; /**< Left stream volume, from 0 to 1. */
+    int   step;    /**< Current SG_PLAY_VOICE_STEP. */
+    int   file_no; /**< Number of the voice file, opened as "<file_no>.wav". */
+    int   play;    /**< Non-zero once playing is requested. */
+    float vol_r;   /**< Right stream volume, from 0 to 1. */
+    float vol_l;   /**< Left stream volume, from 0 to 1. */
 
     /**
      *
@@ -102,6 +108,7 @@ public:
     }
 
     /**
+     *
      * Chooses a voice file to stream, closing any voice still open, and
      * leaves it waiting for a play request.
      *
@@ -112,6 +119,7 @@ public:
     void Open(int file_no);
 
     /**
+     *
      * Sets the left and right volumes, each clamped to 0 to 1; a negative
      * right volume takes the left one.
      *
@@ -132,6 +140,7 @@ public:
     void Play();
 
     /**
+     *
      * Advances the voice through opening, standing by and playing, and
      * gives 0 once no voice is open or the voice has finished.
      *
@@ -155,6 +164,7 @@ public:
 STATIC_ASSERT(sizeof(sgCPlayVoice) == 0x14);
 
 /**
+ *
  * Ends any sub game and, when the scene has a main character, frees the
  * scene's sub game texture blocks, characters and effect.
  *
@@ -212,7 +222,7 @@ int sgMenuOpenEnable();
  * @address 0x3090D0
  * @size 0x8
  */
-void sgSetMenuOpenEnableFlag(int enable);
+void sgSetMenuOpenEnableFlag(int value);
 
 /**
  *
@@ -245,6 +255,7 @@ void sgGetItemOverReset();
 void sgGetItemOverFlagOn();
 
 /**
+ *
  * Starts a sub game with a copy of the given parameters, taking the texture
  * blocks from the scene, and gives non-zero if it started.
  *
@@ -255,6 +266,7 @@ void sgGetItemOverFlagOn();
 int sgInitSubGame(int type, SubGameInfo *info);
 
 /**
+ *
  * Runs one frame of the running sub game, ending it when the sub game
  * reports that it has finished.
  *

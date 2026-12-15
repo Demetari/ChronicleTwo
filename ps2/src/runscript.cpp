@@ -1,85 +1,101 @@
 #include "common.h"
-#include "runscript.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-static void runerror(const char *message);
-static void stkoverflow();
-static int  chk_int(RS_STACKDATA data, funcdata *function);
-static int  is_true(RS_STACKDATA data);
-static void divby0error();
-static void modby0error();
-static void print(RS_STACKDATA *data, int count);
+#include "runscript.hpp"
 
-// Code (.text)
 /**
- * Reports a runtime error and stops the game.
+ *
+ * Reports a script execution error and stops the process.
+ *
  */
-static void runerror(const char *message) {
+void runerror(const char *message) {
     fprintf(stderr, "RUNTIME ERROR: %s\n", message);
     exit(-1);
 }
 
 /**
- * Reports operand stack exhaustion.
+ *
+ * Reports that the script evaluation stack overflowed.
+ *
  */
-static void stkoverflow() {
+void stkoverflow() {
     runerror("stack overflow");
 }
 
 /**
- * Reads an integer operand, stopping the game for other types.
+ *
+ * Reads an integer script argument or reports its type mismatch.
+ *
  */
-static int chk_int(RS_STACKDATA data, funcdata *function) {
+int chk_int(RS_STACKDATA data, funcdata *func) {
     if (data.type == RS_INT) {
-        return data.i;
+        return data.val.i;
     }
 
-    fprintf(stderr, "RUNTIME ERROR: %s: operand is not integer\n", function->name);
+    fprintf(stderr, "RUNTIME ERROR: %s: operand is not integer\n", (char *) (uptr) func->name);
     exit(-1);
     return 0;
 }
 
 /**
- * Tests whether a value is other than integer zero.
+ *
+ * Returns whether a script value is true under script boolean rules.
+ *
  */
-static int is_true(RS_STACKDATA data) {
-    return !(data.type == RS_INT && data.i == 0);
+u8 is_true(RS_STACKDATA data) {
+    int is_zero = data.type == RS_INT;
+
+    if (is_zero) {
+        is_zero = data.val.i == 0;
+    }
+
+    return is_zero ^ 1;
 }
 
 /**
- * Reports division by zero.
+ *
+ * Reports integer division by zero in a script expression.
+ *
  */
-static void divby0error() {
+void divby0error() {
     runerror("Divide by 0");
 }
 
 /**
- * Reports remainder by zero.
+ *
+ * Reports a zero divisor in a script remainder expression.
+ *
  */
-static void modby0error() {
+void modby0error() {
     runerror("Modulo by 0");
 }
 
 /**
- * Prints script values and flushes each one to the output stream.
+ *
+ * Prints integer, string, and floating point script values to standard output.
+ *
  */
-static void print(RS_STACKDATA *data, int count) {
-    int index;
+void print(RS_STACKDATA *slots, int count) {
+    int i = 0;
 
-    for (index = 0; index < count; index++, data++) {
-        if (data->type == RS_INT) {
-            printf("%d", data->i);
-        } else if (data->type == RS_STR) {
-            printf("%s", data->s);
-        } else if (data->type == RS_FLOAT) {
-            printf("%f", data->f);
-        }
+    if (0 < count) {
+        do {
+            if (slots->type == RS_INT) {
+                printf("%d", slots->val.i);
+            } else if (slots->type == RS_STR) {
+                printf("%s", slots->val.s);
+            } else if (slots->type == RS_FLOAT) {
+                printf("%f", slots->val.f);
+            }
 
-        fflush(stdout);
+            fflush(stdout);
+            i++;
+            slots++;
+        } while (i < count);
     }
 }
 
@@ -88,71 +104,78 @@ CRunScript::CRunScript() {
     stack_end = stack;
     call_sp = call;
     call_end = call;
-    pc = NULL;
+    pc = 0;
     ext_func_num = 0;
     stack_num = 0;
     call_num = 0;
     skip_wait = 0;
-    version = RS_VERSION_1;
+    version = 1;
     DeleteProgram();
 }
 
-void CRunScript::DeleteProgram(void) {
+void CRunScript::DeleteProgram() {
     end = 0;
     skip_wait = 0;
     prog = NULL;
 }
+
 void CRunScript::check_stack() {
     if (sp >= stack_end) {
         stkoverflow();
     }
 }
 
-#ifdef NONMATCHING
-void CRunScript::push(RS_STACKDATA value) {
-    RS_STACKDATA *slot;
-
+void CRunScript::push(RS_STACKDATA data) {
     check_stack();
-    slot = sp++;
-    slot->type = value.type;
-    slot->f = value.f;
+    RS_STACKDATA *slot = sp;
+    sp++;
+    slot->type = data.type;
+    slot->val = data.val;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript", push__10CRunScriptF12RS_STACKDATA);
-#endif
 
 void CRunScript::push_int(int value) {
     check_stack();
     sp->type = RS_INT;
-    sp++->i = value;
+    RS_STACKDATA *slot = sp;
+    sp++;
+    slot->val.i = value;
 }
 
-void CRunScript::push_str(char *string) {
+void CRunScript::push_str(char *value) {
     check_stack();
     sp->type = RS_STR;
-    sp++->s = string;
+    RS_STACKDATA *slot = sp;
+    sp++;
+    slot->val.s = value;
 }
 
-void CRunScript::push_ptr(RS_STACKDATA *pointer) {
+void CRunScript::push_ptr(RS_STACKDATA *value) {
     check_stack();
     sp->type = RS_PTR;
-    sp++->p = pointer;
+    RS_STACKDATA *slot = sp;
+    sp++;
+    slot->val.p = value;
 }
 
 void CRunScript::push_float(float value) {
     check_stack();
     sp->type = RS_FLOAT;
-    sp++->f = value;
+    RS_STACKDATA *slot = sp;
+    sp++;
+    slot->val.f = value;
 }
 
 RS_STACKDATA CRunScript::pop() {
-    return *--sp;
+    RS_STACKDATA *top = sp;
+    top--;
+    sp = top;
+    return *top;
 }
 
 vmcode_t *CRunScript::call_func(funcdata *callee, vmcode_t *return_pc) {
     if (call_sp >= call_end) {
-        printf("\202\261\202\352\210\310\217\343\212\326\220\224\214\304\202\321\217\157\202\265"
-               "\202\252\202\305\202\253\202\334\202\271\202\361\201\102\n");
+        printf("\x82\xB1\x82\xEA\x88\xC8\x8F\xE3\x8A\xD6\x90\x94\x8C\xC4\x82\xD1\x8F\x6F\x82\xB5"
+               "\x82\xAA\x82\xC5\x82\xAB\x82\xDC\x82\xB9\x82\xF1\x81\x42\n");
         exit(-2);
     }
 
@@ -165,7 +188,8 @@ vmcode_t *CRunScript::call_func(funcdata *callee, vmcode_t *return_pc) {
     call_sp++;
     memset(frame + func->arg, 0, (func->local - func->arg) * sizeof(RS_STACKDATA));
     check_stack();
-    return (vmcode_t *) (code + (int) callee->addr);
+    int code_offset = callee->addr;
+    return reinterpret_cast<vmcode_t *>(&code[code_offset]);
 }
 
 vmcode_t *CRunScript::ret_func() {
@@ -175,32 +199,43 @@ vmcode_t *CRunScript::ret_func() {
     return call_sp->ret;
 }
 
-void CRunScript::ext(RS_STACKDATA *args, int argc) {
-    if (args->i < 0 || args->i >= ext_func_num) {
-        printf("not found ext %d\n", args->i);
-    } else if (ext_func_table[args->i] == NULL) {
-        printf("not found ext %d\n", args->i);
-    } else if ((*ext_func_table[args->i])(args + 1, argc - 1) == 0) {
-        printf("illegal function call ext %d\n", args->i);
+void CRunScript::ext(RS_STACKDATA *command, int arg_count) {
+    int index = command->val.i;
+    int (*func)(RS_STACKDATA *, int);
+
+    if (index < 0 || index >= ext_func_num) {
+        printf("not found ext %d\n", index);
+        return;
+    }
+
+    func = ext_func_table[index];
+
+    if (func == 0) {
+        printf("not found ext %d\n", index);
+        return;
+    }
+
+    if (func(command + 1, arg_count - 1) == 0) {
+        printf("illegal function call ext %d\n", command->val.i);
     }
 }
 
-void CRunScript::load(RS_PROG_HEADER *prog, RS_STACKDATA *stack, int stack_num, RS_CALLDATA *call, int call_num) {
-    this->stack = stack;
-    this->stack_num = stack_num;
-    this->call = call;
-    this->call_num = call_num;
-    this->stack_end = this->stack + stack_num;
-    this->call_end = this->call + call_num;
-    this->prog = prog;
-    this->code = (char *) prog + prog->code;
+void CRunScript::load(RS_PROG_HEADER *program, RS_STACKDATA *values, int value_count, RS_CALLDATA *calls, int call_count) {
+    stack = values;
+    stack_num = value_count;
+    call = calls;
+    call_num = call_count;
+    stack_end = stack + value_count;
+    call_end = call + call_count;
+    prog = program;
+    code = (char *) program + program->code;
 
-    if (strncmp(this->prog->magic, "SB2", 3) == 0) {
+    if (strncmp(prog->magic, "SB2", 3) == 0) {
         version = RS_VERSION_2;
-        global = this->stack;
-        this->stack += this->prog->global_num;
-        this->stack_num -= this->prog->global_num;
-        memset(global, 0, this->prog->global_num * sizeof(RS_STACKDATA));
+        global = stack;
+        stack += prog->global_num;
+        stack_num -= prog->global_num;
+        memset(global, 0, prog->global_num * sizeof(RS_STACKDATA));
     }
 }
 
@@ -210,12 +245,15 @@ void CRunScript::ext_func(int (**table)(RS_STACKDATA *, int), int count) {
 }
 
 void CRunScript::resume() {
-    if (pc) {
-        exe(pc);
+    vmcode_t *point;
+
+    point = pc;
+
+    if (point != NULL) {
+        exe(point);
     }
 }
 
-#ifdef NONMATCHING
 int CRunScript::run(int no) {
     RS_PROGDATA    *entry;
     int             i;
@@ -253,24 +291,24 @@ int CRunScript::run(int no) {
     sp = frame + func->local;
     check_stack();
     memset(frame + func->arg, 0, (func->local - func->arg) * sizeof(RS_STACKDATA));
-    start = (vmcode_t *) (code + (int) func->addr);
+    int code_offset = func->addr;
+    start = reinterpret_cast<vmcode_t *>(&code[code_offset]);
     end = 0;
     skip_wait = 0;
     skip_end_count = 0;
     exe(start);
-    return !end;
+
+    if (end != 0) {
+        return 0;
+    }
+
+    return 1;
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript", run__10CRunScriptFi);
-#endif
 
 int CRunScript::check_program(int no) {
-    RS_PROGDATA    *entry;
+    RS_PROG_HEADER *header = prog;
+    RS_PROGDATA    *entry = (RS_PROGDATA *) ((char *) header + header->prog);
     int             i;
-    RS_PROG_HEADER *header;
-
-    header = prog;
-    entry = (RS_PROGDATA *) ((char *) header + header->prog);
 
     for (i = 0; i < header->prog_num; i++, entry++) {
         if (entry->no == no) {
@@ -281,11 +319,11 @@ int CRunScript::check_program(int no) {
     return 0;
 }
 
-void CRunScript::skip(void) {
+void CRunScript::skip() {
     skip_wait = 1;
     resume();
 }
-#ifdef NONMATCHING
+
 void CRunScript::exe(vmcode_t *entry) {
     RS_STACKDATA  value;
     RS_STACKDATA  rhs;
@@ -294,7 +332,6 @@ void CRunScript::exe(vmcode_t *entry) {
     float         rhs_f;
     float         lhs_f;
     int           rhs_i;
-    int           lhs_i;
 
     pc = entry;
 
@@ -312,7 +349,7 @@ void CRunScript::exe(vmcode_t *entry) {
                         push(*(frame + pc->arg1 + chk_int(pop(), func)));
                         break;
                     case RS_ADDR_POINTER_INDEX:
-                        push(*(frame[pc->arg1].p + chk_int(pop(), func)));
+                        push(*(frame[pc->arg1].val.p + chk_int(pop(), func)));
                         break;
                     case RS_ADDR_LOCAL_FLOAT:
                         (frame + pc->arg1)->type = RS_FLOAT;
@@ -329,8 +366,8 @@ void CRunScript::exe(vmcode_t *entry) {
                         break;
                     case RS_ADDR_POINTER_INDEX_FLOAT:
                         rhs_i = chk_int(pop(), func);
-                        (frame[pc->arg1].p + rhs_i)->type = RS_FLOAT;
-                        push(*(frame[pc->arg1].p + rhs_i));
+                        (frame[pc->arg1].val.p + rhs_i)->type = RS_FLOAT;
+                        push(*(frame[pc->arg1].val.p + rhs_i));
                         break;
                 }
 
@@ -347,7 +384,7 @@ void CRunScript::exe(vmcode_t *entry) {
                         push_ptr(frame + pc->arg1 + chk_int(pop(), func));
                         break;
                     case RS_ADDR_POINTER_INDEX:
-                        push_ptr(frame[pc->arg1].p + chk_int(pop(), func));
+                        push_ptr(frame[pc->arg1].val.p + chk_int(pop(), func));
                         break;
                     case RS_ADDR_LOCAL_FLOAT:
                         push_ptr(frame + pc->arg1);
@@ -359,29 +396,25 @@ void CRunScript::exe(vmcode_t *entry) {
                         push_ptr(frame + pc->arg1 + chk_int(pop(), func));
                         break;
                     case RS_ADDR_POINTER_INDEX_FLOAT:
-                        push_ptr(frame[pc->arg1].p + chk_int(pop(), func));
+                        push_ptr(frame[pc->arg1].val.p + chk_int(pop(), func));
                         break;
                 }
 
                 break;
             case RS_OP_STORE:
                 value = pop();
-                target = pop().p;
+                target = pop().val.p;
                 target->type = value.type;
-                target->f = value.f;
+                target->val = value.val;
                 push(value);
                 break;
             case RS_OP_PUSH_CONST:
-                switch (pc->arg1) {
-                    case RS_CONST_INT:
-                        push_int(pc->arg2);
-                        break;
-                    case RS_CONST_STR:
-                        push_str(code + pc->arg2);
-                        break;
-                    case RS_CONST_FLOAT:
-                        push_float(*(float *)&pc->arg2);
-                        break;
+                if (pc->arg1 == RS_CONST_INT) {
+                    push_int(pc->arg2);
+                } else if (pc->arg1 == RS_CONST_STR) {
+                    push_str(code + pc->arg2);
+                } else if (pc->arg1 == RS_CONST_FLOAT) {
+                    push_float(pc->arg2_float);
                 }
 
                 break;
@@ -390,7 +423,7 @@ void CRunScript::exe(vmcode_t *entry) {
                 break;
             case RS_OP_JMP:
                 if (!skip_wait) {
-                    pc = (vmcode_t *) (code + (int) pc->arg1);
+                    pc = (vmcode_t *) (code + pc->arg1);
                     continue;
                 }
 
@@ -402,7 +435,7 @@ void CRunScript::exe(vmcode_t *entry) {
                             push_int(1);
                         }
 
-                        pc = (vmcode_t *) (code + (int) pc->arg1);
+                        pc = (vmcode_t *) (code + pc->arg1);
                         continue;
                     }
                 }
@@ -415,7 +448,7 @@ void CRunScript::exe(vmcode_t *entry) {
                             push_int(0);
                         }
 
-                        pc = (vmcode_t *) (code + (int) pc->arg1);
+                        pc = (vmcode_t *) (code + pc->arg1);
                         continue;
                     }
                 }
@@ -426,41 +459,41 @@ void CRunScript::exe(vmcode_t *entry) {
                 lhs = pop();
 
                 if (lhs.type == RS_INT && rhs.type == RS_INT) {
-                    rhs_i = rhs.i;
-                    lhs_i = lhs.i;
+                    int right = rhs.val.i;
+                    int left = lhs.val.i;
 
                     switch (pc->arg1) {
                         case RS_CMP_EQ:
-                            push_int(rhs_i == lhs_i);
+                            push_int(right == left);
                             break;
                         case RS_CMP_NE:
-                            push_int(rhs_i != lhs_i);
+                            push_int(right != left);
                             break;
                         case RS_CMP_LT:
-                            push_int(lhs_i < rhs_i);
+                            push_int(left < right);
                             break;
                         case RS_CMP_LE:
-                            push_int(lhs_i <= rhs_i);
+                            push_int(left <= right);
                             break;
                         case RS_CMP_GT:
-                            push_int(lhs_i > rhs_i);
+                            push_int(left > right);
                             break;
                         case RS_CMP_GE:
-                            push_int(lhs_i >= rhs_i);
+                            push_int(left >= right);
                             break;
                     }
                 } else {
                     if (lhs.type == RS_FLOAT && rhs.type == RS_FLOAT) {
-                        rhs_f = rhs.f;
-                        lhs_f = lhs.f;
+                        rhs_f = rhs.val.f;
+                        lhs_f = lhs.val.f;
                     } else if (lhs.type == RS_INT && rhs.type == RS_FLOAT) {
-                        rhs_f = rhs.f;
-                        lhs_f = lhs.i;
+                        rhs_f = rhs.val.f;
+                        lhs_f = lhs.val.i;
                     } else if (lhs.type == RS_FLOAT && rhs.type == RS_INT) {
-                        rhs_f = rhs.i;
-                        lhs_f = lhs.f;
+                        rhs_f = rhs.val.i;
+                        lhs_f = lhs.val.f;
                     } else {
-                        fprintf(stderr, "RUNTIME ERROR at _CMP: %s: operand is not number\n", func->name);
+                        fprintf(stderr, "RUNTIME ERROR at _CMP: %s: operand is not number\n", (char *) (uptr) func->name);
                         exit(-1);
                     }
 
@@ -492,15 +525,15 @@ void CRunScript::exe(vmcode_t *entry) {
                 lhs = pop();
 
                 if (lhs.type == RS_INT && rhs.type == RS_INT) {
-                    push_int(lhs.i + rhs.i);
+                    push_int(lhs.val.i + rhs.val.i);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.f + rhs.f);
+                    push_float(lhs.val.f + rhs.val.f);
                 } else if (lhs.type == RS_INT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.i + rhs.f);
+                    push_float(lhs.val.i + rhs.val.f);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_INT) {
-                    push_float(lhs.f + rhs.i);
+                    push_float(lhs.val.f + rhs.val.i);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _ADD: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _ADD: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -510,15 +543,15 @@ void CRunScript::exe(vmcode_t *entry) {
                 lhs = pop();
 
                 if (lhs.type == RS_INT && rhs.type == RS_INT) {
-                    push_int(lhs.i - rhs.i);
+                    push_int(lhs.val.i - rhs.val.i);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.f - rhs.f);
+                    push_float(lhs.val.f - rhs.val.f);
                 } else if (lhs.type == RS_INT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.i - rhs.f);
+                    push_float(lhs.val.i - rhs.val.f);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_INT) {
-                    push_float(lhs.f - rhs.i);
+                    push_float(lhs.val.f - rhs.val.i);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _SUB: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _SUB: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -528,15 +561,15 @@ void CRunScript::exe(vmcode_t *entry) {
                 lhs = pop();
 
                 if (lhs.type == RS_INT && rhs.type == RS_INT) {
-                    push_int(lhs.i * rhs.i);
+                    push_int(lhs.val.i * rhs.val.i);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.f * rhs.f);
+                    push_float(lhs.val.f * rhs.val.f);
                 } else if (lhs.type == RS_INT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.i * rhs.f);
+                    push_float(lhs.val.i * rhs.val.f);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_INT) {
-                    push_float(lhs.f * rhs.i);
+                    push_float(lhs.val.f * rhs.val.i);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR _MUL: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR _MUL: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -544,22 +577,22 @@ void CRunScript::exe(vmcode_t *entry) {
             case RS_OP_DIV:
                 rhs = pop();
 
-                if (rhs.i == 0) {
+                if (rhs.val.i == 0) {
                     divby0error();
                 }
 
                 lhs = pop();
 
                 if (lhs.type == RS_INT && rhs.type == RS_INT) {
-                    push_int(lhs.i / rhs.i);
+                    push_int(lhs.val.i / rhs.val.i);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.f / rhs.f);
+                    push_float(lhs.val.f / rhs.val.f);
                 } else if (lhs.type == RS_INT && rhs.type == RS_FLOAT) {
-                    push_float(lhs.i / rhs.f);
+                    push_float(lhs.val.i / rhs.val.f);
                 } else if (lhs.type == RS_FLOAT && rhs.type == RS_INT) {
-                    push_float(lhs.f / rhs.i);
+                    push_float(lhs.val.f / rhs.val.i);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _DIV: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _DIV: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -585,11 +618,11 @@ void CRunScript::exe(vmcode_t *entry) {
                 rhs = pop();
 
                 if (rhs.type == RS_INT) {
-                    push_int(-rhs.i);
+                    push_int(-rhs.val.i);
                 } else if (rhs.type == RS_FLOAT) {
-                    push_float(-rhs.f);
+                    push_float(-rhs.val.f);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _INVT: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _INVT: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -598,11 +631,11 @@ void CRunScript::exe(vmcode_t *entry) {
                 rhs = pop();
 
                 if (rhs.type == RS_INT) {
-                    push_float(sinf(rhs.i));
+                    push_float(sinf(rhs.val.i));
                 } else if (rhs.type == RS_FLOAT) {
-                    push_float(sinf(rhs.f));
+                    push_float(sinf(rhs.val.f));
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _SIN: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _SIN: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -611,11 +644,11 @@ void CRunScript::exe(vmcode_t *entry) {
                 rhs = pop();
 
                 if (rhs.type == RS_INT) {
-                    push_float(cosf(rhs.i));
+                    push_float(cosf(rhs.val.i));
                 } else if (rhs.type == RS_FLOAT) {
-                    push_float(cosf(rhs.f));
+                    push_float(cosf(rhs.val.f));
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _COS: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _COS: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -624,11 +657,9 @@ void CRunScript::exe(vmcode_t *entry) {
                 rhs = pop();
 
                 if (rhs.type == RS_INT) {
-                    push_int(!rhs.i);
+                    push_int(!rhs.val.i);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR: %s: \220\256\220\224\202\305\202\310\202\242\203\111"
-                                    "\203\171\203\211\203\223\203\150\n",
-                            func->name);
+                    fprintf(stderr, "RUNTIME ERROR: %s: \x90\xAE\x90\x94\x82\xC5\x82\xC8\x82\xA2\x83I\x83y\x83\x89\x83\x93\x83h\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -637,11 +668,11 @@ void CRunScript::exe(vmcode_t *entry) {
                 rhs = pop();
 
                 if (rhs.type == RS_INT) {
-                    push_float(rhs.i);
+                    push_float(rhs.val.i);
                 } else if (rhs.type == RS_FLOAT) {
-                    push_float(rhs.f);
+                    push_float(rhs.val.f);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _ITOF: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _ITOF: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -650,11 +681,11 @@ void CRunScript::exe(vmcode_t *entry) {
                 rhs = pop();
 
                 if (rhs.type == RS_INT) {
-                    push_int((int) rhs.i);
+                    push_int(rhs.val.i);
                 } else if (rhs.type == RS_FLOAT) {
-                    push_int((int) rhs.f);
+                    push_int((int) rhs.val.f);
                 } else {
-                    fprintf(stderr, "RUNTIME ERROR at _FTOI: %s: operand is not number\n", func->name);
+                    fprintf(stderr, "RUNTIME ERROR at _FTOI: %s: operand is not number\n", (char *) (uptr) func->name);
                     exit(-1);
                 }
 
@@ -676,7 +707,7 @@ void CRunScript::exe(vmcode_t *entry) {
                 pc = NULL;
                 return;
             case RS_OP_CALL:
-                pc = call_func((funcdata *) (code + (int) pc->arg2), pc);
+                pc = call_func((funcdata *) (code + pc->arg2), pc);
                 pc--;
                 break;
             case RS_OP_RET:
@@ -686,7 +717,7 @@ void CRunScript::exe(vmcode_t *entry) {
                     sp = frame;
                     pc = ret_func();
                 } else {
-                    result = value.i;
+                    result = value.val.i;
                     push(value);
                     pc = NULL;
                     end = 1;
@@ -704,6 +735,7 @@ void CRunScript::exe(vmcode_t *entry) {
                 break;
             case RS_OP_SKIP_END:
                 skip_end_count++;
+
                 if (skip_wait) {
                     skip_wait = 0;
                     pc++;
@@ -716,49 +748,17 @@ void CRunScript::exe(vmcode_t *entry) {
         pc++;
     }
 }
-#else
-INCLUDE_ASM("ps2/asm/pal/nonmatchings/runscript", exe__10CRunScriptFP8vmcode_t);
-#endif
 
 int rsGetStackInt(RS_STACKDATA *data) {
     if (data->type == RS_FLOAT) {
-        return (int)data->f;
+        return (int) data->val.f;
     }
-    return data->i;
+
+    return data->val.i;
 }
 
 void rsSetStack(RS_STACKDATA *data, int value) {
     if (data->type == RS_PTR) {
-        data->p->i = value;
+        data->val.p->val.i = value;
     }
 }
-
-
-// Constants (.rodata)
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_168__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_173__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_183__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_197__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_202__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_223__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_224__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_225__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_275__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_292__3__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_293__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_300__3__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_341__2__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_686__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_687__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_688__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_689__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_690__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_691__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_692__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_693__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_694__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_695__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_696__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_699__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_698__DATA);
-INCLUDE_RODATA("ps2/asm/pal/nonmatchings/runscript", at_697__DATA);

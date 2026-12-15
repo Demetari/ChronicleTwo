@@ -2,13 +2,13 @@
 
 #include "common.h"
 
+#include "mg_drawenv.hpp"
+#include "runscript.hpp"
+
 /**
  * @file
  * Declares the tests that find where pipes, spheres and line segments meet triangles and boxes.
  */
-
-struct mgVu0FBOX;
-struct RS_STACKDATA;
 
 /**
  *
@@ -22,6 +22,7 @@ enum SpherePoly3Contact {
     SPHERE_POLY3_VERTEX = 2, /**< A corner of the triangle lies inside the sphere. */
     SPHERE_POLY3_EDGE   = 3, /**< An edge of the triangle passes through the sphere. */
 };
+
 // clang-format on
 
 /**
@@ -42,7 +43,7 @@ int IntersectionPipeYPoly3(float *pipe, float (*poly)[4], float *normal, float (
  * @address 0x2E31D0
  * @size 0x270
  */
-int IntersectionPipePoly3(float *pipe, float *dir, float (*poly)[4], float *normal, float (*hits)[4]);
+int IntersectionPipePoly3(float *pipe, float *axis, float (*tri)[4], float *offset, float (*hits_out)[4]);
 
 /**
  *
@@ -52,7 +53,7 @@ int IntersectionPipePoly3(float *pipe, float *dir, float (*poly)[4], float *norm
  * @address 0x2E3440
  * @size 0x210
  */
-int IntersectionSpherePoly3(float *sphere, float (*poly)[4], float *normal, float *push);
+int IntersectionSpherePoly3(float *sphere, float (*tri)[4], float *normal, float *out_push);
 
 /**
  *
@@ -72,7 +73,7 @@ int IntersectionBox(float *from, float *to, mgVu0FBOX *box, float (*hits)[4]);
  * @address 0x2E3B00
  * @size 0x100
  */
-int IntersectionBox(float *from, float *to, mgVu0FBOX *box, float (*matrix)[4], float (*hits)[4]);
+int IntersectionBox(float *start, float *end, mgVu0FBOX *box, float (*matrix)[4], float (*hits)[4]);
 
 /**
  *
@@ -82,4 +83,4 @@ int IntersectionBox(float *from, float *to, mgVu0FBOX *box, float (*matrix)[4], 
  * @address 0x2E3C00
  * @size 0x10
  */
-int mt_test(RS_STACKDATA *args, int count);
+int mt_test(RS_STACKDATA *stack, int argc);

@@ -4,14 +4,14 @@
 
 #include <libvu0.h>
 
+#include "mg_frame.hpp"
+#include "mg_memory.hpp"
+
 /**
  * @file
  * Declares the dynamic animation that swings cloth, hair and other loose parts of a model as a set of
  * vertices moved by gravity, wind and collisions, and the collision volumes those vertices are kept out of.
  */
-
-class mgCFrame;
-class mgCMemory;
 
 /**
  *
@@ -19,10 +19,10 @@ class mgCMemory;
  *
  */
 enum DA_FRAME_POSE_TYPE {
-    DA_FRAME_POSE_NONE    = 0, /**< Leaves the frame unposed. */
-    DA_FRAME_POSE_BONE    = 1, /**< "bone": z runs from the first vertex to the second and x towards the midpoint of the last two, from the midpoint of the first two. */
+    DA_FRAME_POSE_NONE = 0,    /**< Leaves the frame unposed. */
+    DA_FRAME_POSE_BONE = 1,    /**< "bone": z runs from the first vertex to the second and x towards the midpoint of the last two, from the midpoint of the first two. */
     DA_FRAME_POSE_BONE_YX = 2, /**< "bone_yx": as DA_FRAME_POSE_BONE with y, not z, running from the first vertex to the second. */
-    DA_FRAME_POSE_B_CDLR  = 3, /**< "b_cdlr": x runs from the first vertex to the second and z from the fourth to the third, from the first vertex. */
+    DA_FRAME_POSE_B_CDLR = 3,  /**< "b_cdlr": x runs from the first vertex to the second and z from the fourth to the third, from the first vertex. */
 };
 
 /**
@@ -31,10 +31,10 @@ enum DA_FRAME_POSE_TYPE {
  *
  */
 struct DA_FRAME_POSE {
-    int  type;       /**< How the vertices give the orientation, a DA_FRAME_POSE_TYPE. */
-    int  vertex_num; /**< Number of entries in vertex_id. */
-    int *vertex_id;  /**< Indices of the vertices the pose is built from. */
-    int  local;      /**< Whether the pose is made relative to the frame's parent rather than set as the frame's world transform. */
+    DA_FRAME_POSE_TYPE type;       /**< How the vertices give the orientation. */
+    int                vertex_num; /**< Number of entries in vertex_id. */
+    int               *vertex_id;  /**< Indices of the vertices the pose is built from. */
+    int                local;      /**< Whether the pose is made relative to the frame's parent rather than set as the frame's world transform. */
 };
 
 STATIC_ASSERT(sizeof(DA_FRAME_POSE) == 0x10);
@@ -73,8 +73,8 @@ STATIC_ASSERT(sizeof(DA_BIND_VERTEX) == 0x10);
  *
  */
 struct DA_BOUNDING_BOX {
-    sceVu0FVECTOR unk_0;
-    sceVu0FVECTOR unk_10;
+    sceVu0FVECTOR min;      /**< Minimum corner of the animated bounding box. */
+    sceVu0FVECTOR max;      /**< Maximum corner of the animated bounding box. */
     int           frame_id; /**< Index in the frame table of the frame the box belongs to, or -1. */
 };
 
@@ -96,6 +96,7 @@ public:
     sceVu0FMATRIX inverse_matrix; /**< World-to-local matrix of the frame for the current step. */
 
     /**
+     *
      * Pushes a world-space point out of the volume. Returns whether the
      * point was inside. The base volume hits nothing.
      *
@@ -106,6 +107,7 @@ public:
     virtual int CheckHit(float *position);
 
     /**
+     *
      * Puts the volume at the frame's origin with no size and the default
      * friction.
      *
@@ -116,7 +118,9 @@ public:
     virtual void Initialize();
 
     /**
+     *
      * Makes a volume with its fields at their defaults.
+     *
      */
     CDACollision() { Initialize(); }
 };
@@ -133,6 +137,7 @@ public:
     int axis; /**< Axis of the frame the cylinder runs along: 0 for x, 1 for y, 2 for z. */
 
     /**
+     *
      * Pushes a world-space point lying within the cylinder's length out
      * through its side. Returns whether the point was inside.
      *
@@ -140,9 +145,10 @@ public:
      * @address 0x17D4D0
      * @size 0x1B0
      */
-    virtual int CheckHit(float *position);
+    virtual int CheckHit(float *point);
 
     /**
+     *
      * Puts the cylinder along the frame's x axis at its origin with no size
      * and the default friction.
      *
@@ -153,7 +159,9 @@ public:
     virtual void Initialize();
 
     /**
+     *
      * Makes a cylinder with its fields at their defaults.
+     *
      */
     CDAColPipe() { Initialize(); }
 };
@@ -168,46 +176,48 @@ STATIC_ASSERT(sizeof(CDAColPipe) == 0xE0);
  */
 class CDynamicAnime {
 public:
-    mgCFrame         *top_frame;         /**< Root frame of the model the animation moves. */
-    int               frame_num;         /**< Number of entries in frame. */
-    mgCFrame        **frame;             /**< Frames of the model the animation refers to by index. */
-    DA_FRAME_POSE    *frame_pose;        /**< Pose of each entry of frame, frame_num entries. */
-    int               vertex_num;        /**< Number of simulated vertices. */
-    sceVu0FVECTOR    *init_vertex;       /**< World position of each vertex as loaded. */
-    sceVu0FVECTOR    *now_vertex;        /**< Position of each vertex in the current step. */
-    sceVu0FVECTOR    *old_vertex;        /**< Position of each vertex in the previous step. */
-    sceVu0FVECTOR    *velocity;          /**< Velocity of each vertex. */
-    sceVu0FVECTOR    *world_init_vertex; /**< Loaded positions moved by the root frame's matrix, made each step while k is positive. */
-    int               fix_vertex_num;    /**< Number of entries the fix vertex table was made for. */
-    DA_FIX_VERTEX    *fix_vertex;        /**< Point each vertex is tied to, indexed by vertex. */
-    int               draw_frame_num;    /**< Number of entries in draw_frame. */
-    int              *draw_frame;        /**< Indices in frame of the frames drawn with the animation, -1 for none. */
-    int               bind_vertex_num;   /**< Number of entries in bind_vertex. */
-    DA_BIND_VERTEX   *bind_vertex;       /**< Pairs of vertices held at a fixed distance. */
-    int               bbox_num;          /**< Number of entries in bbox. */
-    DA_BOUNDING_BOX  *bbox;              /**< Boxes read from the animation script. */
-    int               collision_num;     /**< Number of entries in collision. */
-    CDACollision    **collision;         /**< Volumes the vertices are pushed out of; an entry may be null. */
-    sceVu0FVECTOR     gravity;           /**< Velocity added to each vertex every step. */
-    float             k;                 /**< Value of the script's K tag; a positive value makes world_init_vertex each step. */
-    float             wind_scale;        /**< Factor applied to the wind, from the script's WIND tag. */
-    float             wind_power;        /**< Strength of the wind, or 0.0 for none. */
-    sceVu0FVECTOR     wind_dir;          /**< Unit direction the wind blows in. */
-    int               wind_seed;         /**< State of the random sequence that makes the wind gust. */
-    float             wind_gust;         /**< Current strength of the gust, kept between 0.0 and 1.0. */
-    int               floor_enable;      /**< Whether the vertices are kept above floor_y. */
-    float             floor_y;           /**< Height the vertices may not fall below while floor_enable is set. */
+    mgCFrame        *top_frame;         /**< Root frame of the model the animation moves. */
+    int              frame_num;         /**< Number of entries in frame. */
+    mgCFrame       **frame;             /**< Frames of the model the animation refers to by index. */
+    DA_FRAME_POSE   *frame_pose;        /**< Pose of each entry of frame, frame_num entries. */
+    int              vertex_num;        /**< Number of simulated vertices. */
+    sceVu0FVECTOR   *init_vertex;       /**< World position of each vertex as loaded. */
+    sceVu0FVECTOR   *now_vertex;        /**< Position of each vertex in the current step. */
+    sceVu0FVECTOR   *old_vertex;        /**< Position of each vertex in the previous step. */
+    sceVu0FVECTOR   *velocity;          /**< Velocity of each vertex. */
+    sceVu0FVECTOR   *world_init_vertex; /**< Loaded positions moved by the root frame's matrix, made each step while k is positive. */
+    int              fix_vertex_num;    /**< Number of entries the fix vertex table was made for. */
+    DA_FIX_VERTEX   *fix_vertex;        /**< Point each vertex is tied to, indexed by vertex. */
+    int              draw_frame_num;    /**< Number of entries in draw_frame. */
+    int             *draw_frame;        /**< Indices in frame of the frames drawn with the animation, -1 for none. */
+    int              bind_vertex_num;   /**< Number of entries in bind_vertex. */
+    DA_BIND_VERTEX  *bind_vertex;       /**< Pairs of vertices held at a fixed distance. */
+    int              bbox_num;          /**< Number of entries in bbox. */
+    DA_BOUNDING_BOX *bbox;              /**< Boxes read from the animation script. */
+    int              collision_num;     /**< Number of entries in collision. */
+    CDACollision   **collision;         /**< Volumes the vertices are pushed out of; an entry may be null. */
+    sceVu0FVECTOR    gravity;           /**< Velocity added to each vertex every step. */
+    float            k;                 /**< Value of the script's K tag; a positive value makes world_init_vertex each step. */
+    float            wind_scale;        /**< Factor applied to the wind, from the script's WIND tag. */
+    float            wind_power;        /**< Strength of the wind, or 0.0 for none. */
+    sceVu0FVECTOR    wind_dir;          /**< Unit direction the wind blows in. */
+    int              wind_seed;         /**< State of the random sequence that makes the wind gust. */
+    float            wind_gust;         /**< Current strength of the gust, kept between 0.0 and 1.0. */
+    int              floor_enable;      /**< Whether the vertices are kept above floor_y. */
+    float            floor_y;           /**< Height the vertices may not fall below while floor_enable is set. */
 
     /**
+     *
      * Makes an empty animation with its fields at their defaults.
      *
      * @mangled __ct__13CDynamicAnimeFv
      * @address 0x178300
      * @size 0x30
      */
-    CDynamicAnime() { Initialize(); }
+    CDynamicAnime();
 
     /**
+     *
      * Puts every vertex back on its loaded position, moved by the root
      * frame's matrix, at rest.
      *
@@ -218,6 +228,7 @@ public:
     void ResetPosition();
 
     /**
+     *
      * Moves the vertices one step under gravity, ties, distance limits,
      * collisions, the floor and the wind, then poses the frames from them.
      *
@@ -228,6 +239,7 @@ public:
     void Step();
 
     /**
+     *
      * Makes the wind blow with a strength in a direction.
      *
      * @mangled SetWind__13CDynamicAnimeFfPf
@@ -237,6 +249,7 @@ public:
     void SetWind(float power, float *dir);
 
     /**
+     *
      * Stops the wind.
      *
      * @mangled ResetWind__13CDynamicAnimeFv
@@ -246,15 +259,17 @@ public:
     void ResetWind();
 
     /**
+     *
      * Keeps the vertices above a height.
      *
      * @mangled SetFloor__13CDynamicAnimeFf
      * @address 0x17B2D0
      * @size 0x10
      */
-    void SetFloor(float y);
+    void SetFloor(float height);
 
     /**
+     *
      * Lets the vertices fall to any height.
      *
      * @mangled ResetFloor__13CDynamicAnimeFv
@@ -264,6 +279,7 @@ public:
     void ResetFloor();
 
     /**
+     *
      * Sets a frame's transform from the vertices its pose names.
      *
      * @mangled FramePose__13CDynamicAnimeFP8mgCFrameP13DA_FRAME_POSE
@@ -273,6 +289,7 @@ public:
     void FramePose(mgCFrame *frame, DA_FRAME_POSE *pose);
 
     /**
+     *
      * Looks up the frame of each collision volume and takes its matrices for
      * the coming step.
      *
@@ -283,6 +300,7 @@ public:
     void PreCollision();
 
     /**
+     *
      * Empties the animation and puts gravity, wind and floor back to their
      * defaults.
      *
@@ -293,15 +311,17 @@ public:
     void Initialize();
 
     /**
+     *
      * Makes empty frame and frame pose tables of a size.
      *
      * @mangled NewFrameTable__13CDynamicAnimeFiP9mgCMemory
      * @address 0x17B7A0
      * @size 0xF0
      */
-    void NewFrameTable(int num, mgCMemory *stack);
+    void NewFrameTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Makes the per-vertex position and velocity tables for a number of
      * vertices.
      *
@@ -309,54 +329,60 @@ public:
      * @address 0x17B890
      * @size 0x160
      */
-    void NewVertexTable(int num, mgCMemory *stack);
+    void NewVertexTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Makes an empty fix vertex table of a size.
      *
      * @mangled NewFixVertexTable__13CDynamicAnimeFiP9mgCMemory
      * @address 0x17B9F0
      * @size 0xA0
      */
-    void NewFixVertexTable(int num, mgCMemory *stack);
+    void NewFixVertexTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Makes a draw frame table of a size with no frame in it.
      *
      * @mangled NewDrawFrameTable__13CDynamicAnimeFiP9mgCMemory
      * @address 0x17BA90
      * @size 0x90
      */
-    void NewDrawFrameTable(int num, mgCMemory *stack);
+    void NewDrawFrameTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Makes an empty bind vertex table of a size.
      *
      * @mangled NewBindVertexTable__13CDynamicAnimeFiP9mgCMemory
      * @address 0x17BB20
      * @size 0xA0
      */
-    void NewBindVertexTable(int num, mgCMemory *stack);
+    void NewBindVertexTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Makes an empty bounding box table of a size.
      *
      * @mangled NewBoundingBoxTable__13CDynamicAnimeFiP9mgCMemory
      * @address 0x17BBC0
      * @size 0xB0
      */
-    void NewBoundingBoxTable(int num, mgCMemory *stack);
+    void NewBoundingBoxTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Makes a collision table of a size with no volume in it.
      *
      * @mangled NewCollisionTable__13CDynamicAnimeFiP9mgCMemory
      * @address 0x17BC70
      * @size 0x80
      */
-    void NewCollisionTable(int num, mgCMemory *stack);
+    void NewCollisionTable(int count, mgCMemory *memory);
 
     /**
+     *
      * Puts a frame into the frame table, if the index is in range.
      *
      * @mangled SetFrame__13CDynamicAnimeFiP8mgCFrame
@@ -366,6 +392,7 @@ public:
     void SetFrame(int index, mgCFrame *frame);
 
     /**
+     *
      * Gets a frame from the frame table, or null when the index is out of
      * range.
      *
@@ -376,6 +403,7 @@ public:
     mgCFrame *GetFrame(int index);
 
     /**
+     *
      * Gets the pose of an entry of the frame table, or null when the index
      * is out of range.
      *
@@ -386,6 +414,7 @@ public:
     DA_FRAME_POSE *pGetFramePose(int index);
 
     /**
+     *
      * Tells whether a vertex index is in range.
      *
      * @mangled CheckVertexID__13CDynamicAnimeFi
@@ -395,6 +424,7 @@ public:
     int CheckVertexID(int index);
 
     /**
+     *
      * Sets a vertex's loaded position, if the index is in range.
      *
      * @mangled SetInitVertex__13CDynamicAnimeFiPf
@@ -404,15 +434,17 @@ public:
     void SetInitVertex(int index, float *position);
 
     /**
+     *
      * Gets a vertex's loaded position, if the index is in range.
      *
      * @mangled GetInitVertex__13CDynamicAnimeFiPf
      * @address 0x17BE40
      * @size 0x60
      */
-    void GetInitVertex(int index, float *out_position);
+    void GetInitVertex(int index, float *pos);
 
     /**
+     *
      * Sets a vertex's current position, if the index is in range.
      *
      * @mangled SetNowVertex__13CDynamicAnimeFiPf
@@ -422,6 +454,7 @@ public:
     void SetNowVertex(int index, float *position);
 
     /**
+     *
      * Sets a vertex's previous position, if the index is in range.
      *
      * @mangled SetOldVertex__13CDynamicAnimeFiPf
@@ -431,6 +464,7 @@ public:
     void SetOldVertex(int index, float *position);
 
     /**
+     *
      * Gets an entry of the fix vertex table, or null when the index is out
      * of range.
      *
@@ -441,6 +475,7 @@ public:
     DA_FIX_VERTEX *pGetFixVertex(int index);
 
     /**
+     *
      * Puts the index of a frame into the draw frame table, if the index is
      * in range.
      *
@@ -451,6 +486,7 @@ public:
     void SetDrawFrame(int index, int frame_id);
 
     /**
+     *
      * Gets the frame an entry of the draw frame table names, or null when
      * the index is out of range.
      *
@@ -461,6 +497,7 @@ public:
     mgCFrame *GetDrawFrame(int index);
 
     /**
+     *
      * Gets an entry of the bind vertex table, or null when the index is out
      * of range.
      *
@@ -471,6 +508,7 @@ public:
     DA_BIND_VERTEX *pGetBindVertex(int index);
 
     /**
+     *
      * Gets an entry of the bounding box table, or null when the index is out
      * of range.
      *
@@ -481,6 +519,7 @@ public:
     DA_BOUNDING_BOX *pGetBoundingBox(int index);
 
     /**
+     *
      * Puts a volume into the collision table, if the index is in range.
      *
      * @mangled SetCollision__13CDynamicAnimeFiP12CDACollision
@@ -490,6 +529,7 @@ public:
     void SetCollision(int index, CDACollision *collision);
 
     /**
+     *
      * Draws the frames of the draw frame table, queued or at once. Returns
      * the total the drawing calls give.
      *
@@ -500,6 +540,7 @@ public:
     int DrawSub(int direct);
 
     /**
+     *
      * Copies the animation into another for a copy of the model, finding the
      * same frames in the new model and giving it its own vertex tables.
      *
@@ -507,9 +548,10 @@ public:
      * @address 0x17C190
      * @size 0x410
      */
-    void Copy(CDynamicAnime &dest, mgCFrame *top_frame, mgCMemory *stack);
+    void Copy(CDynamicAnime &dest, mgCFrame *root, mgCMemory *memory);
 
     /**
+     *
      * Builds the animation from a script for a model, with the model held
      * at the origin, unrotated and unscaled while the script runs.
      *
@@ -517,7 +559,7 @@ public:
      * @address 0x17D340
      * @size 0x190
      */
-    void Load(char *script, int size, mgCFrame *top_frame, mgCMemory *stack);
+    void Load(char *name, int size, mgCFrame *top_frame, mgCMemory *memory);
 };
 
 STATIC_ASSERT(sizeof(CDynamicAnime) == 0x90);

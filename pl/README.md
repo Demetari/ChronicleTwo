@@ -27,9 +27,17 @@ What the builds do, newest first:
 - **0.0.0.16** (Nov 4, test reference): 40 DC1 weapons (item 429-468) with DC1 build-up, Lightning following Plunder, F5 quick save, renamed monsters and items.
 - **0.0.0.1-0.0.0.15**: overlay packs, the Bail-Out Flare death escape, jester boost chests, DC1 floor layouts on DC2 collision, and the pirate re-theme of names.
 
-On Nov 18 Rick approved a plan to rebuild P&L in Unreal Engine 5.8 and freeze
-the DC2-port build at 0.0.0.19 as a mechanics reference. No UE5 project for
-P&L exists on the drives yet. The Nov 23 studio brief lists P&L as frozen.
+## How the work runs (Rick, 15 December 2026)
+
+P&L has to match or beat the Level-5 originals, so every idea is prototyped
+in the Dark Cloud port mods first and then carried into the original Unreal
+Engine 5 game. Both run in tandem: as a rule settles in the mod, it is written
+into [MECHANICS.md](MECHANICS.md), and the UE5 design is updated from that
+file. No Dark Cloud code, data or art goes into the UE5 game.
+
+The UE5 plan (approved Nov 18) is in
+`K:\Self Actus Studios\GAME PROJECT RELATED\Plunder & Lightning\UE5`. No UE5
+project for P&L exists on the drives yet.
 
 ## Crew module (`pl/crew`)
 

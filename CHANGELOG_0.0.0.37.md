@@ -1,0 +1,20 @@
+# Dark Cloud 2 PC Port 0.0.0.37 (TEST)
+
+Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish race fix are PC-only, and the PS2 ISO mod still waits on the v35 crash hunt.
+
+## New
+- **5.1 surround** (Options > Audio > Sound output: Stereo / Surround, `audio.sound`). Surround upmixes the stereo mix to 5.1 and applies live. A device with fewer speakers folds it back down. From Tornel's rea-mods work.
+- **Fish race underwater wobble** now draws. The race already ran, but its full-screen water raster drew nothing on PC. It now builds retail's 48-row strip natively. From Tornel's rea-mods work.
+
+## Fixed
+- **The PC port builds again outside Tornel's machine.** It pointed at an engine (Kazarov) commit that only existed there. The build now uses the public engine plus two small REA patches in `tools/kazarov-patches`, applied automatically:
+  - press-to-join (from 0.0.0.28): a controller becomes a player on its first button or stick input, so an idle paired pad (the 8BitDo) can't take Player 1 from the pad in your hand;
+  - the 0.0.0.28 keyboard/mouse defaults: middle mouse guards (R1), R3 stays on B, zoom reset unbound.
+- `input.gamepad_backend` (auto / hidapi / xinput / rawinput) is kept as a port setting; it needs a restart.
+- Two tests still expected retail defaults (save schema 1, More monsters off) and now follow the REA defaults.
+
+## Not in this build
+- The other rea-mods features (blessing chest, guests, climb and rope ladder, big floors, Ridepod storage and more) were written in parallel with 0.0.0.23-0.0.0.36 and often duplicate them. They are being ported one at a time; see docs/rea/REA_MODS_PORT_STATUS.md.
+
+## Test status
+- Built on Linux (clang 20, Debug). 2,014 unit tests pass. Five older suites fail here (town eye camera, texture keys, present, memory card seek, GPU mesh timeout); none touch this build's changes. Not yet played.

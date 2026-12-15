@@ -1,0 +1,40 @@
+# rea-mods features: port status (PC port)
+
+Tornel kept two PC port lines on Xenomecca:
+- `rea-0035` (pushed as `claude/project-thread-puyxyx`): the released line, 0.0.0.23 to 0.0.0.36. This is the main line.
+- `rea-mods` (pushed as `claude/project-thread-puyxyx-rea-mods`): 30 "PORT_PLAN sec4" commits from Nov 3-5, written from
+  the same upstream base and in parallel. Many redo main-line features under other names.
+
+A straight merge gives 56 conflicts and two copies of the same systems, so each rea-mods feature is either
+marked as already covered, or ported onto the main line on its own. Main line wins wherever both exist.
+
+| rea-mods setting / commit | Status | Main-line equivalent or note |
+|---|---|---|
+| `audio.sound` 5.1 surround (3bedd702) | ported, 0.0.0.37 | |
+| fish race raster (c9905321, 03f3010c) | ported, 0.0.0.37 | |
+| `game.rea_red_loadbar` | covered | same name |
+| `game.rea_wider_tilt` | covered | `game.rea_camera_pitch_85` |
+| `game.rea_enemy_stats_25` | covered | `game.rea_mob_stats_125` |
+| `game.rea_respawns`, `game.rea_no_kill_cap` | covered | main respawns (0.0.0.23) have no 25-kill stop |
+| `game.rea_clip_range` | covered | `game.rea_monster_clip_x3` |
+| `game.rea_guard_block` | covered | `game.rea_guard_all_block` (0.0.0.35a) |
+| `game.rea_no_oneshot`, `game.rea_backstab`, `game.rea_damage_rescale` | covered | same names |
+| `game.rea_camcol` | covered | `game.rea_camera_collide_all` |
+| datapacks: logo colours, Max outfit, sewer no walls | covered | main has newer pack data (22f half walls) |
+| `game.rea_backfloors` (+ pit) | covered | main is further along (0.0.0.30-0.0.0.35a) |
+| `game.rea_drop_landing` | covered | 0.0.0.25a drop rescue |
+| `game.rea_double_iframes` | to port | longer post-hit invulnerability |
+| `game.rea_lockon_bless` | to port | needs the blessing levels |
+| `game.rea_land_momentum`, `game.rea_air_attack` | to port | jump feel; main has `game.rea_jump` |
+| `game.rea_auto_equip` | to port | fill empty item-bar slots |
+| `game.rea_pickup_range` | to port | needs blessing levels |
+| `game.rea_shop_bar` | to port | pairs with 0.0.0.36 shop sort |
+| `game.rea_blessing` | to port | blessing chest + level hooks; saved in `pc.blessings` |
+| `game.rea_guests`, `game.rea_full_start`, `game.rea_lost_rescue`, `game.rea_death_escape`, `game.rea_loot_x3` | to port | check `game.rea_abs_3x` and UNSTUCK overlap first |
+| `game.rea_ridepod_storage` | to port | |
+| `game.rea_relocator` | to port | check against main respawn spacing |
+| `game.rea_bigfloors` | to port | 20x16 random floors |
+| `game.rea_fog_view` | probably covered | 0.0.0.28 defaults set fog and map distance to 400% |
+| `game.rea_climb`, `game.rea_rope_ladder` | to port | biggest one; catwalk collision still missing |
+| `game.rea_sewer_photo_ideas` | to port | data pack + code; main had 0.0.0.27 photo plans |
+| pool wading pack tweak (4a567e1e) | to check | main 0.0.0.26 already wades sewer water |

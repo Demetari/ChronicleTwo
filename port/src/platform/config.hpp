@@ -145,6 +145,8 @@ struct Config : HostSettings {
     bool rea_lost_rescue = true;
     // game.rea_relocator: REA mod (PC port 0.0.0.37, from rea-mods; PS2 ISO mod 0.0.0.20 relocator_fix): respawn points 2608+ from the player and within 2000 of the player's height.
     bool rea_relocator = true;
+    // game.rea_sewer_photo_ideas: REA mod (PC port 0.0.0.37, from rea-mods; off by default): the sewer_photo_ideas datapack adds photo targets to d01 and s06 and five new idea names.
+    bool rea_sewer_photo_ideas = false;
     // game.rea_purple_orbs: REA mod (PC port) 0.0.0.23b, PS2 ISO mod 0.0.0.22: ABS orb (CPullItem) colour 80/80/80 -> C0/40/FF.
     bool rea_purple_orbs = true;
     // game.rea_backfloors: REA mod (PC port) 0.0.0.30/31: falling off a dungeon floor (any dungeon since 0.0.0.31, boss maps excepted; depth plate, depth saved, jester chest every 2nd level) enters a regenerated back floor one level deeper (+10% monster life/attack per level, deeper chest rolls); the exit returns to the origin floor.

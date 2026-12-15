@@ -63,6 +63,9 @@ std::vector<std::filesystem::path> ReaPackNames() {
     if (ReaMod(&Config::rea_sewer_nowalls)) {
         names.emplace_back("sewer_nowalls");
     }
+    if (ReaMod(&Config::rea_sewer_photo_ideas)) {
+        names.emplace_back("sewer_photo_ideas");
+    }
     return names;
 }
 

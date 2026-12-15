@@ -38,5 +38,5 @@ marked as already covered, or ported onto the main line on its own. Main line wi
 | `game.rea_bigfloors` | ported, 0.0.0.37 | 20x16 random floors; room count unchanged (rea-mods deferred it) |
 | `game.rea_fog_view` | probably covered | 0.0.0.28 defaults set fog and map distance to 400% |
 | `game.rea_climb`, `game.rea_rope_ladder` | to port | biggest one; catwalk collision still missing |
-| `game.rea_sewer_photo_ideas` | to port | data pack + code; main had 0.0.0.27 photo plans |
+| `game.rea_sewer_photo_ideas` | ported, 0.0.0.37 (off) | pack only touches map.json and neta2.lst, so it stacks with sewer_nowalls; rndobj/chest photo hook still deferred |
 | pool wading pack tweak (4a567e1e) | to check | main 0.0.0.26 already wades sewer water |

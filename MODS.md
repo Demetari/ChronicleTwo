@@ -22,4 +22,4 @@ the modded executable, and boots it in PCSX2. The same ISO runs on a real PS2
 
 | Mod | Where | Effect |
 | --- | --- | --- |
-| Debug controller unlocked | `CGamePad::DebugKeyLock` (`ps2/src/gamepad.cpp`) | Controller 2 is never locked. In retail its Circle button toggles `DebugFlag`, and L1 the performance meter. With `DebugFlag` on, Select (pad bit 0x400) on controller 1 opens the dungeon debug menu (enemy loader, event runner, debug camera). |
+| Debug controller unlocked | `CGamePad::DebugKeyLock` (`ps2/src/gamepad.cpp`) | Controller 2 is never locked. In retail its Circle button toggles `DebugFlag`, and L1 the performance meter. With `DebugFlag` on, pressing the right stick (R3) on controller 1 opens the dungeon debug menu (enemy loader, event runner, debug camera). |

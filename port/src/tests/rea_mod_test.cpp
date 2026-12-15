@@ -4,6 +4,7 @@
 #include "dng_object.hpp"
 #include "platform/config.hpp"
 #include "rea_bigfloors.hpp"
+#include "rea_loot.hpp"
 #include "rea_mod.hpp"
 
 // REA mod features (C:/REA/build/PORT_PLAN_REA.md). Each test opts into the REA settings for its own scope.
@@ -62,3 +63,27 @@ TEST(ReaMod, BigfloorsGridHelpers) {
     EXPECT_EQ(PortReaBigfloorsDummyRootBase(), 1);
 }
 
+
+// 0.0.0.37 (from rea-mods): x3 loot helpers and the death escape gate.
+TEST(ReaMod, LootX3Helpers) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_loot_x3);
+    EXPECT_FLOAT_EQ(PortReaLootMoneyRate(), 3.0f);
+    EXPECT_TRUE(PortReaLootItemRoll(0));
+    EXPECT_FALSE(PortReaLootItemRoll(1));
+    EXPECT_TRUE(PortReaLootSecondRoll(1));
+    g_rea_force_retail = true;
+    EXPECT_FLOAT_EQ(PortReaLootMoneyRate(), 1.0f);
+    EXPECT_TRUE(PortReaLootItemRoll(6));
+    EXPECT_FALSE(PortReaLootItemRoll(2));
+    EXPECT_TRUE(PortReaLootSecondRoll(0));
+    EXPECT_FALSE(PortReaLootSecondRoll(1));
+}
+
+TEST(ReaMod, DeathEscapeGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_death_escape);
+    EXPECT_TRUE(ReaMod(&Config::rea_death_escape));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_death_escape));
+}

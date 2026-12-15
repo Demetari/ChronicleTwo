@@ -290,6 +290,10 @@ UNIT_FIXUPS = [
     # game.monster_clip_scale stretches how far away monsters are still drawn.
     ("monster.cpp", "    clip_dist = 500.0f;", "    clip_dist = 500.0f * PortMonsterClipScale();"),
     ("monster.cpp", "monster->clip_dist = 800.0f;", "monster->clip_dist = 800.0f * PortMonsterClipScale();"),
+    # game.rea_loot_x3 (PC port 0.0.0.37, from rea-mods): money x3 and denser item drops in _SET_DEAD_START.
+    ("runscript_opcodes.cpp", "    money_rate = 1.0f;\n", "    money_rate = PortReaLootMoneyRate();\n"),
+    ("runscript_opcodes.cpp", "    if (roll % 6 == 0) {\n", "    if (PortReaLootItemRoll(roll)) {\n"),
+    ("runscript_opcodes.cpp", "    if (iRand(100) % 4 == 0) {\n", "    if (PortReaLootSecondRoll(iRand(100))) {\n"),
     ("runscript_opcodes.cpp", "nowMonster->clip_dist = 20.0f * GetStackFloat(stack);",
      "nowMonster->clip_dist = 20.0f * GetStackFloat(stack) * PortMonsterClipScale();"),
     # game.dungeon_fog turns dungeon fog off; game.fog_scale pushes it out. game.map_far_scale draws map parts further.

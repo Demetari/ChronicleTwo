@@ -19,3 +19,6 @@ int  PortRetailDngMainKey() asm("DngMain_DngMainKey");
 bool  PortDngFogOn();
 float PortDngFogScale();
 float PortMapFarPlaneScale();
+
+// game.rea_death_escape (port/src/rea_death_escape.cpp overrides it).
+int IsRunDeadEvent(CActionChara *chara);

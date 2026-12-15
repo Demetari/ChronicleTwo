@@ -92,6 +92,8 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_shop_bar",
         "game.rea_ridepod_storage",
         "game.rea_bigfloors",
+        "game.rea_death_escape",
+        "game.rea_loot_x3",
         "game.rea_purple_orbs",
         "game.rea_backfloors",
         "game.rea_roguelike",

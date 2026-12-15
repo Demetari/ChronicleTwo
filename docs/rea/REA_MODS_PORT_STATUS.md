@@ -30,7 +30,9 @@ marked as already covered, or ported onto the main line on its own. Main line wi
 | `game.rea_pickup_range` | to port | needs blessing levels |
 | `game.rea_shop_bar` | ported, 0.0.0.37 | pairs with 0.0.0.36 shop sort |
 | `game.rea_blessing` | to port | blessing chest + level hooks; saved in `pc.blessings` |
-| `game.rea_guests`, `game.rea_full_start`, `game.rea_lost_rescue`, `game.rea_death_escape`, `game.rea_loot_x3` | to port | check `game.rea_abs_3x` and UNSTUCK overlap first |
+| `game.rea_death_escape`, `game.rea_loot_x3` | ported, 0.0.0.37 | by hand from 7950a027 |
+| `game.rea_guests`, `game.rea_full_start` | to port | replaces retail AutoSetMonster; must be rebuilt on the main line's respawn and mob-class code |
+| `game.rea_lost_rescue` | to port | hooks rea-mods' own respawn file; needs moving onto main's |
 | `game.rea_ridepod_storage` (431ee0cafa1a; the commit message names a wrong hash) | ported, 0.0.0.37 | |
 | `game.rea_relocator` | to port | check against main respawn spacing |
 | `game.rea_bigfloors` | ported, 0.0.0.37 | 20x16 random floors; room count unchanged (rea-mods deferred it) |

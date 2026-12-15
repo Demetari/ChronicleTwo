@@ -135,6 +135,10 @@ struct Config : HostSettings {
     bool rea_ridepod_storage = true;
     // game.rea_bigfloors: REA mod (PC port 0.0.0.37, from rea-mods; PS2 ISO mod 0.0.0.20): normal random floors use a 20x16 grid (the FIXED_START size) instead of 14x14.
     bool rea_bigfloors = true;
+    // game.rea_death_escape: REA mod (PC port 0.0.0.37, from rea-mods): a fatal dungeon hit uses an Escape Powder on the active item bar and returns to town instead of dying.
+    bool rea_death_escape = true;
+    // game.rea_loot_x3: REA mod (PC port 0.0.0.37, from rea-mods): monster deaths pay 3x money, the first item drop rolls 1 in 2 (retail 1 in 6) and the second always drops.
+    bool rea_loot_x3 = true;
     // game.rea_purple_orbs: REA mod (PC port) 0.0.0.23b, PS2 ISO mod 0.0.0.22: ABS orb (CPullItem) colour 80/80/80 -> C0/40/FF.
     bool rea_purple_orbs = true;
     // game.rea_backfloors: REA mod (PC port) 0.0.0.30/31: falling off a dungeon floor (any dungeon since 0.0.0.31, boss maps excepted; depth plate, depth saved, jester chest every 2nd level) enters a regenerated back floor one level deeper (+10% monster life/attack per level, deeper chest rolls); the exit returns to the origin floor.

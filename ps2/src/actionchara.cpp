@@ -12,6 +12,7 @@ bool ReaJump();
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
 float ReaJumpClimbVy(const float *pos, float yaw);
+void ReaAutoEquipBar();
 bool ReaAttackTurn();
 bool ReaAttackTurnWindow(bool swinging, bool reset, int ticks);
 float ReaAttackTurnApply(float yaw, float stick_x, float stick_y, float camera_angle, int ticks);
@@ -1828,6 +1829,11 @@ int CActionChara::HumanMoveIF() {
             move_velocity[1] = 8.0f;
         }
     }
+#ifdef PORT
+    if (this == MainChara__2) {
+        ReaAutoEquipBar(); // game.rea_auto_equip (REA 0.0.0.37)
+    }
+#endif
 
     sceVu0CopyVector(velocity, move_velocity);
     RockOn();

@@ -87,3 +87,11 @@ TEST(ReaMod, DeathEscapeGateFollowsMasterAndFeature) {
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_death_escape));
 }
+
+TEST(ReaMod, AutoEquipGateFollowsMasterAndFeature) {
+    ReaModTestScope rea;
+    ASSERT_TRUE(ConfigGet().rea_auto_equip);
+    EXPECT_TRUE(ReaMod(&Config::rea_auto_equip));
+    g_rea_force_retail = true;
+    EXPECT_FALSE(ReaMod(&Config::rea_auto_equip));
+}

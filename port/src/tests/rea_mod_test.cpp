@@ -5,6 +5,7 @@
 #include "platform/config.hpp"
 #include "rea_bigfloors.hpp"
 #include "rea_loot.hpp"
+#include "rea_lost_rescue.hpp"
 #include "rea_mod.hpp"
 
 // REA mod features (C:/REA/build/PORT_PLAN_REA.md). Each test opts into the REA settings for its own scope.
@@ -102,4 +103,22 @@ TEST(ReaMod, LostRescueGateFollowsMasterAndFeature) {
     EXPECT_TRUE(ReaMod(&Config::rea_lost_rescue));
     g_rea_force_retail = true;
     EXPECT_FALSE(ReaMod(&Config::rea_lost_rescue));
+}
+
+// 0.0.0.37 TEST fix: lost-monster rescue reads the grid the way retail does (cell n centred on n * size).
+TEST(ReaMod, LostRescueCellMatchesRetailGrid) {
+    int cx = -1;
+    int cz = -1;
+    ASSERT_TRUE(ReaLostRescueCell(0.0f, 0.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
+    EXPECT_EQ(cx, 0);
+    EXPECT_EQ(cz, 0);
+    ASSERT_TRUE(ReaLostRescueCell(7500.0f, 5900.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
+    EXPECT_EQ(cx, 19);
+    EXPECT_EQ(cz, 15);
+    ASSERT_TRUE(ReaLostRescueCell(199.0f, 201.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
+    EXPECT_EQ(cx, 0);
+    EXPECT_EQ(cz, 1);
+    EXPECT_FALSE(ReaLostRescueCell(-201.0f, 0.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
+    EXPECT_FALSE(ReaLostRescueCell(7999.0f, 0.0f, 400.0f, 400.0f, 20, 16, &cx, &cz));
+    EXPECT_FALSE(ReaLostRescueCell(0.0f, 0.0f, 0.0f, 400.0f, 20, 16, &cx, &cz));
 }

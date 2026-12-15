@@ -31,13 +31,11 @@ bool IsNanPos(const float *pos) {
 bool CellEmpty(CAutoMapGen *gen, float x, float z) {
     if (gen == nullptr || gen->grid == nullptr || gen->grid_w <= 0 || gen->grid_h <= 0 || gen->cell_w <= 0.0f ||
         gen->cell_d <= 0.0f) {
-        return true;
+        return false; // no grid to judge by: never call a monster lost on it
     }
-    const float half_w = gen->grid_w * gen->cell_w * 0.5f;
-    const float half_d = gen->grid_h * gen->cell_d * 0.5f;
-    const int   cx = static_cast<int>((x + half_w) / gen->cell_w);
-    const int   cz = static_cast<int>((z + half_d) / gen->cell_d);
-    if (cx < 0 || cz < 0 || cx >= gen->grid_w || cz >= gen->grid_h) {
+    int cx = 0;
+    int cz = 0;
+    if (!ReaLostRescueCell(x, z, gen->cell_w, gen->cell_d, gen->grid_w, gen->grid_h, &cx, &cz)) {
         return true;
     }
     const CAutoMapParts &cell = gen->grid[cz * gen->grid_w + cx];
@@ -67,18 +65,29 @@ bool FindRescueSpot(float *out, const float *player) {
         }
         out[3] = 1.0f;
         float p[4] = {player[0], player[1], player[2], 1.0f};
-        if (mgDistVector(p, out) >= kReaLostRescueMinPlayerDist && CheckObjectPutArea(out) != 0) {
+        if (mgDistVector(p, out) >= kReaLostRescueMinPlayerDist && CheckObjectPutArea(out) != 0 &&
+            !CellEmpty(&AutoMapGen, out[0], out[2])) {
             return true;
         }
     }
-    out[0] = player[0];
-    out[1] = player[1];
-    out[2] = player[2];
-    out[3] = 1.0f;
-    return true;
+    return false; // 0.0.0.37 TEST fix: no good spot this second; try again later rather than drop it on the player
 }
 
 } // namespace
+
+bool ReaLostRescueCell(float x, float z, float cell_w, float cell_d, int grid_w, int grid_h, int *cx, int *cz) {
+    if (!(cell_w > 0.0f) || !(cell_d > 0.0f) || !std::isfinite(x) || !std::isfinite(z)) {
+        return false;
+    }
+    const float fx = std::floor((x + 0.5f * cell_w) / cell_w);
+    const float fz = std::floor((z + 0.5f * cell_d) / cell_d);
+    if (fx < 0.0f || fz < 0.0f || fx >= static_cast<float>(grid_w) || fz >= static_cast<float>(grid_h)) {
+        return false;
+    }
+    *cx = static_cast<int>(fx);
+    *cz = static_cast<int>(fz);
+    return true;
+}
 
 void ReaLostRescueFloorReset() {
     g_strikes.fill(0);
@@ -132,7 +141,9 @@ void ReaLostRescueTick() {
             continue;
         }
         float spot[4];
-        FindRescueSpot(spot, player);
+        if (!FindRescueSpot(spot, player)) {
+            continue;
+        }
         monster->SetPosition(spot);
         monster->UpdatePosition();
         std::memset(monster->velocity, 0, sizeof(monster->velocity));

@@ -128,3 +128,13 @@ TEST(ReaRespawn, AsciiIconsAreDistinctPrintableMarks) {
     }
     ReaAsciiIconsOverride() = was;
 }
+
+// 0.0.0.37 (from rea-mods): relocator_fix keeps respawns 2608+ away and within 2000 of the player's height.
+TEST(ReaRespawn, RelocatorPointGate) {
+    EXPECT_FALSE(ReaRespawnPointOk(799.0f, 0.0f, false));
+    EXPECT_TRUE(ReaRespawnPointOk(800.0f, 5000.0f, false));
+    EXPECT_FALSE(ReaRespawnPointOk(2607.0f, 0.0f, true));
+    EXPECT_TRUE(ReaRespawnPointOk(2608.0f, 2000.0f, true));
+    EXPECT_FALSE(ReaRespawnPointOk(2608.0f, 2000.1f, true));
+    EXPECT_FALSE(ReaRespawnPointOk(3000.0f, -2000.1f, true));
+}

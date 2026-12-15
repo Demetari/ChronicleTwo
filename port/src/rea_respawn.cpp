@@ -1,6 +1,8 @@
 #include <cstdio>
 #include "common.h"
 
+#include <cmath>
+
 #include "rea_respawn.hpp"
 #include "rea_lost_rescue.hpp"
 #include "rea_backfloor.hpp"
@@ -166,7 +168,8 @@ bool FindSpawnPoint(float *pos, const float *player) {
         }
         pos[3] = 1.0f;
         float p[4] = {player[0], player[1], player[2], 1.0f};
-        if (mgDistVector(p, pos) >= kReaRespawnMinDistance && CheckObjectPutArea(pos) != 0) {
+        if (ReaRespawnPointOk(mgDistVector(p, pos), pos[1] - player[1], ReaMod(&Config::rea_relocator)) &&
+            CheckObjectPutArea(pos) != 0) {
             return true;
         }
     }
@@ -227,6 +230,13 @@ void Wave() {
 }
 
 } // namespace
+
+bool ReaRespawnPointOk(float dist, float dy, bool relocator) {
+    if (dist < (relocator ? kReaRelocatorMinDistance : kReaRespawnMinDistance)) {
+        return false;
+    }
+    return !relocator || std::fabs(dy) <= kReaRelocatorFallGap;
+}
 
 void ReaRespawnFloorLoaded() {
     ReaLostRescueFloorReset(); // game.rea_lost_rescue (0.0.0.37)

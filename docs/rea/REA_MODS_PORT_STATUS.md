@@ -34,7 +34,7 @@ marked as already covered, or ported onto the main line on its own. Main line wi
 | `game.rea_guests`, `game.rea_full_start` | to port | replaces retail AutoSetMonster; must be rebuilt on the main line's respawn and mob-class code |
 | `game.rea_lost_rescue` | ported, 0.0.0.37 | runs from the main line's ReaRespawnTick |
 | `game.rea_ridepod_storage` (431ee0cafa1a; the commit message names a wrong hash) | ported, 0.0.0.37 | |
-| `game.rea_relocator` | to port | check against main respawn spacing |
+| `game.rea_relocator` | ported, 0.0.0.37 | tightens main's 800-unit respawn distance |
 | `game.rea_bigfloors` | ported, 0.0.0.37 | 20x16 random floors; room count unchanged (rea-mods deferred it) |
 | `game.rea_fog_view` | probably covered | 0.0.0.28 defaults set fog and map distance to 400% |
 | `game.rea_climb`, `game.rea_rope_ladder` | to port | biggest one; catwalk collision still missing |

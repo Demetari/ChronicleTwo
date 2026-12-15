@@ -73,6 +73,25 @@ endif()
 set(KZ_PORT_BUILD_TIM2 OFF CACHE BOOL "Build legacy TIM2 decoding into the native runtime" FORCE)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+# REA engine patches (press-to-join, 0.0.0.28 keyboard/mouse defaults) on top of the public Kazarov pin.
+# Applied once into the submodule's working tree; a tree that already has them is left alone.
+find_package(Git QUIET)
+file(GLOB CT_KAZAROV_PATCHES ${CMAKE_SOURCE_DIR}/tools/kazarov-patches/*.patch)
+list(SORT CT_KAZAROV_PATCHES)
+foreach(patch IN LISTS CT_KAZAROV_PATCHES)
+    execute_process(COMMAND ${GIT_EXECUTABLE} apply --reverse --check ${patch}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tools/kazarov RESULT_VARIABLE applied OUTPUT_QUIET ERROR_QUIET)
+    if(NOT applied EQUAL 0)
+        execute_process(COMMAND ${GIT_EXECUTABLE} apply ${patch}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tools/kazarov RESULT_VARIABLE result)
+        if(NOT result EQUAL 0)
+            message(FATAL_ERROR "Kazarov patch ${patch} does not apply; update it for the pinned Kazarov commit")
+        endif()
+        message(STATUS "Applied Kazarov patch ${patch}")
+    endif()
+endforeach()
+
 kz_port_host_library(ct_host)
 
 # ps2/include is compiled through a mirror in the build tree with the fixups of scripts/port/header_fixups.py

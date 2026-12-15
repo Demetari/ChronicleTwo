@@ -1064,7 +1064,7 @@ does not deflect the right stick or inherit its dead zone. Vertical
 motion changes follow-camera height within the active retail limits, keeping the
 view aimed at the character. `input.mouse_sensitivity` is degrees per mouse
 count; `input.mouse_invert_y` reverses vertical motion. Mouse1 and Mouse2 retain
-their Cross and Circle bindings. Mouse3 retains R3 unless wheel zoom is enabled.
+their Cross and Circle bindings. Mouse3 guards (R1) since REA 0.0.0.28; R3 stays on B.
 
 `CPadControl::Update` latches one independent mouse sample per logical pad update.
 The `CCameraControl::MoveCamera` port override consumes that sample once, only in
@@ -1321,7 +1321,8 @@ requested distance when the path clears.
 Close zoom scales eye height with distance so the view keeps its normal slope;
 mouse pitch uses the same scale and floor/ceiling clearance still takes priority.
 
-`input.bindings.zoom_reset` defaults to `Mouse3` (middle click). It restores the
+`input.bindings.zoom_reset` is unbound by default since REA 0.0.0.28 (middle click guards); bind it
+on the Keyboard page. It restores the
 active camera's retail follow control immediately. Retail easing then returns
 to its normal distance range, as far as geometry permits. The Keyboard page
 includes **Zoom reset**. The existing L2/cancel camera reset and turning the

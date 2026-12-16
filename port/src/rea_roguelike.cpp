@@ -3,6 +3,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <string>
 
@@ -16,8 +18,12 @@
 #include "platform/overlay.hpp"
 #include "rea_mod.hpp"
 #include "rea_roguelike.hpp"
+#include "actionchara.hpp"
 #include "dng_effect.hpp"
+#include "dng_event.hpp"
+#include "dng_main.hpp"
 #include "menumain.hpp"
+#include "mglib.hpp"
 #include "userdata.hpp"
 
 namespace {
@@ -36,15 +42,41 @@ constexpr ChoiceInfo kChoices[static_cast<int>(ReaChoice::Count)] = {
     {"Stack Size",   24, 10}, // 0.0.0.34: +25 stack cap, then +10 per level, ceiling 250
     {"Limit Break",  50, 1},  // 0.0.0.35a: broken weapons deal +1% of their unbroken damage per level (min 1)
     {"Engineering",  50, 1},  // 0.0.0.35a: +1% chance per level to auto-repair a weapon as it breaks
+    // 0.0.0.37: the rea-mods blessings (35a38800, da553d01, 677d6a15) as picks.
+    {"Max HP",       20, 10}, // +10 max HP to the active character per level (cap 999)
+    {"Defense",      20, 2},  // +2 defence to the active character per level
+    {"Lock-On",      40, 2},  // +2% damage per level to the locked-on monster
+    {"Pickup",       40, 10}, // +10% pickup radius per level ((20 + 2L) / 20)
+    {"Move Speed",   20, 3},  // +3% run speed per level (rea-mods allowed 40; 20 keeps it at +60%)
+    {"Jump",         10, 5},  // +5% jump height per level (game.rea_jump)
+    // 0.0.0.38 kill picks.
+    {"Bloodlust",    10, 1},  // each kill-streak stack (kills under 4 s apart, max 10) adds +1% damage per level
+    {"Vampire",      10, 1},  // heal 1 HP per level on every kill
 };
 constexpr int kChoiceCount = static_cast<int>(ReaChoice::Count);
+} // namespace
+
+// 0.0.0.38 kill streak state (Bloodlust).
+namespace {
+int streak = 0;
+int streak_frame = -1000000;
+int streak_offset = 0; // test clock offset
+int Now() { return mgPortFrameCount() + streak_offset; }
+} // namespace
+
+namespace {
 constexpr int kToastFrames = 300;
+constexpr int kPickGuardFrames = 15; // 0.5 s at the 30 Hz game rate; a fresh pick screen takes no pick until Cross rests this long: it may still be opening the chest
 
 int  levels[kChoiceCount] = {};
 int  banked = 0; // 0.0.0.28: level-up points put off with "Decide later"
 bool menu_open = false;
 int  pending = 0;
+int  blessed_pending = 0; // 0.0.0.37: how many of the queued picks came from blessed chests (shown first)
 int  cursor = 0;
+int  scroll = 0; // 0.0.0.37: first pick-screen row shown (13 picks + Decide later no longer fit on screen)
+int  opened_at = 0; // when the pick screen opened, or the last early press
+bool guard_over = false;
 int  toast_until = -1;
 char toast[128] = {};
 bool toast_plain = false; // 0.0.0.35a: a notice (Engineering repair), not a pick: no "PICKED: " prefix
@@ -58,6 +90,67 @@ bool Enabled() { return ReaMod(&Config::rea_roguelike); }
 
 // Rows: the choices, then "Decide later" (row kChoiceCount).
 constexpr int kRowCount = kChoiceCount + 1;
+constexpr int kVisibleRows = 8;
+
+// 0.0.0.37 upgrade cards (game.rea_pick_cards): the cards on offer. They stay until one is picked, so "Decide later"
+// is not a free reroll; a blessed chest replaces a plain offer with a better one.
+bool    Cards() { return ReaMod(&Config::rea_pick_cards); }
+ReaCard offer[kReaCardCount] = {};
+int     offer_count = 0; // 0: nothing dealt
+bool    offer_blessed = false;
+bool    offer_rerolled = false;
+
+void ClearOffer() {
+    offer_count = 0;
+    offer_blessed = false;
+    offer_rerolled = false;
+}
+
+void Deal(bool from_blessed) {
+    offer_count = ReaDealCards(offer, levels, from_blessed, iRand);
+    offer_blessed = from_blessed;
+    for (int i = 0; i < offer_count; i++) {
+        CT_LOG_INFO(Dungeon, "rea roguelike: card {} {} +{}", i + 1, kChoices[offer[i].choice].name, offer[i].levels);
+    }
+}
+
+// Rows on screen: the cards, "Reroll", "Decide later"; or with cards off every choice, "Decide later".
+int RowCount() { return Cards() ? offer_count + 2 : kRowCount; }
+
+void KeepCursorVisible() {
+    if (Cards()) {
+        scroll = 0;
+        return;
+    }
+    if (cursor < scroll) {
+        scroll = cursor;
+    } else if (cursor >= scroll + kVisibleRows) {
+        scroll = cursor - kVisibleRows + 1;
+    }
+    scroll = std::clamp(scroll, 0, kRowCount - kVisibleRows);
+}
+
+// 0.0.0.37: Max HP and Defense picks change the active character once, when picked.
+void ApplyCharacterPick(int choice) {
+    if (choice != static_cast<int>(ReaChoice::MaxHp) && choice != static_cast<int>(ReaChoice::Defense)) {
+        return;
+    }
+    CUserDataManager *udm = GetUserDataMan();
+    CHARA_DATA       *chara = udm != nullptr ? udm->GetCharaDataPtr(udm->active_chr_no) : nullptr;
+    if (chara == nullptr) {
+        return;
+    }
+    if (choice == static_cast<int>(ReaChoice::MaxHp)) {
+        chara->hp.max = std::min(999.0f, chara->hp.max + 10.0f);
+        chara->hp.now = std::min(chara->hp.max, chara->hp.now + 10.0f);
+    } else {
+        chara->defence = static_cast<u16>(std::min(0xFFFF, chara->defence + 2));
+    }
+}
+
+// 0.0.0.37 blessed chests: box slots blessed on this floor (reset each time the floor's boxes are placed).
+bool blessed[TREASURE_BOX_MAX] = {};
+bool BlessedChestsOn() { return Enabled() && ReaMod(&Config::rea_blessed_chests); }
 
 bool KeyPressed(const bool *keys, SDL_Scancode code) {
     return keys != nullptr && keys[code] && !key_previous[code];
@@ -70,18 +163,38 @@ std::string EffectText(int choice, int level) {
         std::snprintf(text, sizeof text, "-%d%% throw delay", pct);
     } else if (choice == static_cast<int>(ReaChoice::AttackRange)) {
         if (level >= kChoices[choice].max_level) {
-            std::snprintf(text, sizeof text, "+%d%% projectile range, no distance falloff", pct);
+            std::snprintf(text, sizeof text, "+%d%% range, no falloff", pct);
         } else {
-            std::snprintf(text, sizeof text, "+%d%% projectile range, falloff %d%% further", pct, level * 10);
+            std::snprintf(text, sizeof text, "+%d%% range, falloff %d%% further", pct, level * 10);
         }
     } else if (choice == static_cast<int>(ReaChoice::StackSize)) {
-        std::snprintf(text, sizeof text, "+%d item stack cap (max %d)", level <= 0 ? 0 : 25 + 10 * (level - 1), kReaStackCeiling);
+        if (level >= kChoices[choice].max_level) {
+            std::snprintf(text, sizeof text, "stacks up to %d", kReaStackCeiling);
+        } else {
+            std::snprintf(text, sizeof text, "+%d stack cap (max %d)", level <= 0 ? 0 : 25 + 10 * (level - 1), kReaStackCeiling);
+        }
     } else if (choice == static_cast<int>(ReaChoice::Stealth)) {
         std::snprintf(text, sizeof text, "-%d%% monster aggro range", pct);
     } else if (choice == static_cast<int>(ReaChoice::LimitBreak)) {
         std::snprintf(text, sizeof text, "+%d%% damage while broken", pct);
     } else if (choice == static_cast<int>(ReaChoice::Engineering)) {
         std::snprintf(text, sizeof text, "+%d%% auto-repair chance", pct);
+    } else if (choice == static_cast<int>(ReaChoice::MaxHp)) {
+        std::snprintf(text, sizeof text, "+%d max HP", pct);
+    } else if (choice == static_cast<int>(ReaChoice::Defense)) {
+        std::snprintf(text, sizeof text, "+%d defence", pct);
+    } else if (choice == static_cast<int>(ReaChoice::LockOn)) {
+        std::snprintf(text, sizeof text, "+%d%% damage to the locked-on target", pct);
+    } else if (choice == static_cast<int>(ReaChoice::Pickup)) {
+        std::snprintf(text, sizeof text, "+%d%% pickup range", pct);
+    } else if (choice == static_cast<int>(ReaChoice::MoveSpeed)) {
+        std::snprintf(text, sizeof text, "+%d%% run speed", pct);
+    } else if (choice == static_cast<int>(ReaChoice::Jump)) {
+        std::snprintf(text, sizeof text, "+%d%% jump height", pct);
+    } else if (choice == static_cast<int>(ReaChoice::Bloodlust)) {
+        std::snprintf(text, sizeof text, "+%d%% dmg/kill", pct);
+    } else if (choice == static_cast<int>(ReaChoice::Vampire)) {
+        std::snprintf(text, sizeof text, "+%d HP a kill", pct);
     } else {
         std::snprintf(text, sizeof text, "+%d%% damage", pct);
     }
@@ -91,8 +204,35 @@ std::string EffectText(int choice, int level) {
 void Open(const char *reason) {
     menu_open = true;
     cursor = 0;
+    scroll = 0;
     open_reason = reason;
+    opened_at = mgPortFrameCount();
+    guard_over = false;
     CT_LOG_INFO(Dungeon, "rea roguelike: menu opened ({})", reason);
+}
+
+// Opens the next queued pick; false (and the queue dropped) when every upgrade is at its max.
+bool OpenNext() {
+    bool left = false;
+    for (int i = 0; i < kChoiceCount; i++) {
+        left |= levels[i] < kChoices[i].max_level;
+    }
+    if (!left) {
+        pending = 0;
+        blessed_pending = 0;
+        return false;
+    }
+    pending--;
+    const bool from_blessed = blessed_pending > 0;
+    if (from_blessed) {
+        blessed_pending--;
+    }
+    if (Cards() && (offer_count == 0 || (from_blessed && !offer_blessed))) {
+        ClearOffer();
+        Deal(from_blessed);
+    }
+    Open(from_blessed ? "blessed chest" : "level-up");
+    return true;
 }
 
 void Close(const char *why) {
@@ -109,21 +249,36 @@ void DecideLater() {
     Close("decide later");
 }
 
-void TryPick(int choice) {
-    if (choice == kChoiceCount) {
-        DecideLater();
-        return;
-    }
+void PickChoice(int choice, int count) {
     const bool spending = open_reason == "unspent point";
     const char *text = ReaRoguelikePick(static_cast<ReaChoice>(choice));
     if (text[0] == '\0') {
         return; // maxed: stay open
     }
+    for (int i = 1; i < count; i++) {
+        ReaRoguelikePick(static_cast<ReaChoice>(choice));
+    }
+    ClearOffer();
     if (spending && banked > 0) {
         banked--;
     }
     toast_until = mgPortFrameCount() + kToastFrames;
     Close("picked");
+}
+
+void TryPick(int row) {
+    if (row == RowCount() - 1) {
+        DecideLater();
+    } else if (!Cards()) {
+        PickChoice(row, 1);
+    } else if (row < offer_count) {
+        PickChoice(offer[row].choice, offer[row].levels);
+    } else if (!offer_rerolled) {
+        offer_rerolled = true;
+        Deal(offer_blessed);
+        cursor = 0;
+        CT_LOG_INFO(Dungeon, "rea roguelike: cards rerolled");
+    }
 }
 
 void DrawLine(const std::string &text, const gfx::LogicalMapping &mapping, int pixel, float lx, float ly) {
@@ -134,6 +289,41 @@ void DrawLine(const std::string &text, const gfx::LogicalMapping &mapping, int p
 
 } // namespace
 
+int ReaCardLevels(int roll_0_99, bool from_blessed) {
+    if (from_blessed) {
+        return roll_0_99 < 70 ? 2 : 3;
+    }
+    return roll_0_99 < 70 ? 1 : roll_0_99 < 94 ? 2 : 3;
+}
+
+int ReaDealCards(ReaCard *out, const int *have, bool from_blessed, int (*roll)(int)) {
+    bool dealt[kChoiceCount] = {};
+    int  count = 0;
+    while (count < kReaCardCount) {
+        int weight[kChoiceCount] = {};
+        int total = 0;
+        for (int i = 0; i < kChoiceCount; i++) {
+            if (!dealt[i] && have[i] < kChoices[i].max_level) {
+                weight[i] = have[i] > 0 ? 3 : 2; // upgrades you own come up a little more, so a build can grow
+                total += weight[i];
+            }
+        }
+        if (total == 0) {
+            break;
+        }
+        int at = roll(total);
+        int choice = 0;
+        while (at >= weight[choice]) {
+            at -= weight[choice++];
+        }
+        dealt[choice] = true;
+        out[count].choice = choice;
+        out[count].levels = std::min(ReaCardLevels(roll(100), from_blessed), kChoices[choice].max_level - have[choice]);
+        count++;
+    }
+    return count;
+}
+
 const char *ReaRoguelikePick(ReaChoice choice) {
     const int c = static_cast<int>(choice);
     if (c < 0 || c >= kChoiceCount || levels[c] >= kChoices[c].max_level) {
@@ -141,6 +331,7 @@ const char *ReaRoguelikePick(ReaChoice choice) {
         return "";
     }
     levels[c]++;
+    ApplyCharacterPick(c);
     toast_plain = false;
     std::snprintf(toast, sizeof toast, "%s Lv %d: %s%s", kChoices[c].name, levels[c], EffectText(c, levels[c]).c_str(),
                   levels[c] >= kChoices[c].max_level ? " (MAX)" : "");
@@ -153,7 +344,12 @@ void ReaRoguelikeResetForTest() {
     banked = 0;
     menu_open = false;
     pending = 0;
+    blessed_pending = 0;
+    ClearOffer();
     toast_until = -1;
+    std::fill(std::begin(blessed), std::end(blessed), false);
+    streak = 0;
+    streak_frame = -1000000;
 }
 
 
@@ -166,7 +362,7 @@ bool ReaRoguelikeSpendBankedForTest(ReaChoice choice) {
     open_reason = "unspent point";
     menu_open = true;
     const int before = banked;
-    TryPick(static_cast<int>(choice));
+    PickChoice(static_cast<int>(choice), 1);
     return banked == before - 1;
 }
 
@@ -182,7 +378,8 @@ float ReaRoguelikeDamageScale() {
     if (!Enabled()) {
         return 1.0f;
     }
-    return 1.0f + 0.05f * static_cast<float>(levels[static_cast<int>(ReaChoice::AttackPower)]);
+    return (1.0f + 0.05f * static_cast<float>(levels[static_cast<int>(ReaChoice::AttackPower)])) *
+           ReaStreakScaleFor(levels[static_cast<int>(ReaChoice::Bloodlust)], ReaRoguelikeStreak());
 }
 
 float ReaRoguelikeRangeScale() {
@@ -258,6 +455,7 @@ void ReaRoguelikeImport(const ReaRoguelikeState &state) {
         levels[i] = std::clamp(state.levels[i], 0, kChoices[i].max_level);
     }
     banked = std::clamp(state.banked, 0, 999);
+    ClearOffer();
     CT_LOG_INFO(Dungeon, "rea roguelike: levels loaded from save (stack {}, banked {})",
                 levels[static_cast<int>(ReaChoice::StackSize)], banked);
 }
@@ -343,17 +541,17 @@ void EvolutionListDraw(const gfx::LogicalMapping &mapping, int pixel) {
         DrawLine("TRIANGLE/Y: EVOLUTIONS", mapping, pixel, 40.0f, 420.0f);
         return;
     }
-    DrawLine("Evolutions", mapping, pixel, 40.0f, 130.0f);
+    DrawLine("Evolutions", mapping, pixel, 40.0f, 118.0f);
     for (int i = 0; i < kChoiceCount; i++) {
         char line[128];
         std::snprintf(line, sizeof line, "%s Lv %d/%d: %s", kChoices[i].name, levels[i], kChoices[i].max_level,
                       levels[i] <= 0 ? "-" : EffectText(i, levels[i]).c_str());
-        DrawLine(line, mapping, pixel, 40.0f, 160.0f + 26.0f * static_cast<float>(i));
+        DrawLine(line, mapping, pixel, 40.0f, 140.0f + 18.0f * static_cast<float>(i));
     }
-    const float y = 160.0f + 26.0f * static_cast<float>(kChoiceCount) + 10.0f;
+    const float y = 140.0f + 18.0f * static_cast<float>(kChoiceCount) + 6.0f; // 15 rows end at 416
     DrawLine(banked > 0 ? "CROSS/ENTER: SPEND A SAVED POINT (" + std::to_string(banked) + " saved)" : std::string("No saved points"),
              mapping, pixel, 40.0f, y);
-    DrawLine("TRIANGLE/CIRCLE: CLOSE", mapping, pixel, 40.0f, y + 26.0f);
+    DrawLine("TRIANGLE/CIRCLE: CLOSE", mapping, pixel, 40.0f, y + 18.0f);
 }
 } // namespace
 
@@ -361,10 +559,8 @@ bool ReaRoguelikeWantsPause() {
     if (!Enabled() || menu_open || pending <= 0) {
         return false;
     }
-    pending--;
-    Open("level-up");
-    paused_menu = true;
-    return true;
+    paused_menu = OpenNext();
+    return paused_menu;
 }
 
 bool ReaRoguelikePauseActive() { return paused_menu; }
@@ -381,8 +577,7 @@ bool ReaRoguelikePausePad() {
     }
     ReaRoguelikePad();
     if (!menu_open && pending > 0) {
-        pending--;
-        Open("level-up");
+        OpenNext();
     }
     if (!menu_open) {
         paused_menu = false;
@@ -407,23 +602,28 @@ void ReaRoguelikePad() {
         swallowed |= raw;
     } else if (!menu_open) {
         if (playable && pending > 0) {
-            pending--;
-            Open("level-up");
+            OpenNext();
         }
     } else {
         if ((pressed & PAD_UP) || KeyPressed(keys, SDL_SCANCODE_UP)) {
-            cursor = (cursor + kRowCount - 1) % kRowCount;
+            cursor = (cursor + RowCount() - 1) % RowCount();
         }
         if ((pressed & PAD_DOWN) || KeyPressed(keys, SDL_SCANCODE_DOWN)) {
-            cursor = (cursor + 1) % kRowCount;
+            cursor = (cursor + 1) % RowCount();
         }
-        int number = -1; // 1..4 pick a choice, 5 decides later
-        for (int i = 0; i < kRowCount; i++) {
+        KeepCursorVisible();
+        int number = -1; // 0.0.0.37: 1..8 pick the row shown at that place
+        for (int i = 0; i < kVisibleRows && scroll + i < RowCount(); i++) {
             if (KeyPressed(keys, static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i))) {
-                number = i;
+                number = scroll + i;
             }
         }
-        if (number >= 0) {
+        guard_over |= mgPortFrameCount() - opened_at >= kPickGuardFrames;
+        if (!guard_over) {
+            if (raw & PAD_CROSS) {
+                opened_at = mgPortFrameCount();
+            }
+        } else if (number >= 0) {
             cursor = number;
             TryPick(number);
         } else if ((pressed & PAD_CROSS) || KeyPressed(keys, SDL_SCANCODE_RETURN) ||
@@ -452,21 +652,53 @@ void ReaRoguelikeDraw() {
     const gfx::LogicalMapping mapping = gfx::GetUiMapping(gfx::kMainTarget);
     const int pixel = std::max(1, OverlayPixelSize(gfx::GetLogicalMapping(gfx::kMainTarget)));
     if (menu_open) {
-        DrawLine("Level Up!", mapping, pixel, 40.0f, 130.0f);
+        DrawLine(open_reason == "blessed chest" ? "BLESSED CHEST" : "LEVEL UP", mapping, pixel, 40.0f, 130.0f);
         DrawLine("Choose an upgrade.", mapping, pixel, 40.0f, 150.0f);
-        for (int i = 0; i < kChoiceCount; i++) {
+        KeepCursorVisible();
+    }
+    if (menu_open && Cards()) {
+        static constexpr const char *kRarity[] = {"", "Common", "Rare", "Epic"};
+        float y = 190.0f;
+        for (int i = 0; i < offer_count; i++, y += 50.0f) {
+            const ReaCard &card = offer[i];
+            const int      have = levels[card.choice];
+            char           line[160];
+            std::snprintf(line, sizeof line, "%s %d. %s: %s +%d", i == cursor ? "-" : " ", i + 1, kRarity[card.levels],
+                          kChoices[card.choice].name, card.levels);
+            DrawLine(line, mapping, pixel, 40.0f, y);
+            std::snprintf(line, sizeof line, "Lv %d to %d of %d: %s", have, have + card.levels, kChoices[card.choice].max_level,
+                          EffectText(card.choice, have + card.levels).c_str());
+            DrawLine(line, mapping, pixel, 72.0f, y + 20.0f);
+        }
+        DrawLine(std::string(cursor == offer_count ? "- " : "  ") + std::to_string(offer_count + 1) +
+                     (offer_rerolled ? ". Reroll (used)" : ". Reroll (once)"),
+                 mapping, pixel, 40.0f, y + 8.0f);
+        DrawLine(std::string(cursor == offer_count + 1 ? "- " : "  ") + std::to_string(offer_count + 2) + ". Decide later, keep these cards" +
+                     (banked > 0 ? " (" + std::to_string(banked) + " unspent)" : std::string()),
+                 mapping, pixel, 40.0f, y + 32.0f);
+        DrawLine("UP/DOWN MOVE  CROSS/ENTER PICK", mapping, pixel, 40.0f, y + 64.0f);
+    } else if (menu_open) {
+        if (scroll > 0) {
+            DrawLine("   ...more above", mapping, pixel, 40.0f, 166.0f);
+        }
+        for (int i = scroll; i < kChoiceCount && i < scroll + kVisibleRows; i++) {
             const int  next = std::min(levels[i] + 1, kChoices[i].max_level);
             const bool maxed = levels[i] >= kChoices[i].max_level;
             char line[128];
-            std::snprintf(line, sizeof line, "%s %d. %s Lv %d/%d: %s", i == cursor ? "-" : " ", i + 1, kChoices[i].name,
+            std::snprintf(line, sizeof line, "%s %d. %s Lv %d/%d: %s", i == cursor ? "-" : " ", i - scroll + 1, kChoices[i].name,
                           levels[i], kChoices[i].max_level,
-                          maxed ? "MAX" : (levels[i] <= 0 ? EffectText(i, 1) : EffectText(i, levels[i]) + " -> " + EffectText(i, next)).c_str());
-            DrawLine(line, mapping, pixel, 40.0f, 190.0f + 30.0f * static_cast<float>(i));
+                          maxed ? "MAX" : (levels[i] <= 0 ? EffectText(i, 1) : EffectText(i, levels[i]) + " to " + EffectText(i, next)).c_str());
+            DrawLine(line, mapping, pixel, 40.0f, 190.0f + 28.0f * static_cast<float>(i - scroll));
         }
-        DrawLine(std::string(cursor == kChoiceCount ? "-" : " ") + " " + std::to_string(kChoiceCount + 1) + ". Decide later" +
-                     (banked > 0 ? " (" + std::to_string(banked) + " unspent)" : std::string()),
-                 mapping, pixel, 40.0f, 190.0f + 30.0f * static_cast<float>(kChoiceCount));
-        DrawLine("UP/DOWN MOVE  CROSS/ENTER PICK", mapping, pixel, 40.0f, 190.0f + 30.0f * static_cast<float>(kRowCount) + 10.0f);
+        if (kChoiceCount < scroll + kVisibleRows) {
+            DrawLine(std::string(cursor == kChoiceCount ? "-" : " ") + " " + std::to_string(kChoiceCount - scroll + 1) + ". Decide later" +
+                         (banked > 0 ? " (" + std::to_string(banked) + " unspent)" : std::string()),
+                     mapping, pixel, 40.0f, 190.0f + 28.0f * static_cast<float>(kChoiceCount - scroll));
+        }
+        if (scroll + kVisibleRows < kRowCount) {
+            DrawLine("   ...more below", mapping, pixel, 40.0f, 190.0f + 28.0f * static_cast<float>(kVisibleRows) - 8.0f);
+        }
+        DrawLine("UP/DOWN MOVE  CROSS/ENTER PICK", mapping, pixel, 40.0f, 190.0f + 28.0f * static_cast<float>(kVisibleRows) + 14.0f);
     }
     if (evo_on) {
         EvolutionListDraw(mapping, pixel);
@@ -505,7 +737,130 @@ float ReaEngineeringWear(CBattleCharaInfo *battle, int slot, float amount, float
     gage->now = gage->max;
     toast_plain = true;
     toast_until = mgPortFrameCount() + kToastFrames;
-    std::snprintf(toast, sizeof toast, "Engineering: weapon auto-repaired!");
+    std::snprintf(toast, sizeof toast, "Engineering: weapon auto-repaired");
     CT_LOG_INFO(Dungeon, "rea engineering: weapon slot {} auto-repaired (roll {} vs {}%)", slot, roll, level);
     return gage->max != 0.0f ? gage->GetRate() : 0.0f;
+}
+// 0.0.0.37 blessing picks.
+namespace {
+int LevelOf(ReaChoice choice) { return Enabled() ? levels[static_cast<int>(choice)] : 0; }
+} // namespace
+
+float ReaRoguelikeLockOnScale() { return 1.0f + 0.02f * static_cast<float>(LevelOf(ReaChoice::LockOn)); }
+
+float ReaLockOnDamage(float damage, int attacker, int monster_scene_no) {
+    if ((attacker != 0 && attacker != 1) || damage <= 0.0f || MainChara__2 == nullptr || MainChara__2->lock_on == 0 ||
+        MainChara__2->target_no != monster_scene_no) {
+        return damage;
+    }
+    return damage * ReaRoguelikeLockOnScale();
+}
+
+float ReaRoguelikePickupScale() { return (20.0f + 2.0f * static_cast<float>(LevelOf(ReaChoice::Pickup))) / 20.0f; }
+
+float ReaRoguelikeMoveSpeedScale() { return 1.0f + 0.03f * static_cast<float>(LevelOf(ReaChoice::MoveSpeed)); }
+
+float ReaRoguelikeJumpScale() { return 1.0f + 0.05f * static_cast<float>(LevelOf(ReaChoice::Jump)); }
+
+bool ReaBlessChestRoll(int roll_0_3) { return roll_0_3 == 0; }
+
+void ReaBlessChests() {
+    std::fill(std::begin(blessed), std::end(blessed), false);
+    if (!BlessedChestsOn() || DngMainScene == nullptr || DngMainScene->battle_area.treasure_box == nullptr) {
+        return;
+    }
+    CTreasureBoxManager *manager = DngMainScene->battle_area.treasure_box;
+    int count = 0;
+    for (int i = 0; i < TREASURE_BOX_MAX; i++) {
+        const CTreasureBox &box = manager->box[i];
+        if (box.state != TREASURE_BOX_STATE_UNOPENED || (box.flags & TREASURE_BOX_FLAG_MIMIC) != 0 ||
+            box.item[0] == ITEM_ID_MAGIC_CRYSTAL || box.item[0] == ITEM_ID_MAP) {
+            continue;
+        }
+        if (ReaBlessChestRoll(iRand(4))) {
+            blessed[i] = true;
+            count++;
+        }
+    }
+    CT_LOG_INFO(Dungeon, "rea roguelike: {} blessed chest(s) on this floor", count);
+    if (count > 0) {
+        toast_plain = true;
+        toast_until = mgPortFrameCount() + 2 * kToastFrames;
+        std::snprintf(toast, sizeof toast, "%d blessed chest%s on this floor: look for the golden glow", count, count == 1 ? "" : "s");
+    }
+}
+
+bool ReaChestGlowStart(const CTreasureBox *box, float *ambient) {
+    if (!BlessedChestsOn() || DngMainScene == nullptr || DngMainScene->battle_area.treasure_box == nullptr) {
+        return false;
+    }
+    const std::ptrdiff_t slot = box - DngMainScene->battle_area.treasure_box->box;
+    if (slot < 0 || slot >= TREASURE_BOX_MAX || !blessed[slot]) {
+        return false;
+    }
+    mgGetAmbient(ambient);
+    const float   pulse = 0.75f + 0.25f * std::sin(static_cast<float>(mgPortFrameCount()) * 0.08f);
+    sceVu0FVECTOR gold = {ambient[0] + 160.0f * pulse, ambient[1] + 110.0f * pulse, ambient[2], ambient[3]};
+    mgSetAmbient(gold);
+    return true;
+}
+
+int ReaBlessedChestStatus(int box_no, int old_state, int new_state) {
+    if (box_no < 0 || box_no >= TREASURE_BOX_MAX || !blessed[box_no] || old_state != TREASURE_BOX_STATE_UNOPENED ||
+        new_state == TREASURE_BOX_STATE_UNOPENED) {
+        return new_state;
+    }
+    blessed[box_no] = false;
+    if (!BlessedChestsOn()) {
+        return new_state;
+    }
+    pending++;
+    blessed_pending++;
+    CT_LOG_INFO(Dungeon, "rea roguelike: blessed chest {} opened, pick queued ({} queued)", box_no, pending);
+    return new_state;
+}
+
+void ReaBlessedChestMarkForTest(int box_no) {
+    if (box_no >= 0 && box_no < TREASURE_BOX_MAX) {
+        blessed[box_no] = true;
+    }
+}
+
+int ReaRoguelikePendingForTest() { return pending; }
+
+// 0.0.0.38 kill picks.
+
+float ReaStreakScaleFor(int level, int stacks) {
+    return 1.0f + 0.01f * static_cast<float>(std::clamp(level, 0, 10) * std::clamp(stacks, 0, kReaStreakMax));
+}
+
+int ReaRoguelikeStreak() {
+    if (!Enabled() || Now() - streak_frame > kReaStreakFrames) {
+        return 0;
+    }
+    return streak;
+}
+
+void ReaRoguelikeStreakTickForTest(int frames) { streak_offset += frames; }
+
+void ReaOnMonsterKilled(int attacker) {
+    if (!Enabled() || (attacker != 0 && attacker != 1)) {
+        return;
+    }
+    const int now = Now();
+    streak = now - streak_frame <= kReaStreakFrames ? std::min(kReaStreakMax, streak + 1) : 1;
+    streak_frame = now;
+    const int bloodlust = levels[static_cast<int>(ReaChoice::Bloodlust)];
+    if (bloodlust > 0 && streak >= 2) {
+        toast_plain = true;
+        toast_until = now - streak_offset + 45; // 1.5 s at 30 Hz
+        std::snprintf(toast, sizeof toast, "Streak x%d: +%d%% damage", streak, bloodlust * streak);
+    }
+    const int vampire = levels[static_cast<int>(ReaChoice::Vampire)];
+    if (vampire > 0) {
+        if (CBattleCharaInfo *battle = GetBattleCharaInfo()) {
+            battle->AddHp_Point(static_cast<float>(vampire), 0.0f);
+        }
+    }
+    CT_LOG_INFO(Dungeon, "rea roguelike: kill, streak {} (bloodlust {}, vampire {})", streak, bloodlust, vampire);
 }

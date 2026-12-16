@@ -65,7 +65,9 @@ PORT_OVERRIDE void CCameraControl::MoveCamera(CPadControl *pad, float *player_ro
             control.rot = -control.rot;
         }
         control.height = -2.0f * pad->Analog(PAD_ANALOG_RIGHT_Y_2);
-        control.rot_back = (pad->Btn(PAD_BTN_L2) || pad->Btn(PAD_BTN_CANCEL)) ? 1 : 0;
+        // REA 0.0.0.37: L2 uses the active item (or jumps) in a dungeon, so only Cross swings the camera back there.
+        const bool l2 = pad->Btn(PAD_BTN_L2) && !(GetNowLoopNo() == LOOP_DUNGEON && ReaJump());
+        control.rot_back = (l2 || pad->Btn(PAD_BTN_CANCEL)) ? 1 : 0;
     }
     const InputMouseLook &look = InputGetMouseLook();
     static std::uint64_t  consumed_read = 0;

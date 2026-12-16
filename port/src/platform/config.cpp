@@ -370,6 +370,45 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_red_loadbar") {
         return ReadBool(value, config.rea_red_loadbar);
     }
+    if (name == "game.rea_sewer_photo_ideas") {
+        return ReadBool(value, config.rea_sewer_photo_ideas);
+    }
+    if (name == "game.rea_jump_on_square") {
+        return ReadBool(value, config.rea_jump_on_square);
+    }
+    if (name == "game.rea_wide_view") {
+        return ReadBool(value, config.rea_wide_view);
+    }
+    if (name == "game.rea_pick_cards") {
+        return ReadBool(value, config.rea_pick_cards);
+    }
+    if (name == "game.rea_blessed_chests") {
+        return ReadBool(value, config.rea_blessed_chests);
+    }
+    if (name == "game.rea_relocator") {
+        return ReadBool(value, config.rea_relocator);
+    }
+    if (name == "game.rea_lost_rescue") {
+        return ReadBool(value, config.rea_lost_rescue);
+    }
+    if (name == "game.rea_auto_equip") {
+        return ReadBool(value, config.rea_auto_equip);
+    }
+    if (name == "game.rea_loot_x3") {
+        return ReadBool(value, config.rea_loot_x3);
+    }
+    if (name == "game.rea_death_escape") {
+        return ReadBool(value, config.rea_death_escape);
+    }
+    if (name == "game.rea_bigfloors") {
+        return ReadBool(value, config.rea_bigfloors);
+    }
+    if (name == "game.rea_ridepod_storage") {
+        return ReadBool(value, config.rea_ridepod_storage);
+    }
+    if (name == "game.rea_shop_bar") {
+        return ReadBool(value, config.rea_shop_bar);
+    }
     if (name == "game.rea_shop_sort") {
         return ReadBool(value, config.rea_shop_sort);
     }
@@ -564,7 +603,7 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
         return ReadEnum(value, kGlyphDeviceNames, s.glyph_device);
     }
     if (name == "input.gamepad_backend") {
-        return ReadEnum(value, kGamepadBackendNames, s.gamepad_backend);
+        return ReadEnum(value, kGamepadBackendNames, config.gamepad_backend);
     }
     if (name == "input.mouse_release") {
         return ReadList(value, s.mouse_release_keys);
@@ -806,6 +845,19 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_camera_pitch_85"] = config.rea_camera_pitch_85;
     root["game"]["rea_red_loadbar"] = config.rea_red_loadbar;
     root["game"]["rea_shop_sort"] = config.rea_shop_sort;
+    root["game"]["rea_shop_bar"] = config.rea_shop_bar;
+    root["game"]["rea_ridepod_storage"] = config.rea_ridepod_storage;
+    root["game"]["rea_bigfloors"] = config.rea_bigfloors;
+    root["game"]["rea_death_escape"] = config.rea_death_escape;
+    root["game"]["rea_loot_x3"] = config.rea_loot_x3;
+    root["game"]["rea_auto_equip"] = config.rea_auto_equip;
+    root["game"]["rea_lost_rescue"] = config.rea_lost_rescue;
+    root["game"]["rea_relocator"] = config.rea_relocator;
+    root["game"]["rea_pick_cards"] = config.rea_pick_cards;
+    root["game"]["rea_blessed_chests"] = config.rea_blessed_chests;
+    root["game"]["rea_wide_view"] = config.rea_wide_view;
+    root["game"]["rea_jump_on_square"] = config.rea_jump_on_square;
+    root["game"]["rea_sewer_photo_ideas"] = config.rea_sewer_photo_ideas;
     root["game"]["rea_purple_orbs"] = config.rea_purple_orbs;
     root["game"]["rea_backfloors"] = config.rea_backfloors;
     root["game"]["rea_backfloor_pit"] = config.rea_backfloor_pit;
@@ -860,7 +912,7 @@ std::string ConfigSerialize(const Config &config) {
     root["input"]["haptics_strength"] = Shortest(config.haptics_strength);
     root["input"]["glyphs"] = s.glyphs_new ? "new" : "original";
     root["input"]["glyph_device"] = kGlyphDeviceNames[static_cast<std::size_t>(s.glyph_device)];
-    root["input"]["gamepad_backend"] = kGamepadBackendNames[static_cast<std::size_t>(s.gamepad_backend)];
+    root["input"]["gamepad_backend"] = kGamepadBackendNames[static_cast<std::size_t>(config.gamepad_backend)];
     root["input"]["mouse_release"] = s.mouse_release_keys;
     root["input"]["bindings"] = std::move(bindings);
     root["input"]["gamepad_bindings"] = std::move(pad_bindings);

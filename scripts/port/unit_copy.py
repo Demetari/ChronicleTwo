@@ -189,22 +189,39 @@ REA_DIFFICULTY_SEAMS = {
         ("        if (PadCtrl.Btn(PAD_BTN_PAUSE) || !GamePad__2.Connect()) {\n            PauseStart(&pause);",
          "        if (PadCtrl.Btn(PAD_BTN_PAUSE) || !GamePad__2.Connect() || ReaRoguelikeWantsPause()) {\n            PauseStart(&pause);"),
         # R3 zoom is unbound until Rick approves a remap (stock R3 = character hot-swap stays).
+        ("    AutoMapGen.UpdateNaviMap(player, 4);", "    AutoMapGen.UpdateNaviMap(player, ReaNaviDepth(4));"),
+        # 0.0.0.37: Max's camera is an active item, so it follows the item button.
+        ("    if (!DngStatus.eye_view && GamePad__2.Down(PAD_SQUARE) && ", "    if (!DngStatus.eye_view && GamePad__2.Down(ReaItemButton()) && "),
+    ],
+    "dng_event.cpp": [
+        ("    AutoMapGen.UpdateNaviMap(pos, 4);", "    AutoMapGen.UpdateNaviMap(pos, ReaNaviDepth(4));"),
+        ("            this->model->DrawDirect();",
+         "            { sceVu0FVECTOR rea_light; const bool rea_glow = ReaChestGlowStart(this, rea_light); this->model->DrawDirect(); if (rea_glow) { mgSetAmbient(rea_light); } }"),
     ],
     "monster.cpp": [
         ("        prim = ColPrimMan.CheckHit(i + MONSTER_ACTIVE_MAX);",
          "        prim = ColPrimMan.CheckHit(i + MONSTER_ACTIVE_MAX); const s16 rea_target = monster->target_no;"),
         ("            monster->damage_time = prim->param->stun_time;",
          "            monster->damage_time = prim->param->stun_time; if (ReaFriendlyFireKeepsTarget(prim->owner)) { monster->target_no = rea_target; }"),
+        # 0.0.0.38 kill picks: one call when a hit takes a monster from alive to 0.
+        ("            monster->life -= (int) damage;",
+         "            { const int rea_before = monster->life; monster->life -= (int) damage; if (rea_before > 0 && monster->life <= 0) { ReaOnMonsterKilled(prim->attacker); } }"),
         ("    monster->max_life = monster->life = tbl->life;",
          "    monster->max_life = monster->life = ReaMobStat(tbl->life);"),
         ("    monster->attack = tbl->attack;\n    monster->defense = tbl->defense;",
          "    monster->attack = ReaMobStat(tbl->attack);\n    monster->defense = ReaMobStat(tbl->defense);"),
         ("            float damage = prim->damage - monster->defense;",
          "            float damage; { sceVu0FVECTOR rea_p, rea_r; monster->GetPosition(rea_p); monster->GetRotation(rea_r); "
-         "damage = ReaMonsterBaseDamage(prim->damage, monster->defense, prim->attacker, rea_p, rea_r[1], prim->origin); }"),
+         "damage = ReaMonsterBaseDamage(prim->damage, monster->defense, prim->attacker, rea_p, rea_r[1], prim->origin); "
+         "damage = ReaLockOnDamage(damage, prim->attacker, i + MONSTER_ACTIVE_MAX); }"),
         ("    monster->clip_dist = 800.0f;", "    monster->clip_dist = 800.0f; monster->clip_dist *= ReaMonsterClip(800.0f) / 800.0f;"),
         ("        if (!(target_dist <= 30.0f + clip_dist) || rank >= rank_limit) {",
          "        if (!(target_dist <= ReaClipHysteresis(30.0f) + clip_dist) || rank >= rank_limit) {"),
+    ],
+    # 0.0.0.37: the guard scripts read R1 here; a backflip asked for (R1 + jump) makes them let go.
+    "actscript.cpp": [
+        ("    int button = GetStackInt(stack++);\n    SetStack(stack, PadCtrl.Btn(button));",
+         "    int button = GetStackInt(stack++);\n    SetStack(stack, button == PAD_BTN_R1_HELD_2 && !ReaBackflipAllowsGuard() ? 0 : PadCtrl.Btn(button));"),
     ],
     "actionchara.cpp": [
         ("        if ((hit->param->hit_flags & DAMAGE_HIT_IGNORE_GUARD) != 0) {\n            guard_flag = false;",
@@ -220,6 +237,11 @@ REA_DIFFICULTY_SEAMS = {
          "        if (ReaEngineeringWear(battle, 0, -wear, old_whp) <= 0.0f && old_whp > 0.0f) {"),
         ("        if (battle->AddWhp(1, -wear) <= 0.0f && old_whp > 0.0f) {",
          "        if (ReaEngineeringWear(battle, 1, -wear, old_whp) <= 0.0f && old_whp > 0.0f) {"),
+    ],
+    # 0.0.0.37 blessed chests: bless some boxes once the floor's boxes are placed; queue a pick when one opens.
+    "event_func.cpp": [
+        ("        AutoSetTreasureBox();\n    } else {", "        AutoSetTreasureBox(); ReaBlessChests();\n    } else {"),
+        ("    box->state = GetStackInt(stack);", "    box->state = ReaBlessedChestStatus(box_no, box->state, GetStackInt(stack));"),
     ],
     "runscript_opcodes.cpp": [
         ("    nowMonster->clip_dist = 20.0f * GetStackFloat(stack);",

@@ -60,8 +60,32 @@ int  ReaR3ZoomNext(int level);
 // ReaJumpLaunch sets vel[1]=6, a backflip replaces x/z with 5 backwards from yaw, then x/z *= 1.4 and
 // is remembered; ReaJumpLandKeep() (call once on landing) clears it and is true when |xz|^2 > 1.
 bool ReaJump();
+// 0.0.0.37 (Rick: "jump should be square on controller, space on keyboard", items on another button): the jump
+// button, and the active-item button (c01/c02 scripts' button 51, item map events, Max's camera) that is the other
+// of Square and L2. game.rea_jump_on_square off swaps them; with game.rea_jump off, items stay on Square.
+int ReaJumpButton();
+// 0.0.0.37 blessed chests glow gold: lights a blessed box's draw (CTreasureBox::Draw seam) and returns true, with the
+// ambient light to put back afterwards in ambient.
+class CTreasureBox;
+bool ReaChestGlowStart(const CTreasureBox *box, float *ambient);
+int ReaItemButton();
+// Points PAD_BTN_ACTION_SQUARE at ReaItemButton() in the dungeon field and back at Square anywhere else (town,
+// georama, taking a photo). Call before PadCtrl.Update.
+void ReaFieldButtonsTick();
+// In the dungeon field Space (bound to Cross) presses Square and E (bound to Square) presses L2, so Space jumps and
+// E still uses items. Decided as the key goes down and kept until it is let go. Keys the player rebound are left alone.
+int ReaFieldKeys(int buttons);
+// R1 + jump is a backflip, but R1 also guards, and the guard script keeps HumanMoveIF (which jumps) from running.
+// Call with the script's read of R1: false while a backflip is asked for or in the air, so the guard lets go.
+bool ReaBackflipAllowsGuard();
+bool ReaBackflipRequested();
+// 0.0.0.37 game.rea_wide_view: the UpdateNaviMap depth, 40 instead of retail's 4.
+int ReaNaviDepth(int retail);
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
+// 0.0.0.37 QA: HumanMoveIF rebuilds x/z from the stick every frame, so a backflip (stick not pulled back) went
+// straight up. Each frame in the air after a backflip, x/z are put back to the launch speed; landing ends it.
+void ReaJumpAirCarry(float *vel, bool landed);
 
 // 0.0.0.22 (game.rea_purple_orbs): CPullItem::Draw (ABS orbs) vertex colour 80/80/80 -> C0/40/FF.
 struct ReaRgb {

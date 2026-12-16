@@ -34,8 +34,9 @@ protected:
         config.more_monsters = GetParam();
         // Exercise the full 104-slot build: every slot from DNG_CHARA_SLOT_MONSTER to the scene's 128th.
         config.monster_cap = static_cast<float>(MONSTER_ACTIVE_MAX);
+        // REA 0.0.0.28 ships more_monsters on, so the On case can equal the defaults and write nothing.
         ASSERT_TRUE(ConfigChange(config));
-        ASSERT_TRUE(std::filesystem::exists(root / "config.json"));
+        ASSERT_EQ(ConfigGet().more_monsters, GetParam());
         PortMonsterLatchLimits();
     }
 

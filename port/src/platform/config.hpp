@@ -29,12 +29,23 @@ enum class ConfigRenderThread {
     Async,
 };
 
+// input.gamepad_backend: which SDL joystick driver opens controllers. Auto leaves SDL's defaults; the others are
+// applied as SDL hints before the gamepad subsystem starts (Windows honours XInput/RawInput; HIDAPI works everywhere).
+enum class ConfigGamepadBackend {
+    Auto,
+    Hidapi,
+    Xinput,
+    Rawinput,
+};
+
 struct Config : HostSettings {
     // REA 0.0.0.35a: the FPS / TICK / DRAWS overlay (video.show_fps) is off by default on every PC build.
     Config() { show_fps = false; }
     bool               interpolation = true;
     ConfigRenderThread render_thread = ConfigRenderThread::Async;
     bool               debug_mode = false;
+    // input.gamepad_backend (REA 0.0.0.23 rea-qol-input, moved in-tree in 0.0.0.37): restart to apply.
+    ConfigGamepadBackend gamepad_backend = ConfigGamepadBackend::Auto;
     bool               autosave = true;
     // game.turbo_key / game.turbo_pad_button: toggle 1.5x game speed (SDL key name / SDL gamepad button name, empty = none).
     std::string turbo_key = "T";
@@ -118,6 +129,32 @@ struct Config : HostSettings {
     bool rea_red_loadbar = true;
     // game.rea_shop_sort: REA mod (PC port) 0.0.0.36, PS2 ISO mod 0.0.0.22c: Select in the shop bag pane sorts the inventory (MenuSeiton).
     bool rea_shop_sort = true;
+    // game.rea_shop_bar: REA mod (PC port 0.0.0.37, PS2 ISO mod 0.0.0.22c): action-bar items move into the bag while a shop is open and return on close.
+    bool rea_shop_bar = true;
+    // game.rea_ridepod_storage: REA mod (PC port 0.0.0.37, from rea-mods): sets SAVE_FLAG_ITEM_BOARD_EXPANDED on new games and loads, so the bag has its Ridepod sizes before Steve.
+    bool rea_ridepod_storage = true;
+    // game.rea_bigfloors: REA mod (PC port 0.0.0.37, from rea-mods; PS2 ISO mod 0.0.0.20): normal random floors use a 20x16 grid (the FIXED_START size) instead of 14x14.
+    bool rea_bigfloors = true;
+    // game.rea_death_escape: REA mod (PC port 0.0.0.37, from rea-mods): a fatal dungeon hit uses an Escape Powder on the active item bar and returns to town instead of dying.
+    bool rea_death_escape = true;
+    // game.rea_loot_x3: REA mod (PC port 0.0.0.37, from rea-mods): monster deaths pay 3x money, the first item drop rolls 1 in 2 (retail 1 in 6) and the second always drops.
+    bool rea_loot_x3 = true;
+    // game.rea_auto_equip: REA mod (PC port 0.0.0.37, from rea-mods; PS2 ISO mod 0.0.0.20): empty active item-bar slots take bag items while the player walks.
+    bool rea_auto_equip = true;
+    // game.rea_lost_rescue: REA mod (PC port 0.0.0.37, from rea-mods): every second, a live monster outside the floor grid or 300+ below the player twice in a row is moved to a free floor spot.
+    bool rea_lost_rescue = true;
+    // game.rea_relocator: REA mod (PC port 0.0.0.37, from rea-mods; PS2 ISO mod 0.0.0.20 relocator_fix): respawn points 2608+ from the player and within 2000 of the player's height.
+    bool rea_relocator = true;
+    // game.rea_blessed_chests: REA mod (PC port) 0.0.0.37: about 1 in 4 loot chests per floor is blessed; opening one keeps its loot and queues a roguelike pick. Needs game.rea_roguelike.
+    bool rea_blessed_chests = true;
+    // game.rea_pick_cards: REA mod (PC port) 0.0.0.37: a level-up or blessed chest offers 3 random upgrade cards (Common +1, Rare +2, Epic +3 levels) with one reroll. Off: the whole upgrade list, +1 level a pick. Needs game.rea_roguelike.
+    bool rea_pick_cards = true;
+    // game.rea_wide_view: REA mod (PC port) 0.0.0.37: the floor's navigation map reaches 40 cells from the player instead of retail's 4 (UpdateNaviMap depth). Retail hides and freezes every monster outside it, so on a floor of 21-28 monsters only 2-5 showed.
+    bool rea_wide_view = true;
+    // game.rea_jump_on_square: REA mod (PC port) 0.0.0.37: which of Square and L2 jumps in a dungeon; the other uses the active item. On (default, Rick): Square (Space) jumps, L2 (Q or E) uses items. Off: L2 jumps, Square uses items as in retail.
+    bool rea_jump_on_square = true;
+    // game.rea_sewer_photo_ideas: REA mod (PC port 0.0.0.37, from rea-mods; off by default): the sewer_photo_ideas datapack adds photo targets to d01 and s06 and five new idea names.
+    bool rea_sewer_photo_ideas = false;
     // game.rea_purple_orbs: REA mod (PC port) 0.0.0.23b, PS2 ISO mod 0.0.0.22: ABS orb (CPullItem) colour 80/80/80 -> C0/40/FF.
     bool rea_purple_orbs = true;
     // game.rea_backfloors: REA mod (PC port) 0.0.0.30/31: falling off a dungeon floor (any dungeon since 0.0.0.31, boss maps excepted; depth plate, depth saved, jester chest every 2nd level) enters a regenerated back floor one level deeper (+10% monster life/attack per level, deeper chest rolls); the exit returns to the origin floor.
@@ -125,7 +162,7 @@ struct Config : HostSettings {
     // game.rea_backfloor_pit: REA mod (PC port) 0.0.0.33: falling off a floor is a second way into its back floor
     // (it needs the same key as the pink "?" spot, or a floor whose back floor is already opened).
     bool rea_backfloor_pit = true;
-    // game.rea_roguelike: REA mod (PC port) 0.0.0.32: the one switch for the roguelike system: the level-up pick menu, the Character menu evolution list (Triangle / Y) and every pick's effect (Throw Speed, Attack Range, Attack Power, Stealth, Stack Size, Limit Break, Engineering). Off: none of it.
+    // game.rea_roguelike: REA mod (PC port) 0.0.0.32: the one switch for the roguelike system: the level-up pick menu, the Character menu evolution list (Triangle / Y) and every pick's effect (Throw Speed, Attack Range, Attack Power, Stealth, Stack Size, Limit Break, Engineering; 0.0.0.37 adds the blessings Max HP, Defense, Lock-On, Pickup, Move Speed, Jump). Off: none of it.
     bool rea_roguelike = true;
     // game.rea_aggro_scale: REA mod (PC port) 0.0.0.32: monsters' sight/aggro distance multiplier (1.0 retail, 2.5 default). Applied to the distance monster scripts read through GET_TARGET_DIST.
     float rea_aggro_scale = 2.5f;

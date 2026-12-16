@@ -3,7 +3,17 @@
 #include <algorithm>
 #include <cmath>
 
+#include "dng_main.hpp"
+#include "mglib_port.hpp"
+#include "gamepad.hpp"
+#include "mainloop.hpp"
+#include "mainloop_port.hpp"
+#include "padcontrol.hpp"
+#include "photo.hpp"
+#include "platform/config.hpp"
+#include "platform/input.hpp"
 #include "rea_mod.hpp"
+#include "rea_roguelike.hpp"
 
 int ReaMobStatRaw(int value) { return std::min((5 * value + 2) >> 2, 0x7fff); }
 
@@ -98,14 +108,90 @@ bool ReaR3Zoom() {
 
 namespace {
 bool  g_rea_jump_boost = false;
+bool  g_rea_backflip = false; // 0.0.0.37 QA: a backflip keeps its launch speed until it lands
 float g_rea_jump_vx = 0.0f;
 float g_rea_jump_vz = 0.0f;
 } // namespace
 
 bool ReaJump() { return ReaMod(&Config::rea_jump); }
 
+int ReaJumpButton() { return ReaMod(&Config::rea_jump_on_square) ? PAD_SQUARE : PAD_L2; }
+
+int ReaItemButton() { return ReaJump() && ReaJumpButton() == PAD_SQUARE ? PAD_L2 : PAD_SQUARE; }
+
+namespace {
+// A backflip asked for while guarding waits this long for the guard to let go; one cut short by a hit ends after
+// kBackflipFrames (a full flip lasts about 25).
+constexpr int kBackflipWait = 20;
+constexpr int kBackflipFrames = 60;
+int           g_rea_backflip_asked = -1;
+int           g_rea_backflip_start = 0;
+
+bool DungeonField() {
+    return PortLoopNo == LOOP_DUNGEON && DngStatus.mode == DNG_STATUS_FIELD && !DngStatus.eye_view && !NowTakePhoto();
+}
+
+struct FieldKey {
+    const char *key;
+    const char *action; /**< Binding the key comes from; a rebound action keeps the player's keys. */
+    const char *other;  /**< Other default key or button of the action, which keeps it pressed. */
+    int         from;
+    int         to;
+    bool        held;
+    bool        moved;
+};
+FieldKey g_field_keys[] = {
+    {"Space", "cross",  "Mouse1", PAD_CROSS,  PAD_SQUARE, false, false},
+    {"E",     "square", nullptr,  PAD_SQUARE, PAD_L2,     false, false},
+};
+} // namespace
+
+void ReaFieldButtonsTick() {
+    PadCtrl.RegisterBtn(PAD_BTN_ACTION_SQUARE, DungeonField() ? ReaItemButton() : PAD_SQUARE, PAD_CTRL_TRIGGER_DOWN);
+}
+
+int ReaFieldKeys(int buttons) {
+    const bool field = ReaItemButton() == PAD_L2 && DungeonField() && !ReaRoguelikePauseActive() && BattleAreaScene != nullptr &&
+                       !(BattleAreaScene->pause_flag & DNG_PAUSE_PLAYER_CONTROL);
+    int clear = 0;
+    int set = 0;
+    for (FieldKey &key : g_field_keys) {
+        const bool held = InputBindSourceHeld(key.key);
+        if (held && !key.held) {
+            key.moved = field && std::ranges::none_of(ConfigGet().key_bindings, [&](const auto &bind) { return bind.action == key.action; });
+        }
+        key.held = held;
+        if (held && key.moved) {
+            if (key.other == nullptr || !InputBindSourceHeld(key.other)) {
+                clear |= key.from;
+            }
+            set |= key.to;
+        }
+    }
+    return (buttons & ~clear) | set;
+}
+
+bool ReaBackflipRequested() {
+    return g_rea_backflip_asked >= 0 && mgPortFrameCount() - g_rea_backflip_asked <= kBackflipWait;
+}
+
+bool ReaBackflipAllowsGuard() {
+    if (!ReaJump()) {
+        return true;
+    }
+    if (!g_rea_backflip && GamePad__2.On(PAD_R1) != 0 && GamePad__2.Down(ReaJumpButton()) != 0) {
+        g_rea_backflip_asked = mgPortFrameCount();
+    }
+    if (g_rea_backflip && mgPortFrameCount() - g_rea_backflip_start > kBackflipFrames) {
+        g_rea_backflip = false;
+    }
+    return !g_rea_backflip && !ReaBackflipRequested();
+}
+
+int ReaNaviDepth(int retail) { return ReaMod(&Config::rea_wide_view) && retail == 4 ? 40 : retail; }
+
 void ReaJumpLaunch(float *vel, float yaw, bool backflip) {
-    vel[1] = 6.0f;
+    vel[1] = 6.0f * ReaRoguelikeJumpScale(); // 0.0.0.37 Jump pick: +5% height per level
     if (backflip) {
         vel[0] = -5.0f * std::sin(yaw);
         vel[2] = -5.0f * std::cos(yaw);
@@ -115,6 +201,27 @@ void ReaJumpLaunch(float *vel, float yaw, bool backflip) {
     g_rea_jump_vx = vel[0];
     g_rea_jump_vz = vel[2];
     g_rea_jump_boost = true;
+    g_rea_backflip = backflip;
+    g_rea_backflip_start = mgPortFrameCount();
+    g_rea_backflip_asked = -1;
+}
+
+void ReaJumpAirCarry(float *vel, bool landed) {
+    static bool airborne = false; // the landed flag lags a frame: end only on landing after time in the air
+    if (!g_rea_backflip) {
+        airborne = false;
+        return;
+    }
+    if (landed) {
+        if (airborne) {
+            g_rea_backflip = false;
+            airborne = false;
+        }
+        return;
+    }
+    airborne = true;
+    vel[0] = g_rea_jump_vx;
+    vel[2] = g_rea_jump_vz;
 }
 
 bool ReaJumpLandKeep() {

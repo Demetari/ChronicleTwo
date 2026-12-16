@@ -136,6 +136,9 @@ CHARA_MODEL_STACK_EXTRA = 12000
 # so the identical inline copies in editeff.cpp/editmap.cpp are blanked rather than kept.
 UNIT_FIXUPS = [
     # Native monster scheduling retains the retail callback scene context.
+    # The name-entry menu tests construct a CNameRegiMenu; retail's constructor is defined inline in the unit,
+    # which emits only the base-object constructor, so the complete-object one the tests call never links.
+    ("nameregi.cpp", "inline CNameRegiMenu::CNameRegiMenu() {", "CNameRegiMenu::CNameRegiMenu() {"),
     ("runscript_opcodes.cpp", "static CScene *nowScene;",
      "static CScene *nowScene; void PortSetMonsterScriptScene(CScene *scene) { nowScene = scene; }"),
     # The native texture-copy prelude includes host stdlib.h, which declares random().
@@ -198,6 +201,13 @@ UNIT_FIXUPS = [
     # constructor cannot sit in on the host; a plain local, memset as retail does, replaces it.
     ("gyorace.cpp", "            union {\n                CSceneEventData data;\n            };",
      "            CSceneEventData data;\n\n"),
+    # The underwater raster's strip is PACKED GIF data, which the native builder ignores; the port builds the same
+    # strip from the unit's raster statics (port/src/gyorace.cpp). Retail's builder stays, unused.
+    ("gyorace.cpp", "static void DivSpriteScreen(mgCDrawPrim &prim) {",
+     "[[maybe_unused]] static void DivSpriteScreen(mgCDrawPrim &prim) {"),
+    ("gyorace.cpp", "    DivSpriteScreen(prim);\n    prim.End2();",
+     "    void PortGyoRaceRasterScreen(mgCDrawPrim &, float &, signed char &);"
+     " PortGyoRaceRasterScreen(prim, ras_off_1762, init_1763);\n    prim.End2();"),
     ("editmap.cpp", "\ninline CMapParts::CMapParts() { Initialize(); }", "\n"),
     # PAL's op_cursorlimmit bottom (y 274) lies above the ninth shown row (288); the Options cursor's bottom limit
     # reaches the selected row's place in the settled list instead.
@@ -283,6 +293,10 @@ UNIT_FIXUPS = [
     # game.monster_clip_scale stretches how far away monsters are still drawn.
     ("monster.cpp", "    clip_dist = 500.0f;", "    clip_dist = 500.0f * PortMonsterClipScale();"),
     ("monster.cpp", "monster->clip_dist = 800.0f;", "monster->clip_dist = 800.0f * PortMonsterClipScale();"),
+    # game.rea_loot_x3 (PC port 0.0.0.37, from rea-mods): money x3 and denser item drops in _SET_DEAD_START.
+    ("runscript_opcodes.cpp", "    money_rate = 1.0f;\n", "    money_rate = PortReaLootMoneyRate();\n"),
+    ("runscript_opcodes.cpp", "    if (roll % 6 == 0) {\n", "    if (PortReaLootItemRoll(roll)) {\n"),
+    ("runscript_opcodes.cpp", "    if (iRand(100) % 4 == 0) {\n", "    if (PortReaLootSecondRoll(iRand(100))) {\n"),
     ("runscript_opcodes.cpp", "nowMonster->clip_dist = 20.0f * GetStackFloat(stack);",
      "nowMonster->clip_dist = 20.0f * GetStackFloat(stack) * PortMonsterClipScale();"),
     # game.dungeon_fog turns dungeon fog off; game.fog_scale pushes it out. game.map_far_scale draws map parts further.

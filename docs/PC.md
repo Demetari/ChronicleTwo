@@ -2,7 +2,7 @@
 
 `PLATFORM=PC` builds the PAL game's code (`SCES_511.90`) as a native x64 program, compiled by clang as C++26, on SDL3 and Vulkan 1.4. ChronicleTwo ships only the PAL release, so the port builds from PAL source and data while native gameplay uses NTSC timing at 60 Hz.
 
-The port runs the retail main loop on the shared renderer and mixer, reading extracted PAL disc files. Supported checkpoints include the boot movies, title, costume selection, opening event, Palm Brinks exploration and the first Underground Channel floor. Town and dungeon movement, inventory item use, chapter resources, menus, photos and save/continue have native implementations and bounded replay fixtures. These checkpoints do not establish a complete campaign or every sub-game; the fish race still aborts at its unimplemented loop.
+The port runs the retail main loop on the shared renderer and mixer, reading extracted PAL disc files. Supported checkpoints include the boot movies, title, costume selection, opening event, Palm Brinks exploration and the first Underground Channel floor. Town and dungeon movement, inventory item use, chapter resources, menus, photos and save/continue have native implementations and bounded replay fixtures. These checkpoints do not establish a complete campaign or every sub-game; the fish race runs retail's loop (its underwater raster is drawn natively by port/src/gyorace.cpp) but no fixture replays a race yet.
 
 The PC controls include keyboard menu navigation, mouse menus and item drag/drop, town, dungeon and Georama mouse camera control, optional wheel zoom, a PC settings page, JSON save files and Georama towns without a part limit. Sharp ASCII font rendering is an opt-in prototype, off by default. Presentation can interpolate between logic frames independently of the display rate. Ordinary boots leave debug controls disabled; `game.debug_mode=true` or `--jump` enables them explicitly.
 
@@ -701,7 +701,11 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_purple_orbs` | bool | true | | REA mod (PC port) 0.0.0.23b, PS2 ISO mod 0.0.0.22: ABS orb (CPullItem) colour 80/80/80 -> C0/40/FF. |
 | `game.rea_backfloors` | bool | true | | REA mod (PC port) 0.0.0.30/31: in any dungeon (0.0.0.30: the Underground Water Channel only; boss maps never), falling about 200 units off the floor re-enters the same floor id through the normal exit path (fresh layout, no party cure) one back-floor level deeper; monsters get +10% life and attack per level, chests roll from the table `depth` floors further; the floor's exit returns to the floor the chain started on; Escape Powder or leaving the dungeon ends the chain. 0.0.0.31: a `Back Floor N` plate shows top-centre; the dungeon floor-entry autosave keeps the chain (`pc.rea_backfloor`) and loading it resumes the depth; every 2nd level's first ordinary chest is a jester (two-item) chest. 0.0.0.32: monsters come from the table `depth` floors further (never the boss floor); 1.5x ABS and Gilda on back floors; dying on a back floor loses half of the items and Gilda gained since the chain began; every 5 back floors reached in a dungeon opens its next unopened main floor (counts saved as `pc.rea_backfloor.clears`). 0.0.0.33: the way in is a pink `?` spot on every floor (confirm within 40 units) that needs a floor-local, used-up Back Floor Key: on a main floor it is in a chest or carried by one monster (50/50), on a back floor the first ordinary chest holds the next depth's key; a main floor whose back floor was opened before re-enters for free (saved as `pc.rea_backfloor.opened`, [stage, floor] pairs); back floors show a Stamina value (100, empties over 4 minutes, +10 per kill, at 0 the player loses 2% max HP a second); back-floor chests ask for the table's top rank with min(50, 5 x depth)% chance; from depth 10 a King Mimic spawns, and once it notices the player (300 units or damaged) it and every small Mimic it makes has a 50% chance every 5 s to spawn another Mimic, while fewer than 24 monsters are alive. |
 | `game.rea_backfloor_pit` | bool | true | | REA mod (PC port) 0.0.0.33: falling about 200 units off a floor also enters its back floor, with the same key (or opened floor) the `?` spot needs. Off (Original) is the 0.0.0.33 spot-only entry. |
-| `game.rea_roguelike` | bool | true | | REA mod (PC port) 0.0.0.32: one switch for the level-up pick system (pick menu, every pick effect; 0.0.0.35a: no hotkey, saved points are spent from the Character menu evolution list, Triangle / Y). 0.0.0.33: Attack Power scales every player hit (SetDamageParam: melee and all shots) by 1 + 0.05 x level, x2 at Lv 20. 0.0.0.34: Stack Size pick (+25 stack cap first, +10 per later pick, max 250); pick levels are saved in `pc.rea_roguelike`; 0.0.0.35a adds Limit Break (broken weapon deals max(1, unbroken x 1% x level), 50 levels) and Engineering (level% chance, cap 50, to auto-repair a weapon as it breaks) (save schema 2) and reset at the title. Train stash: 150 places saved in `pc.rea_stash`, opened with F8 / L1+R1+Triangle at the empty storage seat (seat 11, x 40 z -170) of the Blackstone train; holds anything in the bag except key items. |
+| `game.rea_roguelike` | bool | true | | REA mod (PC port) 0.0.0.32: one switch for the level-up pick system (pick menu, every pick effect; 0.0.0.35a: no hotkey, saved points are spent from the Character menu evolution list, Triangle / Y). 0.0.0.33: Attack Power scales every player hit (SetDamageParam: melee and all shots) by 1 + 0.05 x level, x2 at Lv 20. 0.0.0.34: Stack Size pick (+25 stack cap first, +10 per later pick, max 250); pick levels are saved in `pc.rea_roguelike`; 0.0.0.35a adds Limit Break (broken weapon deals max(1, unbroken x 1% x level), 50 levels) and Engineering (level% chance, cap 50, to auto-repair a weapon as it breaks) (save schema 2); 0.0.0.37 folds the rea-mods blessings in as picks: Max HP (+10, 20 levels, cap 999), Defense (+2, 20 levels), Lock-On (+2% damage to the locked target, 40 levels), Pickup (radius x (20 + 2L) / 20, 40 levels), Move Speed (+3%, 20 levels), Jump (+5% height, 10 levels); the pick screen scrolls 8 rows and reset at the title. Train stash: 150 places saved in `pc.rea_stash`, opened with F8 / L1+R1+Triangle at the empty storage seat (seat 11, x 40 z -170) of the Blackstone train; holds anything in the bag except key items. |
+| `game.rea_pick_cards` | bool | true | | REA mod (PC port) 0.0.0.37: a pick offers 3 different random upgrades: Common +1 level (70%), Rare +2 (24%), Epic +3 (6%); from a blessed chest Rare 70%, Epic 30%. Upgrades you own come up 1.5x as often. One reroll a pick; the cards stay on offer until one is picked, so Decide later does not change them. Off: the whole list, +1 level a pick. |
+| `game.rea_blessed_chests` | bool | true | | REA mod (PC port) 0.0.0.37: with `game.rea_roguelike` on, about 1 in 4 loot chests per floor (not mimics, the Map or the Magic Crystal) is blessed when `_AUTO_SET_TREASURE_BOX` places the boxes; opening one (`_SET_TB_STATUS` from unopened) keeps its loot and queues a pick screen. |
+| `game.rea_wide_view` | bool | true | | REA mod (PC port) 0.0.0.37: UpdateNaviMap depth 40 instead of 4 (QA: 10 still left 7-11 of 21-30 shown; 40 shows 20-25) (dng_main, dng_event seams). Retail hides and freezes monsters outside the navigation map, so most of a floor's monsters popped in and out. |
+| `game.rea_jump_on_square` | bool | true | | REA mod (PC port) 0.0.0.37: dungeon buttons while `game.rea_jump` is on. On: Square (Space) jumps, R1 + Square backflips, L2 (Q or E) uses the active item and Max's camera. Off: swapped, L2 (Q) jumps and Square (E) uses items. L2 no longer swings the dungeon camera behind Max; Cross still does. Towns are unchanged. |
 | `game.rea_aggro_scale` | number | 2.5 | 1, 1.5, 2, 2.5 | REA mod (PC port) 0.0.0.32: monster-script target distances past 100 units are scaled (100 + scale x (R - 100)); the Stealth pick reduces it. |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |
 | `game.monster_cap` | number | 60 | 24-104, whole | slots a floor uses with `game.more_monsters` on; read once per floor |
@@ -721,7 +725,7 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `video.show_fps` | bool | false | | FPS counter (windowed runs; `--show-fps` forces it headless); 0.0.0.35a: off by default, a config below `rea_config_version` 35 gets it off once) |
 | `video.fps_detail` | string | all | fps, ticks, all | FPS counter text |
 | `audio.master_volume` | number | 1 | 0 to 1 | final mixer gain, independent of the game's fades and core volumes; applies live |
-| `audio.sound` | string | stereo | stereo, surround | output layout; read and saved, not yet applied (the output is stereo) |
+| `audio.sound` | string | stereo | stereo, surround | output layout; `surround` upmixes the stereo mix to 5.1 (front pair kept, centre from the sum, LFE from its low end, rears from the difference, delayed and softened) and SDL folds it down on a device with fewer speakers; applies live from Options > Audio |
 | `audio.soundtrack` | string | ps2 | ps2, custom | `custom` plays recordings from `soundtrack/` beside the save root, as named by its `soundtrack.json` |
 | `audio.dualsense_speaker` | bool | true | | plays the Ridepod's voice lines, the treasure chests' opening and the menus' sound effects on a DualSense speaker; see "Controller speaker" |
 | `audio.controller_volume` | number | 1 | 0 to 2 | controller speaker gain, applied after `audio.master_volume` |
@@ -863,7 +867,9 @@ With **Auto-use event items** (`game.auto_use_event_item`, PC SETTINGS > Game), 
 ### Keyboard menu controls
 
 With the default bindings, Tab sends Triangle, Enter sends Start, E sends Square,
-and Space or Mouse1 sends Cross. Escape sends Triangle outside the game's menu
+and Space or Mouse1 sends Cross. In the dungeon field (REA 0.0.0.37) Space sends
+Square, which jumps, and E and Q send L2, which uses the active item; a key whose
+`cross` or `square` action you rebound keeps your binding. Escape sends Triangle outside the game's menu
 navigation mode and Circle while that mode is enabled. The game's
 `CGamePad::MenuModeOn/Off` entry points select that host mode as well as the
 retail stick threshold. In English, Cross confirms and Circle cancels; Japanese
@@ -1064,7 +1070,7 @@ does not deflect the right stick or inherit its dead zone. Vertical
 motion changes follow-camera height within the active retail limits, keeping the
 view aimed at the character. `input.mouse_sensitivity` is degrees per mouse
 count; `input.mouse_invert_y` reverses vertical motion. Mouse1 and Mouse2 retain
-their Cross and Circle bindings. Mouse3 retains R3 unless wheel zoom is enabled.
+their Cross and Circle bindings. Mouse3 guards (R1) since REA 0.0.0.28; R3 stays on B.
 
 `CPadControl::Update` latches one independent mouse sample per logical pad update.
 The `CCameraControl::MoveCamera` port override consumes that sample once, only in
@@ -1321,7 +1327,8 @@ requested distance when the path clears.
 Close zoom scales eye height with distance so the view keeps its normal slope;
 mouse pitch uses the same scale and floor/ceiling clearance still takes priority.
 
-`input.bindings.zoom_reset` defaults to `Mouse3` (middle click). It restores the
+`input.bindings.zoom_reset` is unbound by default since REA 0.0.0.28 (middle click guards); bind it
+on the Keyboard page. It restores the
 active camera's retail follow control immediately. Retail easing then returns
 to its normal distance range, as far as geometry permits. The Keyboard page
 includes **Zoom reset**. The existing L2/cancel camera reset and turning the
@@ -2013,7 +2020,7 @@ The PS2 link binds some names through the object fixups and the linker script, n
 
 ## The stub list
 
-`PS2_UNIMPLEMENTED()` prints the function and source location and aborts. The generated [stub inventory](port/stubs.md) counts **2 game bodies** and **89 SDK bodies** at the current shared-code pin, including unreachable source. Disassembly of the Windows release executable has **one direct call or tail-call caller**, `sgLoopGyoRace(SubGameInfo*)`. The other game stub, `GetScrPad`, is unreachable and removed by section collection. Native rendering does not use scratchpad storage.
+`PS2_UNIMPLEMENTED()` prints the function and source location and aborts. The generated [stub inventory](port/stubs.md) counts **no game bodies** (the one `port/src` body is the deliberate crash-test mode) and **89 SDK bodies** at the current shared-code pin, including unreachable source. `sgLoopGyoRace` runs retail code, and `GetScrPad` returns a host scratchpad buffer. Native rendering does not use scratchpad storage.
 
 Chapter setup, `CMenuItemUse::UseItem`, pad capture/play/save/load, `sceCdSearchFile`, advisory `sceCdSeek`, `sceMcRename`, `scePadEnd` and `scePadPortClose` are implemented. Disc lookup uses extracted files rather than a disc device; seek accepts an advisory preload hint and does not perform disc I/O. The SDK source inventory still includes interrupt/DMAC handlers, unsupported SIF/IOP operations, device control and unused disc reads. These are distinct from the successful host substitutes.
 
@@ -2036,7 +2043,7 @@ It gives 137 hits:
 - 21 are packet-tag writes.
 - 10 are real hardware accesses, none of them linked. `mg_visual.cpp`'s `SendDMA` body is under `#ifndef PORT`, and its replacement is empty. In `movie.cpp`, none of the retail player survives the link (see "Movies").
 
-`GetScrPad` (`port/src/mg_visual.cpp`) has a `PS2_UNIMPLEMENTED` body, but it is not in the linked binary: nothing reachable calls it. The retail scratchpad paths of the five `CreateRenderInfoPacket` functions (`mgC3DSprite`, `mgCShadowMDT`, `mgCVisualMDT`, `mgCVisualPrim`, `CWater`) call it; nothing in `port/src` does.
+`GetScrPad` (`port/src/mg_visual.cpp`) returns a static two-half host buffer in place of the EE scratchpad. The retail scratchpad paths of the five `CreateRenderInfoPacket` functions (`mgC3DSprite`, `mgCShadowMDT`, `mgCVisualMDT`, `mgCVisualPrim`, `CWater`) call it; nothing in `port/src` does.
 
 `nm` of the executable shows no unresolved hardware symbol. The hardware-named definitions are Kazarov `sce` replacements or game code that is not `PS2_UNIMPLEMENTED`.
 

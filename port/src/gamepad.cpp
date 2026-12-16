@@ -13,6 +13,7 @@
 #include "mainloop.hpp"
 #include "menu_mouse.hpp"
 #include "menu_mouse_item.hpp"
+#include "rea_difficulty.hpp"
 #include "pad_rumble.hpp"
 #include "platform/input.hpp"
 #include "platform/paths.hpp"
@@ -35,6 +36,7 @@ PORT_OVERRIDE void CGamePad::UpDate() {
         previous_pad[port] = pad[port];
         PortReadPad(&pad[port], port, 0);
     }
+    pad[0].button = ReaFieldKeys(pad[0].button);
 
     const bool playback = capture_mode == PAD_CAPTURE_PLAY;
     if (capture_mode == PAD_CAPTURE_RECORD) {

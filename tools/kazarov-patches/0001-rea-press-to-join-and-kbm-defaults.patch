@@ -1,0 +1,171 @@
+diff --git a/include/platform/input.hpp b/include/platform/input.hpp
+index fbd0be3..0daab5c 100644
+--- a/include/platform/input.hpp
++++ b/include/platform/input.hpp
+@@ -86,6 +86,10 @@ void InputApplyConfig(const HostSettings &config);
+ 
+ void InputShutdown();
+ 
++// Press-to-join: the player slot a newly active controller takes, the lowest one not in `taken`, or -1
++// when all are taken. Controllers are opened at once but join only on their first button or stick input.
++int InputJoinSlot(std::span<const bool> taken);
++
+ // Samples the gamepads, opening newly connected ones, and folds in the keyboard and mouse.
+ void InputPoll();
+ 
+diff --git a/src/cpp/platform/input.cpp b/src/cpp/platform/input.cpp
+index 7d66604..d8bcc08 100644
+--- a/src/cpp/platform/input.cpp
++++ b/src/cpp/platform/input.cpp
+@@ -64,11 +64,11 @@ constexpr Action kActions[] = {
+     {"square",       ActionKind::Button,   kInputSquare,   kAxisLeftX,  0,  "E"},
+     {"triangle",     ActionKind::Button,   kInputTriangle, kAxisLeftX,  0,  "Tab"},
+     {"l1",           ActionKind::Button,   kInputL1,       kAxisLeftX,  0,  "Z"},
+-    {"r1",           ActionKind::Button,   kInputR1,       kAxisLeftX,  0,  "F, X"},
++    {"r1",           ActionKind::Button,   kInputR1,       kAxisLeftX,  0,  "Mouse3, F, X"},
+     {"l2",           ActionKind::Button,   kInputL2,       kAxisLeftX,  0,  "Q"},
+     {"r2",           ActionKind::Button,   kInputR2,       kAxisLeftX,  0,  "R"},
+     {"l3",           ActionKind::Button,   kInputL3,       kAxisLeftX,  0,  "V"},
+-    {"r3",           ActionKind::Button,   kInputR3,       kAxisLeftX,  0,  "Mouse3, B"},
++    {"r3",           ActionKind::Button,   kInputR3,       kAxisLeftX,  0,  "B"},
+     {"start",        ActionKind::Button,   kInputStart,    kAxisLeftX,  0,  "Return"},
+     {"select",       ActionKind::Button,   kInputSelect,   kAxisLeftX,  0,  "Backspace, C"},
+     {"lx-",          ActionKind::HalfAxis, 0,              kAxisLeftX,  -1, "A"},
+@@ -89,7 +89,7 @@ constexpr Action kActions[] = {
+     {.name = "debug_menu", .kind = ActionKind::Host, .button = 0, .axis = kAxisLeftX, .direction = 0, .defaults = "F1", .pad_defaults = "paddle1"},
+     {.name = "mode_debug_menu", .kind = ActionKind::Host, .button = 0, .axis = kAxisLeftX, .direction = 0, .defaults = "F2"},
+     {.name = "gyro_hold", .kind = ActionKind::Host, .button = 0, .axis = kAxisLeftX, .direction = 0, .defaults = "", .pad_defaults = "paddle4"},
+-    {"zoom_reset",   ActionKind::Host,     0,              kAxisLeftX,  0,  "Mouse3"},
++    {"zoom_reset",   ActionKind::Host,     0,              kAxisLeftX,  0,  ""},
+     {.name = "quick_loadout", .kind = ActionKind::Host, .button = 0, .axis = kAxisLeftX, .direction = 0, .defaults = "Down", .pad_defaults = "dpdown"},
+ };
+ 
+@@ -643,6 +643,25 @@ void Compose(int pad) {
+     }
+ }
+ 
++// Pads that are open but have not pressed anything yet. A pad joins a player slot on its first input
++// (InputJoinSlot), so an idle paired controller can no longer take Player 1 from the one in hand.
++std::vector<SDL_Gamepad *> g_waiting;
++
++bool GamepadActive(SDL_Gamepad *gamepad) {
++    for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; ++button) {
++        if (SDL_GetGamepadButton(gamepad, static_cast<SDL_GamepadButton>(button))) {
++            return true;
++        }
++    }
++    for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; ++axis) {
++        const int value = SDL_GetGamepadAxis(gamepad, static_cast<SDL_GamepadAxis>(axis));
++        if (value > 16000 || value < -16000) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ void SyncGamepads() {
+     SDL_UpdateGamepads();
+     for (PadSlot &slot : g_slots) {
+@@ -651,34 +670,56 @@ void SyncGamepads() {
+             slot = PadSlot{};
+         }
+     }
++    std::erase_if(g_waiting, [](SDL_Gamepad *gamepad) {
++        if (SDL_GamepadConnected(gamepad)) {
++            return false;
++        }
++        SDL_CloseGamepad(gamepad);
++        return true;
++    });
+     int             count = 0;
+     SDL_JoystickID *ids = SDL_GetGamepads(&count);
+-    if (ids == nullptr) {
+-        return;
++    if (ids != nullptr) {
++        for (int i = 0; i < count; ++i) {
++            bool open = false;
++            for (const PadSlot &slot : g_slots) {
++                open |= slot.gamepad != nullptr && SDL_GetGamepadID(slot.gamepad) == ids[i];
++            }
++            for (SDL_Gamepad *gamepad : g_waiting) {
++                open |= SDL_GetGamepadID(gamepad) == ids[i];
++            }
++            if (open) {
++                continue;
++            }
++            SDL_Gamepad *gamepad = SDL_OpenGamepad(ids[i]);
++            if (gamepad == nullptr) {
++                kz::Logf(kz::LogLevel::Warning, "input", "SDL_OpenGamepad: {}", SDL_GetError());
++            } else {
++                g_waiting.push_back(gamepad);
++            }
++        }
++        SDL_free(ids);
+     }
+-    for (int i = 0; i < count; ++i) {
+-        bool open = false;
+-        for (const PadSlot &slot : g_slots) {
+-            open |= slot.gamepad != nullptr && SDL_GetGamepadID(slot.gamepad) == ids[i];
++    std::erase_if(g_waiting, [](SDL_Gamepad *gamepad) {
++        if (!GamepadActive(gamepad)) {
++            return false;
+         }
+-        if (open) {
+-            continue;
++        std::array<bool, kInputPadCount> taken{};
++        for (std::size_t i = 0; i < g_slots.size(); ++i) {
++            taken[i] = g_slots[i].gamepad != nullptr;
+         }
+-        for (PadSlot &slot : g_slots) {
+-            if (slot.gamepad == nullptr) {
+-                slot.gamepad = SDL_OpenGamepad(ids[i]);
+-                if (slot.gamepad == nullptr) {
+-                    kz::Logf(kz::LogLevel::Warning, "input", "SDL_OpenGamepad: {}", SDL_GetError());
+-                } else {
+-                    EnableGyro(slot.gamepad);
+-                    SDL_SetGamepadPlayerIndex(slot.gamepad, static_cast<int>(&slot - g_slots.data()));
+-                    ApplyLightbar(slot);
+-                }
+-                break;
+-            }
++        const int pad = InputJoinSlot(taken);
++        if (pad < 0) {
++            return false;
+         }
+-    }
+-    SDL_free(ids);
++        PadSlot &slot = g_slots[static_cast<std::size_t>(pad)];
++        slot.gamepad = gamepad;
++        EnableGyro(slot.gamepad);
++        SDL_SetGamepadPlayerIndex(slot.gamepad, pad);
++        ApplyLightbar(slot);
++        kz::Logf(kz::LogLevel::Info, "input", "pad joined as player {}: {}", pad + 1, SDL_GetGamepadName(gamepad));
++        return true;
++    });
+ }
+ 
+ void SendRumble(int pad) {
+@@ -993,6 +1034,10 @@ void InputShutdown() {
+         }
+         slot = PadSlot{};
+     }
++    for (SDL_Gamepad *gamepad : g_waiting) {
++        SDL_CloseGamepad(gamepad);
++    }
++    g_waiting.clear();
+     if (g_gamepad_subsystem) {
+         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+         g_gamepad_subsystem = false;
+@@ -1869,3 +1914,12 @@ InputKeyboardMovement InputGetKeyboardMovement() {
+     }
+     return move;
+ }
++
++int InputJoinSlot(std::span<const bool> taken) {
++    for (std::size_t i = 0; i < taken.size(); ++i) {
++        if (!taken[i]) {
++            return static_cast<int>(i);
++        }
++    }
++    return -1;
++}

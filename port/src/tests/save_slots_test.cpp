@@ -661,7 +661,8 @@ TEST_F(SaveSlotTest, TownAutosaveKeepsItsSpawnInsideTheSave) {
     ASSERT_TRUE(SaveSlotWriteAutosave(LOOP_EDIT, &spawn));
     const auto original = Bytes(SaveSlotAutosavePath());
     const auto text = std::string(original.begin(), original.end());
-    EXPECT_NE(text.find("\n  \"schema_version\": 1"), std::string::npos);
+    // REA 0.0.0.34 raised the save schema to 2 (saved pick levels).
+    EXPECT_NE(text.find("\n  \"schema_version\": " + std::to_string(kSaveJsonSchemaVersion)), std::string::npos);
     EXPECT_NE(text.find("\"spawn\""), std::string::npos);
     ASSERT_EQ(SaveSlotRead(SaveSlotAutosavePath(), *document), SaveSlotState::Ready);
     ASSERT_TRUE(document->spawn);
@@ -1038,7 +1039,7 @@ TEST_F(SaveSlotTest, HeaderCacheUsesSizeAndTimeWhileLoadAlwaysRevalidates) {
     const auto  stamp = fs::last_write_time(SaveSlotPath(0));
     auto        bytes = Bytes(SaveSlotPath(0));
     std::string text(bytes.begin(), bytes.end());
-    const auto  at = text.find("\"schema_version\": 1");
+    const auto  at = text.find("\"schema_version\": " + std::to_string(kSaveJsonSchemaVersion));
     ASSERT_NE(at, std::string::npos);
     text[at + std::strlen("\"schema_version\": ")] = '9';
     WriteText(SaveSlotPath(0), text);

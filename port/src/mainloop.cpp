@@ -51,7 +51,9 @@
 #include "platform/paths.hpp"
 #include "play_time.hpp"
 #include "quick_loadout.hpp"
+#include "rea_difficulty.hpp"
 #include "rea_roguelike.hpp"
+#include "rea_mod.hpp"
 #include "rea_stash.hpp"
 #include "save_slots.hpp"
 #include "savedata.hpp"
@@ -248,6 +250,10 @@ PORT_OVERRIDE void InitSaveData() {
     GetSaveData()->Initialize();
     SaveSlotSetPendingSpawn(std::nullopt);
     PlayTimeReset();
+    // PORT_PLAN #10 / sec4.21: Ridepod storage without Steve - retail sets 0xFE from events.
+    if (ReaMod(&Config::rea_ridepod_storage)) {
+        GetSaveData()->SetBitFlag(SAVE_FLAG_ITEM_BOARD_EXPANDED, 1);
+    }
 }
 
 void PortDrawFrameBorder() {
@@ -562,11 +568,15 @@ PORT_OVERRIDE void MainLoop() {
                 SV_CONFIG_OPTION *rea_cfg = DngSaveData->GetConfig();
                 if (rea_cfg != nullptr) rea_cfg->map = ReaMapConfigFix(rea_cfg->map);
             }
+            ReaFieldButtonsTick();
             PadCtrl.Update(&GamePad__2);
             PortStepQuickChangeEffect();
             PortDrawQuickChangeBanner();
             ReaBackFloorDrawHud();
-            ReaRoguelikeDraw();
+            // Opening the pick screen pauses on a copy of this frame: drawn here too, its text stayed behind the list.
+            if (!ReaRoguelikePauseActive()) {
+                ReaRoguelikeDraw();
+            }
             ReaStashDraw();
             PortDrawFrameBorder();
             mgEndFrame(nullptr);

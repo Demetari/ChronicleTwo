@@ -11,8 +11,10 @@
 #include "platform/paths.hpp"
 #include "play_time.hpp"
 #include "rea_backfloor.hpp"
+#include "rea_mod.hpp"
 #include "rea_stash.hpp"
 #include "save_slots.hpp"
+#include "savedata.hpp"
 #include "title.hpp"
 #include "userdata.hpp"
 
@@ -348,6 +350,10 @@ PORT_OVERRIDE int CMemoryCardManager::LoadFromMc(int row) {
     ReaPcImport(*document);
     if (save->tour.base_day <= 0 && save->GetBitFlag(SAVE_FLAG_FISHING_CONTEST_UNLOCKED)) {
         save->tour.base_day = 7;
+    }
+    // PORT_PLAN #10 / sec4.21: keep expanded bag on loaded saves when toggle is on.
+    if (ReaMod(&Config::rea_ridepod_storage)) {
+        save->SetBitFlag(SAVE_FLAG_ITEM_BOARD_EXPANDED, 1);
     }
     PlayTimeReset();
     total_transferred = transferred = sizeof(image);

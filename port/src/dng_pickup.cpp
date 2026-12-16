@@ -11,10 +11,13 @@
 #include "dng_object.hpp"
 #include "dng_pickup_port.hpp"
 #include "gfx/gfx.hpp"
+#include "mainloop.hpp"
+#include "mg_math.hpp"
 #include "mglib.hpp"
 #include "prespr.hpp"
 #include "rea_mod.hpp"
 #include "rea_respawn.hpp"
+#include "snd_mngr.hpp"
 
 namespace {
 std::unordered_map<const void *, uint64_t> generations;
@@ -250,5 +253,27 @@ PORT_OVERRIDE void CPullItem::SetItem(float *position, float *new_velocity, int 
             wait_time = DropWaitTicks(300);
             bob_height = 25.0f;
             return;
+    }
+}
+
+// REA 0.0.0.37 Pickup pick (rea-mods 677d6a15): the collect radius grows by (20 + 2L) / 20; retail otherwise.
+PORT_OVERRIDE void CPullItem::IsGet(float *player_pos) {
+    if (state == PULL_ITEM_STATE_FREE || !can_get || get_delay > 0) {
+        return;
+    }
+
+    if (type == PULL_ITEM_GATE_KEY || type == PULL_ITEM_STOLEN) {
+        can_get = false;
+        state = PULL_ITEM_STATE_COLLECT;
+        return;
+    }
+
+    if (mgDistVector(player_pos, pos) < 20.0f * get_range * ReaRoguelikePickupScale()) {
+        state = PULL_ITEM_STATE_COLLECT;
+        can_get = false;
+
+        if (type == PULL_ITEM_ITEM || type == PULL_ITEM_BADGE) {
+            sndSePlay(SystemSND_ID, 18, 0);
+        }
     }
 }

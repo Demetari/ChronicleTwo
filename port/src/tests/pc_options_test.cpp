@@ -35,6 +35,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "video.text_font",
         "video.show_fps",
         "audio.master_volume",
+        "audio.sound",
         "audio.soundtrack",
         "audio.dualsense_speaker",
         "audio.controller_volume",
@@ -88,6 +89,19 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_camera_pitch_85",
         "game.rea_red_loadbar",
         "game.rea_shop_sort",
+        "game.rea_shop_bar",
+        "game.rea_ridepod_storage",
+        "game.rea_bigfloors",
+        "game.rea_death_escape",
+        "game.rea_loot_x3",
+        "game.rea_auto_equip",
+        "game.rea_lost_rescue",
+        "game.rea_relocator",
+        "game.rea_pick_cards",
+        "game.rea_blessed_chests",
+        "game.rea_wide_view",
+        "game.rea_jump_on_square",
+        "game.rea_sewer_photo_ideas",
         "game.rea_purple_orbs",
         "game.rea_backfloors",
         "game.rea_roguelike",
@@ -442,6 +456,8 @@ TEST(PcOptions, TimingRowIsAbsentAndOtherSettingsRemain) {
     Config config;
     EXPECT_TRUE(options::StepRow(Find("audio.master_volume"), config, -1));
     EXPECT_FLOAT_EQ(config.master_volume, 0.95f);
+    EXPECT_TRUE(options::StepRow(Find("audio.sound"), config, 1));
+    EXPECT_TRUE(config.surround);
     EXPECT_TRUE(options::StepRow(Find("video.fullscreen"), config, 1));
     EXPECT_TRUE(config.fullscreen);
     EXPECT_DOUBLE_EQ(config.tick_rate, 60);

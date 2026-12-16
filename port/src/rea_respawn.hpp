@@ -15,6 +15,12 @@ constexpr int   kReaRespawnSlotCap = 40;
 constexpr int   kReaRespawnGraceTicks = 3 * 60;
 constexpr float kReaRespawnMinDistance = 800.0f;
 constexpr int   kReaForeignKindsMax = 6;
+// game.rea_relocator (PC port 0.0.0.37, from rea-mods 53b30dc8; PS2 ISO mod 0.0.0.20 relocator_fix): respawn
+// points at least 2608 units from the player and within 2000 units of the player's height.
+constexpr float kReaRelocatorMinDistance = 2608.0f;
+constexpr float kReaRelocatorFallGap = 2000.0f;
+// Whether a respawn point dist away and dy above the player is allowed (unit tested).
+bool ReaRespawnPointOk(float dist, float dy, bool relocator);
 
 // Blue respawn marker (PS2 ISO mod 22e: RGB 20/60/FF).
 constexpr int kReaRespawnMarkerR = 0x20;

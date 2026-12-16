@@ -9,6 +9,8 @@
 #include <system_error>
 #include <vector>
 
+#include <SDL3/SDL_hints.h>
+
 #include "audio/soundtrack.hpp"
 #include "audio_init.hpp"
 #include "crash/crash.hpp"
@@ -22,6 +24,7 @@
 #include "mainloop.hpp"
 #include "mainloop_port.hpp"
 #include "mglib_port.hpp"
+#include "platform/audio.hpp"
 #include "platform/clock.hpp"
 #include "platform/config.hpp"
 #include "platform/display.hpp"
@@ -42,6 +45,28 @@
 int VSyncCallBack(int field);
 
 namespace {
+
+// input.gamepad_backend: SDL reads these hints when the gamepad subsystem starts, so they are set before
+// InputInitForRun and need a restart to change. Auto keeps SDL's own driver choice.
+void ApplyGamepadBackendHints(ConfigGamepadBackend backend) {
+    switch (backend) {
+    case ConfigGamepadBackend::Auto:
+        return;
+    case ConfigGamepadBackend::Hidapi:
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "1");
+        SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+        return;
+    case ConfigGamepadBackend::Xinput:
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "1");
+        return;
+    case ConfigGamepadBackend::Rawinput:
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "1");
+        return;
+    }
+}
 
 constexpr float kLogicalWidth = 512.0f;
 constexpr float kLogicalHeight = 480.0f;
@@ -257,6 +282,9 @@ void ApplyConfigChange(const HostSettings &before, const HostSettings &after) {
     }
     InputApplyGameConfig(after);
     SoundApplySettings();
+    if (before.surround != after.surround) {
+        AudioSetSurround(after.surround);
+    }
     if (before.soundtrack != after.soundtrack) {
         audio::SoundtrackReload();
     }
@@ -374,6 +402,7 @@ int Run(int argc, const char **argv) {
         CrashShowLastReportNotice();
     }
     // A scripted run takes no live input: no devices open, no window input events and no mouse capture.
+    ApplyGamepadBackendHints(ConfigGet().gamepad_backend);
     InputInitForRun(options.headless || !options.input.empty());
     InputScriptInstall(std::move(input_script));
 

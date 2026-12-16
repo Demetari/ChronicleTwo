@@ -9,9 +9,14 @@
 #include "actionchara.hpp"
 #ifdef PORT
 bool ReaJump();
+int ReaJumpButton();
+bool ReaBackflipRequested();
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
+void ReaJumpAirCarry(float *vel, bool landed);
 float ReaJumpClimbVy(const float *pos, float yaw);
+void ReaAutoEquipBar();
+float ReaRoguelikeMoveSpeedScale();
 bool ReaAttackTurn();
 bool ReaAttackTurnWindow(bool swinging, bool reset, int ticks);
 float ReaAttackTurnApply(float yaw, float stick_x, float stick_y, float camera_angle, int ticks);
@@ -1668,6 +1673,14 @@ int CActionChara::HumanMoveIF() {
         move_velocity[0] *= 2.0f;
         move_velocity[2] *= 2.0f;
     }
+#ifdef PORT
+    if (this == MainChara__2) {
+        const float rea_speed = ReaRoguelikeMoveSpeedScale(); // REA 0.0.0.37 Move Speed pick: +3% per level
+        move_velocity[0] *= rea_speed;
+        move_velocity[2] *= rea_speed;
+        ReaJumpAirCarry(move_velocity, move_check.landed != 0); // REA 0.0.0.37: backflips keep their launch speed
+    }
+#endif
 
     target = NULL;
     boss = 0;
@@ -1799,8 +1812,8 @@ int CActionChara::HumanMoveIF() {
 
 #ifdef PORT
     // REA 0.0.0.35a (game.rea_jump): PS2 ISO mod 0.0.0.25 jump, grounded only (cave 0x247300 at HumanMoveIF 0x16D500).
-    if (move_check.landed != 0 && ReaJump() && GamePad__2.Down(PAD_SQUARE) != 0) {
-        const bool backflip = GamePad__2.On(PAD_R1) != 0;
+    if (move_check.landed != 0 && ReaJump() && (GamePad__2.Down(ReaJumpButton()) != 0 || ReaBackflipRequested())) {
+        const bool backflip = GamePad__2.On(PAD_R1) != 0 || ReaBackflipRequested();
         if (backflip) {
             SetMotion("\x82\xE6\x82\xAF\x82\xCC\x82\xDD(\x83o\x83N\x92\x88\x81j", 2, 1);
             SetMotion("\x83o\x83N\x93]", 2, 1);
@@ -1828,6 +1841,11 @@ int CActionChara::HumanMoveIF() {
             move_velocity[1] = 8.0f;
         }
     }
+#ifdef PORT
+    if (this == MainChara__2) {
+        ReaAutoEquipBar(); // game.rea_auto_equip (REA 0.0.0.37)
+    }
+#endif
 
     sceVu0CopyVector(velocity, move_velocity);
     RockOn();

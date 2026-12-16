@@ -188,9 +188,9 @@ std::string EffectText(int choice, int level) {
     } else if (choice == static_cast<int>(ReaChoice::Jump)) {
         std::snprintf(text, sizeof text, "+%d%% jump height", pct);
     } else if (choice == static_cast<int>(ReaChoice::Bloodlust)) {
-        std::snprintf(text, sizeof text, "+%d%% dmg per streak kill", pct);
+        std::snprintf(text, sizeof text, "+%d%% per kill", pct);
     } else if (choice == static_cast<int>(ReaChoice::Vampire)) {
-        std::snprintf(text, sizeof text, "heal %d HP per kill", pct);
+        std::snprintf(text, sizeof text, "+%d HP a kill", pct);
     } else {
         std::snprintf(text, sizeof text, "+%d%% damage", pct);
     }
@@ -537,17 +537,17 @@ void EvolutionListDraw(const gfx::LogicalMapping &mapping, int pixel) {
         DrawLine("TRIANGLE/Y: EVOLUTIONS", mapping, pixel, 40.0f, 420.0f);
         return;
     }
-    DrawLine("Evolutions", mapping, pixel, 40.0f, 96.0f);
+    DrawLine("Evolutions", mapping, pixel, 40.0f, 118.0f);
     for (int i = 0; i < kChoiceCount; i++) {
         char line[128];
         std::snprintf(line, sizeof line, "%s Lv %d/%d: %s", kChoices[i].name, levels[i], kChoices[i].max_level,
                       levels[i] <= 0 ? "-" : EffectText(i, levels[i]).c_str());
-        DrawLine(line, mapping, pixel, 40.0f, 116.0f + 16.0f * static_cast<float>(i));
+        DrawLine(line, mapping, pixel, 40.0f, 140.0f + 18.0f * static_cast<float>(i));
     }
-    const float y = 116.0f + 16.0f * static_cast<float>(kChoiceCount) + 6.0f; // 15 rows end at 346, above the character description
+    const float y = 140.0f + 18.0f * static_cast<float>(kChoiceCount) + 6.0f; // 15 rows end at 416
     DrawLine(banked > 0 ? "CROSS/ENTER: SPEND A SAVED POINT (" + std::to_string(banked) + " saved)" : std::string("No saved points"),
              mapping, pixel, 40.0f, y);
-    DrawLine("TRIANGLE/CIRCLE: CLOSE", mapping, pixel, 40.0f, y + 16.0f);
+    DrawLine("TRIANGLE/CIRCLE: CLOSE", mapping, pixel, 40.0f, y + 18.0f);
 }
 } // namespace
 

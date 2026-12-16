@@ -49,8 +49,22 @@ constexpr ChoiceInfo kChoices[static_cast<int>(ReaChoice::Count)] = {
     {"Pickup",       40, 10}, // +10% pickup radius per level ((20 + 2L) / 20)
     {"Move Speed",   20, 3},  // +3% run speed per level (rea-mods allowed 40; 20 keeps it at +60%)
     {"Jump",         10, 5},  // +5% jump height per level (game.rea_jump)
+    // 0.0.0.38 kill picks.
+    {"Bloodlust",    10, 1},  // each kill-streak stack (kills under 4 s apart, max 10) adds +1% damage per level
+    {"Vampire",      10, 1},  // heal 1 HP per level on every kill
 };
 constexpr int kChoiceCount = static_cast<int>(ReaChoice::Count);
+} // namespace
+
+// 0.0.0.38 kill streak state (Bloodlust).
+namespace {
+int streak = 0;
+int streak_frame = -1000000;
+int streak_offset = 0; // test clock offset
+int Now() { return mgPortFrameCount() + streak_offset; }
+} // namespace
+
+namespace {
 constexpr int kToastFrames = 300;
 constexpr int kPickGuardFrames = 30; // a fresh pick screen takes no pick until Cross rests this long: it may still be opening the chest
 
@@ -173,6 +187,10 @@ std::string EffectText(int choice, int level) {
         std::snprintf(text, sizeof text, "+%d%% run speed", pct);
     } else if (choice == static_cast<int>(ReaChoice::Jump)) {
         std::snprintf(text, sizeof text, "+%d%% jump height", pct);
+    } else if (choice == static_cast<int>(ReaChoice::Bloodlust)) {
+        std::snprintf(text, sizeof text, "+%d%% damage per kill streak (up to %d kills)", pct, kReaStreakMax);
+    } else if (choice == static_cast<int>(ReaChoice::Vampire)) {
+        std::snprintf(text, sizeof text, "heal %d HP per kill", pct);
     } else {
         std::snprintf(text, sizeof text, "+%d%% damage", pct);
     }
@@ -326,6 +344,8 @@ void ReaRoguelikeResetForTest() {
     ClearOffer();
     toast_until = -1;
     std::fill(std::begin(blessed), std::end(blessed), false);
+    streak = 0;
+    streak_frame = -1000000;
 }
 
 
@@ -354,7 +374,8 @@ float ReaRoguelikeDamageScale() {
     if (!Enabled()) {
         return 1.0f;
     }
-    return 1.0f + 0.05f * static_cast<float>(levels[static_cast<int>(ReaChoice::AttackPower)]);
+    return (1.0f + 0.05f * static_cast<float>(levels[static_cast<int>(ReaChoice::AttackPower)])) *
+           ReaStreakScaleFor(levels[static_cast<int>(ReaChoice::Bloodlust)], ReaRoguelikeStreak());
 }
 
 float ReaRoguelikeRangeScale() {
@@ -516,17 +537,17 @@ void EvolutionListDraw(const gfx::LogicalMapping &mapping, int pixel) {
         DrawLine("TRIANGLE/Y: EVOLUTIONS", mapping, pixel, 40.0f, 420.0f);
         return;
     }
-    DrawLine("Evolutions", mapping, pixel, 40.0f, 130.0f);
+    DrawLine("Evolutions", mapping, pixel, 40.0f, 118.0f);
     for (int i = 0; i < kChoiceCount; i++) {
         char line[128];
         std::snprintf(line, sizeof line, "%s Lv %d/%d: %s", kChoices[i].name, levels[i], kChoices[i].max_level,
                       levels[i] <= 0 ? "-" : EffectText(i, levels[i]).c_str());
-        DrawLine(line, mapping, pixel, 40.0f, 150.0f + 20.0f * static_cast<float>(i));
+        DrawLine(line, mapping, pixel, 40.0f, 140.0f + 18.0f * static_cast<float>(i));
     }
-    const float y = 150.0f + 20.0f * static_cast<float>(kChoiceCount) + 10.0f;
+    const float y = 140.0f + 18.0f * static_cast<float>(kChoiceCount) + 6.0f; // 15 rows end at 416
     DrawLine(banked > 0 ? "CROSS/ENTER: SPEND A SAVED POINT (" + std::to_string(banked) + " saved)" : std::string("No saved points"),
              mapping, pixel, 40.0f, y);
-    DrawLine("TRIANGLE/CIRCLE: CLOSE", mapping, pixel, 40.0f, y + 22.0f);
+    DrawLine("TRIANGLE/CIRCLE: CLOSE", mapping, pixel, 40.0f, y + 18.0f);
 }
 } // namespace
 
@@ -802,3 +823,40 @@ void ReaBlessedChestMarkForTest(int box_no) {
 }
 
 int ReaRoguelikePendingForTest() { return pending; }
+
+// 0.0.0.38 kill picks.
+
+float ReaStreakScaleFor(int level, int stacks) {
+    return 1.0f + 0.01f * static_cast<float>(std::clamp(level, 0, 10) * std::clamp(stacks, 0, kReaStreakMax));
+}
+
+int ReaRoguelikeStreak() {
+    if (!Enabled() || Now() - streak_frame > kReaStreakFrames) {
+        return 0;
+    }
+    return streak;
+}
+
+void ReaRoguelikeStreakTickForTest(int frames) { streak_offset += frames; }
+
+void ReaOnMonsterKilled(int attacker) {
+    if (!Enabled() || (attacker != 0 && attacker != 1)) {
+        return;
+    }
+    const int now = Now();
+    streak = now - streak_frame <= kReaStreakFrames ? std::min(kReaStreakMax, streak + 1) : 1;
+    streak_frame = now;
+    const int bloodlust = levels[static_cast<int>(ReaChoice::Bloodlust)];
+    if (bloodlust > 0 && streak >= 2) {
+        toast_plain = true;
+        toast_until = now - streak_offset + 90;
+        std::snprintf(toast, sizeof toast, "Streak x%d: +%d%% damage", streak, bloodlust * streak);
+    }
+    const int vampire = levels[static_cast<int>(ReaChoice::Vampire)];
+    if (vampire > 0) {
+        if (CBattleCharaInfo *battle = GetBattleCharaInfo()) {
+            battle->AddHp_Point(static_cast<float>(vampire), 0.0f);
+        }
+    }
+    CT_LOG_INFO(Dungeon, "rea roguelike: kill, streak {} (bloodlust {}, vampire {})", streak, bloodlust, vampire);
+}

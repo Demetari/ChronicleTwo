@@ -203,6 +203,9 @@ REA_DIFFICULTY_SEAMS = {
          "        prim = ColPrimMan.CheckHit(i + MONSTER_ACTIVE_MAX); const s16 rea_target = monster->target_no;"),
         ("            monster->damage_time = prim->param->stun_time;",
          "            monster->damage_time = prim->param->stun_time; if (ReaFriendlyFireKeepsTarget(prim->owner)) { monster->target_no = rea_target; }"),
+        # 0.0.0.38 kill picks: one call when a hit takes a monster from alive to 0.
+        ("            monster->life -= (int) damage;",
+         "            { const int rea_before = monster->life; monster->life -= (int) damage; if (rea_before > 0 && monster->life <= 0) { ReaOnMonsterKilled(prim->attacker); } }"),
         ("    monster->max_life = monster->life = tbl->life;",
          "    monster->max_life = monster->life = ReaMobStat(tbl->life);"),
         ("    monster->attack = tbl->attack;\n    monster->defense = tbl->defense;",

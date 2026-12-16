@@ -30,6 +30,9 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
 - **Upgrade cards** (0.0.0.37): a pick deals 3 random upgrades, not the full list. Common +1 level 70%, Rare +2 24%,
   Epic +3 6%; blessed chests Rare 70%, Epic 30%. Owned upgrades weigh 1.5x so builds can form; one reroll a pick; putting a
   pick off keeps the same cards. Why: with the full list every run took the same best order. Not playtested yet.
+- **Kill-loop picks** (0.0.0.38): Bloodlust (kills under 4 s apart stack +1% damage per level each, 10 stacks) and
+  Vampire (heal per kill). Why: most picks only grow numbers; these reward aggressive, fast play and change pacing.
+  P&L: give the upgrade pool verbs and rhythms, not just stats.
 
 ## Dungeons
 - **Monsters stay visible** (0.0.0.37): DC2 shows and runs monsters only within 4 cells' walk of the player, so most

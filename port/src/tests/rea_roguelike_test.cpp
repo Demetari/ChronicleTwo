@@ -43,7 +43,7 @@ TEST(ReaRoguelike, AttackRangeStacksToDoubleAtTwenty) {
 TEST(ReaRoguelike, ThirdChoiceAttackPowerStacksToDoubleAtTwenty) {
     ReaModTestScope rea;
     ReaRoguelikeResetForTest();
-    EXPECT_EQ(static_cast<int>(ReaChoice::Count), 13); // 0.0.0.34: + Stack Size; 0.0.0.35a: + Limit Break, Engineering;
+    EXPECT_EQ(static_cast<int>(ReaChoice::Count), 15); // 0.0.0.34: + Stack Size; 0.0.0.35a: + Limit Break, Engineering;
     // 0.0.0.37: + the six blessings
     EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::AttackPower)), "Attack Power Lv 1: +5% damage");
     for (int i = 1; i < 20; i++) {
@@ -244,4 +244,31 @@ TEST(ReaRoguelike, CardsAreDistinctAndNeverPassTheMax) {
     EXPECT_EQ(ReaCardLevels(94, false), 3);
     EXPECT_EQ(ReaCardLevels(0, true), 2);
     EXPECT_EQ(ReaCardLevels(70, true), 3);
+}
+
+// 0.0.0.38 kill picks.
+TEST(ReaRoguelike, BloodlustStreakBuildsAndExpires) {
+    ReaModTestScope rea;
+    ReaRoguelikeResetForTest();
+    EXPECT_NEAR(ReaStreakScaleFor(10, 10), 2.0f, 1e-5f);
+    EXPECT_NEAR(ReaStreakScaleFor(3, 4), 1.12f, 1e-5f);
+    EXPECT_NEAR(ReaStreakScaleFor(10, 99), 2.0f, 1e-5f);
+    ReaRoguelikePick(ReaChoice::Bloodlust);
+    ReaRoguelikePick(ReaChoice::Bloodlust);
+    EXPECT_EQ(ReaRoguelikeStreak(), 0);
+    ReaOnMonsterKilled(5); // a monster's kill does not count
+    EXPECT_EQ(ReaRoguelikeStreak(), 0);
+    ReaOnMonsterKilled(0);
+    ReaRoguelikeStreakTickForTest(60);
+    ReaOnMonsterKilled(1);
+    ReaRoguelikeStreakTickForTest(60);
+    ReaOnMonsterKilled(0);
+    EXPECT_EQ(ReaRoguelikeStreak(), 3);
+    EXPECT_NEAR(ReaRoguelikeDamageScale(), 1.06f, 1e-5f);
+    ReaRoguelikeStreakTickForTest(kReaStreakFrames + 1);
+    EXPECT_EQ(ReaRoguelikeStreak(), 0);
+    EXPECT_NEAR(ReaRoguelikeDamageScale(), 1.0f, 1e-5f);
+    ReaOnMonsterKilled(0);
+    EXPECT_EQ(ReaRoguelikeStreak(), 1);
+    ReaRoguelikeResetForTest();
 }

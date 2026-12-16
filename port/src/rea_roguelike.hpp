@@ -7,8 +7,20 @@
 // 0.0.0.37: the rea-mods blessings joined as picks 7..12 (Rick, Dec 15: "Fold into roguelike picks"; one system, one save).
 enum class ReaChoice {
     ThrowSpeed = 0, AttackRange = 1, AttackPower = 2, Stealth = 3, StackSize = 4, LimitBreak = 5, Engineering = 6,
-    MaxHp = 7, Defense = 8, LockOn = 9, Pickup = 10, MoveSpeed = 11, Jump = 12, Count
+    MaxHp = 7, Defense = 8, LockOn = 9, Pickup = 10, MoveSpeed = 11, Jump = 12,
+    // 0.0.0.38: picks that change how a fight plays, not only a number.
+    Bloodlust = 13, Vampire = 14, Count
 };
+
+// 0.0.0.38 kill picks. ReaOnMonsterKilled runs once when a player hit (attacker 0 or 1) takes a monster's life to 0
+// (CMonsterMan::CheckDamage seam). Bloodlust: a kill within kReaStreakFrames of the last one adds a streak stack
+// (max kReaStreakMax); each stack adds level% damage, so Lv 10 at 10 stacks is x2. Vampire: each kill heals level HP.
+constexpr int kReaStreakFrames = 240; // 4 s at 60 Hz
+constexpr int kReaStreakMax = 10;
+void  ReaOnMonsterKilled(int attacker);
+float ReaStreakScaleFor(int level, int stacks);
+int   ReaRoguelikeStreak();
+void  ReaRoguelikeStreakTickForTest(int frames);
 
 // A level-up happened; the menu opens on the next frame.
 void ReaRoguelikeOnLevelUp(const char *source);

@@ -31,6 +31,7 @@
 #include "snd_mngr.hpp"
 #include "rea_respawn.hpp"
 #include "rea_backfloor.hpp"
+#include "rea_pl.hpp"
 
 // Retail's body is empty. Every dungeon's floor load event (1010) calls it once the floor is chosen and before the
 // floor's own events, which makes it the state a dungeon autosave keeps.
@@ -64,6 +65,7 @@ PORT_OVERRIDE void CTreasureBoxManager::PutTreasureBox(int index, float *pos, fl
     chest->num[0] = num0;
     chest->num[1] = num1;
     ReaBackFloorChestPlaced(index, flags, item0);
+    ReaPlChestPlaced(this, index, flags);
 }
 
 PORT_OVERRIDE void CTreasureBoxManager::SetCollisionModel(u32 *model, mgCMemory *memory) {
@@ -115,7 +117,7 @@ PORT_OVERRIDE void LoadMonsterFile() {
         }
     }
     // 0.0.0.33: the depth 10+ mimic boss and its brood.
-    if (ReaBackFloorMimicBossDue(ReaBackFloorDepth())) {
+    if (ReaBackFloorMimicBossDueNow()) {
         const auto [small_id, king_id] = ReaBackFloorMimicIds(DngSaveDataDungeon->stage_id);
         for (const int id : {small_id, king_id}) {
             if (ActiveMonster->SearchBaseIndex(id) < 0) {
@@ -399,7 +401,7 @@ PORT_OVERRIDE TRESURE_BOX_ITEM *PickupRandomItem(TRESURE_BOX_FLOOR_INFO *table, 
         want_higher = 0;
         value = -value;
     }
-    if (want_higher && iRand(100) < ReaBackFloorRareChance(ReaBackFloorDepth())) {
+    if (want_higher && iRand(100) < ReaBackFloorRareChanceNow()) {
         value = table->rank_max;
     }
     if (table->rank_max < value) {

@@ -1,3 +1,5 @@
+#include <cstdio>
+#include <cstdlib>
 // nlohmann must precede the game headers, whose macros it would otherwise see.
 // clang-format off
 #include "platform/native_config.hpp"
@@ -237,6 +239,14 @@ PORT_OVERRIDE void LoadMonsterLanguage(int language) {
     if (const auto names = native_config::Read<std::vector<MonsterName> >(path, "monster_names", ParseMonsterNames)) {
         for (const auto &entry : *names) {
             ApplyMonsterName(entry);
+        }
+        // PL 0.0.0.14 test hook: PL_DUMP_MONTBL=1 lists id/model/name so label overrides can be keyed by model.
+        if (std::getenv("PL_DUMP_MONTBL")) {
+            for (const auto &entry : *names) {
+                if (const BASE_MONSTER_TBL *m = GetMonsterTable(entry.id)) {
+                    std::fprintf(stderr, "pl: montbl %d %s %s\n", entry.id, m->model, m->name);
+                }
+            }
         }
     }
 }

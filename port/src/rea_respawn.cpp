@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "rea_pl_gear.hpp"
 #include "common.h"
 
 #include <cmath>
@@ -67,7 +68,7 @@ void ApplyClass(CActiveMonster *monster, ReaMobClass mob_class) {
         return;
     }
     // game.rea_backfloors: +10% life per back-floor level, on every class.
-    if (const int depth_percent = ReaBackFloorStatPercent(ReaBackFloorDepth()); depth_percent != 100) {
+    if (const int depth_percent = ReaBackFloorStatPercentNow(); depth_percent != 100) {
         const long long deep = static_cast<long long>(monster->max_life) * depth_percent / 100;
         monster->max_life = monster->life = static_cast<s32>(deep > 999999 ? 999999 : deep);
     }
@@ -107,7 +108,7 @@ void ApplyClass(CActiveMonster *monster, ReaMobClass mob_class) {
 
 // Keeps a class's attack (and the berserker's rage) in force; the retail rage end resets attack to the table value.
 void MaintainClass(CActiveMonster *monster, ReaMobClass mob_class) {
-    const int depth_percent = ReaBackFloorStatPercent(ReaBackFloorDepth());
+    const int depth_percent = ReaBackFloorStatPercentNow();
     if ((mob_class == ReaMobClass::None && depth_percent == 100) || monster->tbl == nullptr || monster->tbl->boss != 0) {
         return;
     }
@@ -564,6 +565,7 @@ int ReaPurgeStaleEffectBases() {
 float ReaPlayerHitApply(CBattleCharaInfo *battle, const CColPrim *hit, float damage, int guarded) {
     const float raw = damage;
     const int   hp_before = battle->GetNowHp_i();
+    damage = ReaPlGearReduce(damage, ReaPlGearArmor(battle)); // PL-0.0.0.18 gear armor (DRAFT)
     damage = ReaPlayerHitDamage(damage, hp_before, guarded);
     battle->AddHp_Point(-damage, 0.0f);
     const int hp_after = battle->GetNowHp_i();

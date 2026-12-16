@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include <array>
+#include <cstdlib>
 #include <format>
 #include <span>
 #include <string>
@@ -8,6 +9,9 @@
 #include "bounded_text.hpp"
 #include "charasetup.hpp"
 #include "userdata.hpp"
+#include "rea_packs.hpp"
+
+#include <filesystem>
 
 namespace {
 
@@ -49,6 +53,19 @@ PORT_OVERRIDE void GetCharacterSnd(CUserDataManager *user_data, int unit, char *
         user_data->robo_data.parts[ROBO_PART_ARM].GetRoboSoundFileName(name.data());
         if (name[0] != '\0') {
             sound = std::format("snd2/chara/{}.sound.json", bounded_text::View(name.data(), name.size()));
+        }
+    }
+    // PL-0.0.0.18: P&L voice slot. A pack may ship snd2/chara/PL_<bank> (recorded Plunder / Wren lines); when one
+    // exists it replaces the stock bank, else the stock DC2 bank plays. PL_VOICE=0 keeps stock. No bank ships yet.
+    if (!sound.empty() && unit != USER_CHARA_ROBO) {
+        static const bool off = [] { const char *e = std::getenv("PL_VOICE"); return e && e[0] == '0'; }();
+        const std::string base = sound.substr(sound.rfind('/') + 1);
+        const std::string pl = "snd2/chara/PL_" + base;
+        if (!off && pl.size() < kSoundPathCapacity) {
+            for (const auto &dir : ReaPackDirectories()) {
+                std::error_code ec;
+                if (std::filesystem::exists(dir / "snd2" / "chara" / ("PL_" + base), ec)) { sound = pl; break; }
+            }
         }
     }
     if (!sound.empty()) {

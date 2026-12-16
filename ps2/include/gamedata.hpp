@@ -221,7 +221,7 @@ enum ITEM_TARGET_FLAG {
  */
 enum {
     ITEM_NO_MAX = 0x200,         /**< Item numbers the item number conversion table covers. */
-    ITEM_COMMON_DATA_MAX = 432,  /**< Entries of the common item data. */
+    ITEM_COMMON_DATA_MAX = 512,  /**< Entries of the common item data. PL: raised from 432 for the DC1 weapon merge. */
 };
 
 /**

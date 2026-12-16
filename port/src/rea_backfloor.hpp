@@ -66,7 +66,7 @@ int ReaBackFloorLootFloor(int floor, int depth, int last_floor);
 std::string ReaBackFloorHudText(int depth);
 // Whether a chest about to be placed becomes this floor's jester chest. Special boxes (bit 0: map, crystal,
 // key, mimic), mimics, boxes already holding two items and empty boxes are left alone.
-bool ReaBackFloorWantsJester(int depth, bool already_placed, int flags, int item0);
+bool ReaBackFloorWantsJester(int depth, bool already_placed, int flags, int item0, int every = kReaBackFloorJesterEvery);
 int  ReaBackFloorJesterFlags(int flags);
 // Called by CTreasureBoxManager::PutTreasureBox before a chest is stored.
 void ReaBackFloorAdjustChest(int &flags, int item0, int num0, int &item1, int &num1);
@@ -108,7 +108,13 @@ int                 ReaBackFloorRareChance(int depth);
 bool                ReaBackFloorMimicBossDue(int depth);
 std::pair<int, int> ReaBackFloorMimicIds(int stage); // (Mimic, King Mimic) of a dungeon
 float               ReaBackFloorStaminaStep(float stamina);
-std::string         ReaBackFloorStatusText(int depth, float stamina, bool key);
+std::string         ReaBackFloorStatusText(int depth, float stamina, bool key, const char *omen = "");
+// PL Storm Omens (game.rea_pl_omens, rea_pl_omen.hpp): the live values with this dive's omen applied.
+int                 ReaBackFloorStatPercentNow();
+int                 ReaBackFloorRareChanceNow();
+bool                ReaBackFloorMimicBossDueNow();
+int                 ReaBackFloorOmen(); // omen index of the current dive, -1 for none
+void                ReaBackFloorTestSetOmen(int omen);
 bool                ReaBackFloorOpened(int stage, int floor);
 void                ReaBackFloorMarkOpened(int stage, int floor);
 bool                ReaBackFloorHasKey();

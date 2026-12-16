@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rea_roguelike.hpp"
+#include "rea_pl.hpp"
 
 // REA mod (PC port) 0.0.0.23b: the PS2 ISO mod difficulty changes (0.0.0.6, 0.0.0.14r, 0.0.0.15, 0.0.0.20, 22e)
 // with their PS2 numbers. scripts/port/unit_copy.py splices the calls into the retail copies of monster.cpp,

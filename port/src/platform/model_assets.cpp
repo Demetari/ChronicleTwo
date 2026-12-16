@@ -625,7 +625,7 @@ std::shared_ptr<Document> ReadBytes(std::span<const std::byte> bytes, const Json
             std::vector<uint8_t> data;
             datapacks::ReadFileBytes(Asset(Reference(relative, uri->uri.path())), data);
             if (data.size() < buffer.byteLength) {
-                throw std::runtime_error("truncated glTF buffer");
+                throw std::runtime_error("truncated glTF buffer: " + relative.generic_string() + " -> " + std::string(uri->uri.path()) + " have " + std::to_string(data.size()) + " need " + std::to_string(buffer.byteLength));
             }
             datapacks::Trace("model.buffer_reads");
             datapacks::Trace("model.buffer_bytes", data.size());
@@ -1273,8 +1273,10 @@ void Mesh(Document &document, const fastgltf::Node &node, const Json &detail, mg
         }
         if (gltf_material < document.asset.materials.size()) {
             const auto &pbr = document.asset.materials[gltf_material].pbrData;
-            if (pbr.baseColorTexture && (!visual.material[index].texture || document.overlaid)) {
-                const auto texture_name = document.overlaid ? "gltf_" + std::to_string(std::hash<std::string>{}(document.relative.generic_string()) & 0xffffffffu) + "_" + std::to_string(index) : game_name;
+            // PL 0.0.0.4: converted DC1 textures (pl1_*) are shared by name across overlay documents so floors do not exhaust the texture table.
+            const bool pl_shared = game_name.rfind("pl1_", 0) == 0;
+            if (pbr.baseColorTexture && (!visual.material[index].texture || (document.overlaid && !pl_shared))) {
+                const auto texture_name = pl_shared ? game_name : document.overlaid ? "gltf_" + std::to_string(std::hash<std::string>{}(document.relative.generic_string()) & 0xffffffffu) + "_" + std::to_string(index) : game_name;
                 visual.material[index].texture = Image(document, pbr.baseColorTexture->textureIndex, memory, textures, texture_name);
             }
         }

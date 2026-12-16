@@ -12,6 +12,7 @@
 #include <iterator>
 #include <new>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -59,6 +60,7 @@ struct RoomPreset {
 struct RoomPresets {
     std::optional<std::pair<float, float> > cell_size; /**< Cell width and depth, when the script sets them. */
     std::vector<RoomPreset>                 rooms;     /**< Room presets, in script order. */
+    int                                     pl_gen_flag = 0; /**< PL: extra AUTOMAP_GEN bits (pl_whole_floor sets FIXED_FLOOR). */
 };
 
 /**
@@ -79,6 +81,10 @@ RoomPresets ParseRoomPresets(const native_config::Json &document) {
     }
     if (cell_w) {
         presets.cell_size.emplace(*cell_w, *cell_d);
+    }
+    // PL (Plunder & Lightning): a DC1-layout floor ships as one whole-floor preset.
+    if (document.is_object() && document.contains("pl_whole_floor") && document["pl_whole_floor"].is_number_integer() && document["pl_whole_floor"].get<int>() != 0) {
+        presets.pl_gen_flag |= AUTOMAP_GEN_FIXED_FLOOR;
     }
     for (const auto &room : Array(document, "rooms")) {
         RoomPreset preset{.id = Int(room, "id"), .w = Int(room, "w"), .h = Int(room, "h"), .rate = Int(room, "rate"), .fixed = Int(room, "fixed"), .table = {}};
@@ -431,6 +437,20 @@ PORT_OVERRIDE void CAutoMapGen::SetupRoomInfo(char *name, int /*length*/, mgCMem
     room_info_num = 0;
     const auto presets = native_config::ReadBuffer<RoomPresets>(name, "dungeon_rooms", ParseRoomPresets);
     if (!presets) {
+        return;
+    }
+    gen_flag |= presets->pl_gen_flag;
+    if (presets->pl_gen_flag != 0 && !presets->rooms.empty()) {
+        // PL: several whole-floor DC1 layouts ship in one document; each visit picks one (--seed fixes the pick).
+        const unsigned roll = GameSeed() ? static_cast<unsigned>(rand()) : std::random_device{}();
+        const int pick = presets->rooms.size() > 1 ? static_cast<int>(roll % presets->rooms.size()) : 0;
+        const auto &chosen = presets->rooms[static_cast<size_t>(pick)];
+        std::printf("pl: whole-floor DC1 layout preset %dx%d (variant %d of %d)\n", chosen.w, chosen.h, pick, static_cast<int>(presets->rooms.size()));
+        if (presets->cell_size) {
+            cell_w = presets->cell_size->first;
+            cell_d = presets->cell_size->second;
+        }
+        ApplyRoomPreset(room_info[room_info_num++], chosen, mem);
         return;
     }
     if (presets->cell_size) {

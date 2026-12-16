@@ -251,6 +251,10 @@ void GamePrepareJump(int &mode, INIT_LOOP_ARG &arg) {
         case JumpMode::Georama: {
             char georama_config[] = "dbg/geo.cfg.json";
             LoadGameConfig(georama_config);
+            // PL_TEST_GEORAMA_PROG (test hook): game progress for the georama jump, so villagers scheduled past progress 1 appear.
+            if (const char *prog = std::getenv("PL_TEST_GEORAMA_PROG")) { GetSaveData()->game_progress = std::atoi(prog); }
+            // PL_TEST_WREN=1 (test hook): start the georama jump as Wren (Monica's slot) to check the companion model.
+            if (std::getenv("PL_TEST_WREN") != nullptr) { auto &user = GetSaveData()->user_data; user.JoinPartyMember(USER_CHARA_MONICA); user.EnableCharaChange(USER_CHARA_MONICA); user.SetActiveChrNo(USER_CHARA_MONICA); }
             mode = LOOP_EDIT;
             arg.map_no = jump.map;
             break;

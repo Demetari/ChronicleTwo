@@ -982,7 +982,7 @@ struct NameRegiItemNames {
     char *name[3]; /**< Item name for each selectable entry. */
 };
 
-inline CNameRegiMenu::CNameRegiMenu() {
+CNameRegiMenu::CNameRegiMenu() { // PL: was inline; out-of-line so darkchronicle_tests links
     select.pos = 0;
     select.row = 0;
     unk_120 = 0;

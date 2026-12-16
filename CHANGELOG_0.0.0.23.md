@@ -12,3 +12,9 @@ Lane: **PC port** only. This build brings PS2 ISO mod features into the PC port.
 - Engine: datapacks can now append extra pack directories (`rea_packs/<name>` next to the exe) after load_order, even when there is no datapacks.json.
 - PS2 ISO mod 22e fixes (chest loot, camera floor, guard HP) are not needed in the PC port, because the patches that caused those bugs aren't in it. L2 throw and L3 minimap zoom are planned for 0.0.0.25.
 - Verification: full build, ctest (all passed; 3 timeouts under Idle load passed on rerun), headless title screenshot (recolored logo visible) and a headless `--jump dungeon:0:1` run.
+
+## PL-0.0.0.4 (WIP, 2026-11-04 01:38 ET)
+- MILESTONE: DC1 dungeon geometry (d01main_a, PLACEHOLDER part mapping) renders in PL floor d01f01 via rea_packs/pl_dc1 (visual -m parts only; collision still DC2).
+- dc1gltf converter: TIM2 textures, synthesised white COLOR_0, .game.json sidecars.
+- Engine: pl1_ textures shared by name across overlays; truncated-buffer error shows path/sizes.
+- Names: Maxim Volt/Maximilian/Max -> Plunder (CANON Rick) via stb append+repoint; Gale Harbor / Smuggler's Undertow (DRAFT).

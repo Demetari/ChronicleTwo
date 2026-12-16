@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "rea_pl_gear.hpp"
 #include "common.h"
 
 #include <cmath>
@@ -564,6 +565,7 @@ int ReaPurgeStaleEffectBases() {
 float ReaPlayerHitApply(CBattleCharaInfo *battle, const CColPrim *hit, float damage, int guarded) {
     const float raw = damage;
     const int   hp_before = battle->GetNowHp_i();
+    damage = ReaPlGearReduce(damage, ReaPlGearArmor(battle)); // PL-0.0.0.18 gear armor (DRAFT)
     damage = ReaPlayerHitDamage(damage, hp_before, guarded);
     battle->AddHp_Point(-damage, 0.0f);
     const int hp_after = battle->GetNowHp_i();

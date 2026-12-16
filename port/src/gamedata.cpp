@@ -1,3 +1,5 @@
+#include <map>
+#include <string>
 // clang-format off
 // nlohmann must precede the game headers, whose macros it would otherwise see.
 #include "platform/native_config.hpp"
@@ -167,6 +169,11 @@ struct ItemMessage {
 /**
  * Typed contents of an item_messages document.
  */
+std::map<int, std::string> &PlItemDescriptions() {
+    static std::map<int, std::string> descriptions;
+    return descriptions;
+}
+
 struct ItemMessages {
     std::vector<ItemMessage> messages; /**< Names in script order. */
 };
@@ -305,6 +312,10 @@ ItemMessages ParseMessages(const native_config::Json &document) {
     using namespace native_config;
     ItemMessages messages;
     for (const auto &message : Array(document, "messages")) {
+        // PL: optional "desc" gives a plain-text help line for items with no retail message (DC1 merge weapons).
+        if (auto desc = OptionalText(message, "desc")) {
+            PlItemDescriptions()[Int(message, "item_no")] = *desc;
+        }
         messages.messages.push_back({.item_no = Int(message, "item_no"), .name = OptionalText(message, "name")});
     }
     return messages;
@@ -655,4 +666,12 @@ PORT_OVERRIDE int CGameData::LoadItemSystemMes(int language) {
         }
     }
     return 1;
+}
+
+
+/** PL: plain-text description for an item, or null when it has none. */
+const char *PlItemDescription(int item_no) {
+    auto &map = PlItemDescriptions();
+    auto  it  = map.find(item_no);
+    return it == map.end() ? nullptr : it->second.c_str();
 }

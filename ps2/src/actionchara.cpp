@@ -19,6 +19,10 @@ float ReaRoguelikeMoveSpeedScale();
 bool ReaAttackTurn();
 bool ReaAttackTurnWindow(bool swinging, bool reset, int ticks);
 float ReaAttackTurnApply(float yaw, float stick_x, float stick_y, float camera_angle, int ticks);
+// PL-0.0.0.19 directional evade (port/src/rea_pl.cpp).
+bool ReaPlDodge();
+float ReaPlDodgeFacing(float yaw, float stick_x, float stick_y, float camera_angle, bool locked_on);
+static constexpr int kActPlDodgeIframes = 24; // = kReaPlDodgeIframes (rea_pl.hpp)
 // REA 0.0.0.35b (game.rea_attack_turn): counts the on-foot move routines the script ran, so RunScript can
 // tell a frame where the script steered the character from one where it is in an attack.
 static unsigned g_rea_move_if_calls = 0;
@@ -1813,6 +1817,13 @@ int CActionChara::HumanMoveIF() {
     // REA 0.0.0.35a (game.rea_jump): PS2 ISO mod 0.0.0.25 jump, grounded only (cave 0x247300 at HumanMoveIF 0x16D500).
     if (move_check.landed != 0 && ReaJump() && GamePad__2.Down(ReaJumpButton()) != 0) {
         const bool backflip = GamePad__2.On(PAD_R1) != 0;
+        // PL-0.0.0.19 (game.rea_pl_dodge): directional evade. Turn away from the stick so the backflip goes toward it.
+        const bool rea_dodge = backflip && ReaPlDodge();
+        if (rea_dodge) {
+            rotation[1] = ReaPlDodgeFacing(rotation[1], stick_x, stick_y, camera_angle, lock_on != 0);
+            SetRotation(rotation[0], rotation[1], rotation[2]);
+            muteki_time = muteki_time > kActPlDodgeIframes ? muteki_time : kActPlDodgeIframes;
+        }
         if (backflip) {
             SetMotion("\x82\xE6\x82\xAF\x82\xCC\x82\xDD(\x83o\x83N\x92\x88\x81j", 2, 1);
             SetMotion("\x83o\x83N\x93]", 2, 1);

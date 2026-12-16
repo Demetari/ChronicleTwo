@@ -760,7 +760,19 @@ void CDC2Mes::MakeMsg(char *text) {
     }
 }
 
+const char *PlItemDescription(int item_no);
+
 void CDC2Mes::MakeMsg(CGameDataUsed *item) {
+    if (item != NULL && item->item_no > 0) {
+        if (const char *desc = PlItemDescription(item->item_no)) {
+            static char pl_text[256];
+            const char *name = GetItemMessage(item->item_no);
+            snprintf(pl_text, sizeof(pl_text), "\"%s\"\n%s", name != NULL ? name : "", desc);
+            MakeMsg(pl_text);
+            return;
+        }
+    }
+
     if (item != NULL) {
         int   numbers[3] = {0, 0, 0};
         char *names[2];

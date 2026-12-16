@@ -31,6 +31,7 @@
 #include "snd_mngr.hpp"
 #include "rea_respawn.hpp"
 #include "rea_backfloor.hpp"
+#include "rea_pl.hpp"
 
 // Retail's body is empty. Every dungeon's floor load event (1010) calls it once the floor is chosen and before the
 // floor's own events, which makes it the state a dungeon autosave keeps.
@@ -64,6 +65,7 @@ PORT_OVERRIDE void CTreasureBoxManager::PutTreasureBox(int index, float *pos, fl
     chest->num[0] = num0;
     chest->num[1] = num1;
     ReaBackFloorChestPlaced(index, flags, item0);
+    ReaPlChestPlaced(this, index, flags);
 }
 
 PORT_OVERRIDE void CTreasureBoxManager::SetCollisionModel(u32 *model, mgCMemory *memory) {

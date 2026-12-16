@@ -494,7 +494,7 @@ static CDataItem local_itemdata[162];
  * Weapon records loaded from weapon data scripts.
  *
  */
-static CDataWeapon local_weapondata[116];
+static CDataWeapon local_weapondata[256]; // PL: raised from 116 for the DC1 weapon merge
 
 /**
  *

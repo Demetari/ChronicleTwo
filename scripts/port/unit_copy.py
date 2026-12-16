@@ -190,9 +190,13 @@ REA_DIFFICULTY_SEAMS = {
          "        if (PadCtrl.Btn(PAD_BTN_PAUSE) || !GamePad__2.Connect() || ReaRoguelikeWantsPause()) {\n            PauseStart(&pause);"),
         # R3 zoom is unbound until Rick approves a remap (stock R3 = character hot-swap stays).
         ("    AutoMapGen.UpdateNaviMap(player, 4);", "    AutoMapGen.UpdateNaviMap(player, ReaNaviDepth(4));"),
+        # 0.0.0.37: Max's camera is an active item, so it follows the item button.
+        ("    if (!DngStatus.eye_view && GamePad__2.Down(PAD_SQUARE) && ", "    if (!DngStatus.eye_view && GamePad__2.Down(ReaItemButton()) && "),
     ],
     "dng_event.cpp": [
         ("    AutoMapGen.UpdateNaviMap(pos, 4);", "    AutoMapGen.UpdateNaviMap(pos, ReaNaviDepth(4));"),
+        ("            this->model->DrawDirect();",
+         "            { sceVu0FVECTOR rea_light; const bool rea_glow = ReaChestGlowStart(this, rea_light); this->model->DrawDirect(); if (rea_glow) { mgSetAmbient(rea_light); } }"),
     ],
     "monster.cpp": [
         ("        prim = ColPrimMan.CheckHit(i + MONSTER_ACTIVE_MAX);",
@@ -210,6 +214,11 @@ REA_DIFFICULTY_SEAMS = {
         ("    monster->clip_dist = 800.0f;", "    monster->clip_dist = 800.0f; monster->clip_dist *= ReaMonsterClip(800.0f) / 800.0f;"),
         ("        if (!(target_dist <= 30.0f + clip_dist) || rank >= rank_limit) {",
          "        if (!(target_dist <= ReaClipHysteresis(30.0f) + clip_dist) || rank >= rank_limit) {"),
+    ],
+    # 0.0.0.37: the guard scripts read R1 here; a backflip asked for (R1 + jump) makes them let go.
+    "actscript.cpp": [
+        ("    int button = GetStackInt(stack++);\n    SetStack(stack, PadCtrl.Btn(button));",
+         "    int button = GetStackInt(stack++);\n    SetStack(stack, button == PAD_BTN_R1_HELD_2 && !ReaBackflipAllowsGuard() ? 0 : PadCtrl.Btn(button));"),
     ],
     "actionchara.cpp": [
         ("        if ((hit->param->hit_flags & DAMAGE_HIT_IGNORE_GUARD) != 0) {\n            guard_flag = false;",

@@ -51,6 +51,7 @@
 #include "platform/paths.hpp"
 #include "play_time.hpp"
 #include "quick_loadout.hpp"
+#include "rea_difficulty.hpp"
 #include "rea_roguelike.hpp"
 #include "rea_mod.hpp"
 #include "rea_stash.hpp"
@@ -570,11 +571,15 @@ PORT_OVERRIDE void MainLoop() {
                 SV_CONFIG_OPTION *rea_cfg = DngSaveData->GetConfig();
                 if (rea_cfg != nullptr) rea_cfg->map = ReaMapConfigFix(rea_cfg->map);
             }
+            ReaFieldButtonsTick();
             PadCtrl.Update(&GamePad__2);
             PortStepQuickChangeEffect();
             PortDrawQuickChangeBanner();
             ReaBackFloorDrawHud();
-            ReaRoguelikeDraw();
+            // Opening the pick screen pauses on a copy of this frame: drawn here too, its text stayed behind the list.
+            if (!ReaRoguelikePauseActive()) {
+                ReaRoguelikeDraw();
+            }
             ReaStashDraw();
             PortDrawFrameBorder();
             mgEndFrame(nullptr);

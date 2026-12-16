@@ -9,7 +9,7 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
   join on their first button or stick input (stick past ~50%), taking the lowest free slot. Why: an idle paired
   Bluetooth pad grabbed Player 1 and made the pad in hand look dead. P&L: same rule for local co-op.
 - **Keyboard/mouse defaults** (0.0.0.28). Left mouse confirm/attack, right mouse sub-weapon, middle mouse and F guard,
-  jump on L2 / Q (0.0.0.37: not on the item button). Camera zoom reset has no default key. P&L: guard on a mouse button, not a far keyboard key.
+  jump on Square / Space, quick item on L2 / Q or E (0.0.0.37, Rick: jump and item never share a button). Camera zoom reset has no default key. P&L: guard on a mouse button, not a far keyboard key.
 
 ## Audio
 - **Audio standard**: game audio at 1.1x game speed with time-stretch, original pitch and tempo. P&L: game speed and
@@ -26,7 +26,10 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
   Limit Break, Engineering, Max HP (+10), Defense (+2), Lock-On (+2% a level vs the locked target), Pickup (+10% radius
   a level), Move Speed (+3% a level, max +60%), Jump (+5% height a level). "Decide later" banks a point.
   P&L: one progression screen fed by several sources; a reward chest that also hands out loot feels better than an
-  empty one. Open question for playtest: blessed chests look like any chest; P&L likely wants a visible tell.
+  empty one. Blessed chests glow gold and each floor announces how many it has, so exploring has a goal.
+- **Upgrade cards** (0.0.0.37): a pick deals 3 random upgrades, not the full list. Common +1 level 70%, Rare +2 24%,
+  Epic +3 6%; blessed chests Rare 70%, Epic 30%. Owned upgrades weigh 1.5x so builds can form; one reroll a pick; putting a
+  pick off keeps the same cards. Why: with the full list every run took the same best order. Not playtested yet.
 
 ## Dungeons
 - **Monsters stay visible** (0.0.0.37): DC2 shows and runs monsters only within 4 cells' walk of the player, so most

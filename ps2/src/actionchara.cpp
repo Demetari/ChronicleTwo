@@ -10,6 +10,7 @@
 #ifdef PORT
 bool ReaJump();
 int ReaJumpButton();
+bool ReaBackflipRequested();
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);
 bool ReaJumpLandKeep();
 void ReaJumpAirCarry(float *vel, bool landed);
@@ -1815,8 +1816,8 @@ int CActionChara::HumanMoveIF() {
 
 #ifdef PORT
     // REA 0.0.0.35a (game.rea_jump): PS2 ISO mod 0.0.0.25 jump, grounded only (cave 0x247300 at HumanMoveIF 0x16D500).
-    if (move_check.landed != 0 && ReaJump() && GamePad__2.Down(ReaJumpButton()) != 0) {
-        const bool backflip = GamePad__2.On(PAD_R1) != 0;
+    if (move_check.landed != 0 && ReaJump() && (GamePad__2.Down(ReaJumpButton()) != 0 || ReaBackflipRequested())) {
+        const bool backflip = GamePad__2.On(PAD_R1) != 0 || ReaBackflipRequested();
         // PL-0.0.0.19 (game.rea_pl_dodge): directional evade. Turn away from the stick so the backflip goes toward it.
         const bool rea_dodge = backflip && ReaPlDodge();
         if (rea_dodge) {

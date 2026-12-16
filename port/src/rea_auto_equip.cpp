@@ -13,17 +13,19 @@
 #include "userdata.hpp"
 
 namespace {
-// 0.0.0.37 QA: the bar's icons are copied from img/allitem.img only when a floor loads (dng_main), so items that
+// 0.0.0.37 QA: the bar's icons are copied from textures/img/allitem.json only when a floor loads (dng_main), so items that
 // auto-equip put on the bar showed a count but no picture. Load the sheet into the same transient block the floor
 // load uses and copy the bar's icons again, as CopyActiveItemAndWeapon does when the menu closes.
 void RefreshBarIcons() {
-    char path[] = "img/allitem.img";
+    char path[] = "textures/img/allitem.json";
     int  size = 0;
     if (DngUserData == nullptr || !LoadFile2(path, nullptr, &size, LOAD_FILE_SIZE) || size <= 0) {
         return;
     }
+    // LoadFile2 zeroes the rest of the last 2048-byte sector, so the buffer holds whole sectors.
+    constexpr std::size_t         kSector = 2048;
     static std::vector<u_long128> buffer;
-    buffer.assign(static_cast<std::size_t>(size) / sizeof(u_long128) + 1, u_long128{});
+    buffer.assign((static_cast<std::size_t>(size) + kSector - 1) / kSector * kSector / sizeof(u_long128), u_long128{});
     if (!LoadFile2(path, buffer.data(), &size, LOAD_FILE_READ)) {
         return;
     }

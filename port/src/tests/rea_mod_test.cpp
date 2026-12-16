@@ -125,18 +125,24 @@ TEST(ReaMod, LostRescueCellMatchesRetailGrid) {
     EXPECT_FALSE(ReaLostRescueCell(0.0f, 0.0f, 0.0f, 400.0f, 20, 16, &cx, &cz));
 }
 
-// 0.0.0.37 QA: jump moves off Square (the item button) to L2; wide view widens the monster navigation map.
+// 0.0.0.37 QA: jump is Square and items are L2, swappable, and never share a button; wide view widens the monster navigation map.
 TEST(ReaMod, JumpButtonAndWideView) {
     ReaModTestScope rea;
     const Config saved = ConfigGet();
-    EXPECT_EQ(ReaJumpButton(), PAD_L2);
+    EXPECT_EQ(ReaJumpButton(), PAD_SQUARE);
+    EXPECT_EQ(ReaItemButton(), PAD_L2);
     EXPECT_EQ(ReaNaviDepth(4), 40);
     EXPECT_EQ(ReaNaviDepth(40), 40);
     Config c = saved;
-    c.rea_jump_on_square = true;
+    c.rea_jump_on_square = false;
     c.rea_wide_view = false;
     ASSERT_TRUE(ConfigChange(c));
-    EXPECT_EQ(ReaJumpButton(), PAD_SQUARE);
+    EXPECT_EQ(ReaJumpButton(), PAD_L2);
+    EXPECT_EQ(ReaItemButton(), PAD_SQUARE);
     EXPECT_EQ(ReaNaviDepth(4), 4);
+    c.rea_jump = false; // no jump: items stay on the retail button
+    c.rea_jump_on_square = true;
+    ASSERT_TRUE(ConfigChange(c));
+    EXPECT_EQ(ReaItemButton(), PAD_SQUARE);
     ConfigChange(saved);
 }

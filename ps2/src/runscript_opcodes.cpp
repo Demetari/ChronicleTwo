@@ -3210,7 +3210,12 @@ int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
 
     nowMonster->GetEntryObjectPos(0, position);
     int reward = nowMonster->reward_money;
+#ifdef CHRONICLETWO_MOD
+    // Mod (loot x3, as the PC port's game.rea_loot_x3): three times the money.
+    money_rate = 3.0f;
+#else
     money_rate = 1.0f;
+#endif
     battle = GetBattleCharaInfo();
 
     if (battle->GetNowNPC() == 17) {
@@ -3282,7 +3287,12 @@ int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
 
     roll = iRand(100);
 
+#ifdef CHRONICLETWO_MOD
+    // Mod (loot x3): the first drop rolls 1 in 2 rather than 1 in 6.
+    if (roll % 2 == 0) {
+#else
     if (roll % 6 == 0) {
+#endif
         table = nowMonster->tbl;
 
         if (table->drop_item[0] > 0 || table->drop_item[1] > 0) {
@@ -3311,9 +3321,14 @@ int _SET_DEAD_START(RS_STACKDATA *args, int argc) {
 
     drop_second = 0;
 
+#ifdef CHRONICLETWO_MOD
+    // Mod (loot x3): the second drop always comes, rather than 1 in 4.
+    drop_second = 1;
+#else
     if (iRand(100) % 4 == 0) {
         drop_second = 1;
     }
+#endif
 
     if (battle->GetNowNPC() == 2) {
         drop_second = 1;

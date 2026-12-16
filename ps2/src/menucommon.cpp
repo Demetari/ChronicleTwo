@@ -508,7 +508,13 @@ static char MenuSpiTextureName[0x20];
 MENU_COMMAND_ANALYZE_INFO MenuCommandAnalyzeInfo;
 
 int GetRandI(int range) {
+#ifdef CHRONICLETWO_MOD
+    // Mod (fair rolls): the LCG's low bits repeat, so rand() % 4 just counts; bits 16-30 are well mixed.
+    // One more instruction; GetRandI has 12 bytes of padding before GetRandF, so nothing moves.
+    return (rand() >> 16) % range;
+#else
     return rand() % range;
+#endif
 }
 
 float GetRandF(float range) {

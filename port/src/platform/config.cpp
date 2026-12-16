@@ -269,6 +269,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.deeper_loot") {
         return ReadBool(value, config.deeper_loot);
     }
+    if (name == "game.fair_rolls") {
+        return ReadBool(value, config.fair_rolls);
+    }
     if (name == "game.quick_loadout_title") {
         return ReadChoice(value, "bar", "plate", config.quick_loadout_plate);
     }
@@ -588,6 +591,7 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["shared_badge_exp"] = config.shared_badge_exp;
     root["game"]["lucky_chests"] = config.lucky_chests;
     root["game"]["deeper_loot"] = config.deeper_loot;
+    root["game"]["fair_rolls"] = config.fair_rolls;
     root["video"]["vsync"] = s.present_mode == ConfigPresentMode::Fifo;
     root["video"]["interpolation"] = config.interpolation;
     root["video"]["render_thread"] = kRenderThreadNames[static_cast<std::size_t>(config.render_thread)];

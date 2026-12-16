@@ -408,6 +408,7 @@ std::vector<Page> MakePages() {
                              Choice<&Config::debug_mode>("game.debug_mode", "Debug mode", "Unlocks the developer menu and debug controls.\nThe boot unlock applies from the next start.", {"Off", "On"}),
                              Choice<&Config::lucky_chests>("game.lucky_chests", "Lucky chests", "One dungeon chest in ten holds two items\ninstead of one in 33. Applies from the next floor.", {"Off", "On"}),
                              Choice<&Config::deeper_loot>("game.deeper_loot", "Deeper loot", "Chests can also hold the next floor's treasure.\nApplies from the next floor.", {"Off", "On"}),
+                             Choice<&Config::fair_rolls>("game.fair_rolls", "Fair rolls", "Small random picks, such as a synth's +4 chance,\nno longer repeat in a fixed pattern.", {"Off", "On"}),
                          }        },
         {.name = "Keyboard", .rows = Bindings()           },
         {.name = "Gamepad",  .rows = PadBindings()        },

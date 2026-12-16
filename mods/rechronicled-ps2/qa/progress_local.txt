@@ -1,0 +1,3 @@
+[6:06 AM] new worker: copying 23 ISO to dcqa\iso\t23x.iso for per-hook revert tests
+[6:26 AM] t23x revert A: crash (TLB cave105B8C s1=2). revert B: crash later, NULL alloc ->stores to 0x0.. from pc 0x14d498
+[6:34 AM] t23x with ALL FF hooks reverted (==22i code) STILL crashes: NULL alloc stores at 0x0 (pc 0x14d498). FF hooks not root cause. Testing 22b/22h natively.

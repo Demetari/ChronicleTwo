@@ -60,9 +60,21 @@ int  ReaR3ZoomNext(int level);
 // ReaJumpLaunch sets vel[1]=6, a backflip replaces x/z with 5 backwards from yaw, then x/z *= 1.4 and
 // is remembered; ReaJumpLandKeep() (call once on landing) clears it and is true when |xz|^2 > 1.
 bool ReaJump();
-// 0.0.0.37 (Rick: "jumping is the same button for using a quick item"): the jump button, PAD_L2 unless
-// game.rea_jump_on_square. Square stays the active-item button (c01/c02 scripts, button 51).
+// 0.0.0.37 (Rick: "jump should be square on controller, space on keyboard", items on another button): the jump
+// button, and the active-item button (c01/c02 scripts' button 51, item map events, Max's camera) that is the other
+// of Square and L2. game.rea_jump_on_square off swaps them; with game.rea_jump off, items stay on Square.
 int ReaJumpButton();
+int ReaItemButton();
+// Points PAD_BTN_ACTION_SQUARE at ReaItemButton() in the dungeon field and back at Square anywhere else (town,
+// georama, taking a photo). Call before PadCtrl.Update.
+void ReaFieldButtonsTick();
+// In the dungeon field Space (bound to Cross) presses Square and E (bound to Square) presses L2, so Space jumps and
+// E still uses items. Decided as the key goes down and kept until it is let go. Keys the player rebound are left alone.
+int ReaFieldKeys(int buttons);
+// R1 + jump is a backflip, but R1 also guards, and the guard script keeps HumanMoveIF (which jumps) from running.
+// Call with the script's read of R1: false while a backflip is asked for or in the air, so the guard lets go.
+bool ReaBackflipAllowsGuard();
+bool ReaBackflipRequested();
 // 0.0.0.37 game.rea_wide_view: the UpdateNaviMap depth, 40 instead of retail's 4.
 int ReaNaviDepth(int retail);
 void ReaJumpLaunch(float *vel, float yaw, bool backflip);

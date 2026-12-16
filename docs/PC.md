@@ -704,7 +704,7 @@ Writes are atomic: the file is written as `config.json.tmp` and renamed over `co
 | `game.rea_roguelike` | bool | true | | REA mod (PC port) 0.0.0.32: one switch for the level-up pick system (pick menu, every pick effect; 0.0.0.35a: no hotkey, saved points are spent from the Character menu evolution list, Triangle / Y). 0.0.0.33: Attack Power scales every player hit (SetDamageParam: melee and all shots) by 1 + 0.05 x level, x2 at Lv 20. 0.0.0.34: Stack Size pick (+25 stack cap first, +10 per later pick, max 250); pick levels are saved in `pc.rea_roguelike`; 0.0.0.35a adds Limit Break (broken weapon deals max(1, unbroken x 1% x level), 50 levels) and Engineering (level% chance, cap 50, to auto-repair a weapon as it breaks) (save schema 2); 0.0.0.37 folds the rea-mods blessings in as picks: Max HP (+10, 20 levels, cap 999), Defense (+2, 20 levels), Lock-On (+2% damage to the locked target, 40 levels), Pickup (radius x (20 + 2L) / 20, 40 levels), Move Speed (+3%, 20 levels), Jump (+5% height, 10 levels); the pick screen scrolls 8 rows and reset at the title. Train stash: 150 places saved in `pc.rea_stash`, opened with F8 / L1+R1+Triangle at the empty storage seat (seat 11, x 40 z -170) of the Blackstone train; holds anything in the bag except key items. |
 | `game.rea_blessed_chests` | bool | true | | REA mod (PC port) 0.0.0.37: with `game.rea_roguelike` on, about 1 in 4 loot chests per floor (not mimics, the Map or the Magic Crystal) is blessed when `_AUTO_SET_TREASURE_BOX` places the boxes; opening one (`_SET_TB_STATUS` from unopened) keeps its loot and queues a pick screen. |
 | `game.rea_wide_view` | bool | true | | REA mod (PC port) 0.0.0.37: UpdateNaviMap depth 40 instead of 4 (QA: 10 still left 7-11 of 21-30 shown; 40 shows 20-25) (dng_main, dng_event seams). Retail hides and freezes monsters outside the navigation map, so most of a floor's monsters popped in and out. |
-| `game.rea_jump_on_square` | bool | false | | REA mod (PC port) 0.0.0.37: `game.rea_jump` button. Off: L2 (Q), R1 + L2 backflip; Square only uses items. On: Square, as in 0.0.0.35a-0.0.0.36. |
+| `game.rea_jump_on_square` | bool | true | | REA mod (PC port) 0.0.0.37: dungeon buttons while `game.rea_jump` is on. On: Square (Space) jumps, R1 + Square backflips, L2 (Q or E) uses the active item and Max's camera. Off: swapped, L2 (Q) jumps and Square (E) uses items. L2 no longer swings the dungeon camera behind Max; Cross still does. Towns are unchanged. |
 | `game.rea_aggro_scale` | number | 2.5 | 1, 1.5, 2, 2.5 | REA mod (PC port) 0.0.0.32: monster-script target distances past 100 units are scaled (100 + scale x (R - 100)); the Stealth pick reduces it. |
 | `game.more_monsters` | bool | false | | a dungeon floor holds up to `game.monster_cap` monsters instead of 24, and every monster in range shows and acts; see "Dungeon monster limit" |
 | `game.monster_cap` | number | 60 | 24-104, whole | slots a floor uses with `game.more_monsters` on; read once per floor |
@@ -866,7 +866,9 @@ With **Auto-use event items** (`game.auto_use_event_item`, PC SETTINGS > Game), 
 ### Keyboard menu controls
 
 With the default bindings, Tab sends Triangle, Enter sends Start, E sends Square,
-and Space or Mouse1 sends Cross. Escape sends Triangle outside the game's menu
+and Space or Mouse1 sends Cross. In the dungeon field (REA 0.0.0.37) Space sends
+Square, which jumps, and E and Q send L2, which uses the active item; a key whose
+`cross` or `square` action you rebound keeps your binding. Escape sends Triangle outside the game's menu
 navigation mode and Circle while that mode is enabled. The game's
 `CGamePad::MenuModeOn/Off` entry points select that host mode as well as the
 retail stick threshold. In English, Cross confirms and Circle cancels; Japanese

@@ -9,7 +9,7 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
   join on their first button or stick input (stick past ~50%), taking the lowest free slot. Why: an idle paired
   Bluetooth pad grabbed Player 1 and made the pad in hand look dead. P&L: same rule for local co-op.
 - **Keyboard/mouse defaults** (0.0.0.28). Left mouse confirm/attack, right mouse sub-weapon, middle mouse and F guard,
-  jump on L2 / Q (0.0.0.37: not on the item button). Camera zoom reset has no default key. P&L: guard on a mouse button, not a far keyboard key.
+  jump on Square / Space, quick item on L2 / Q or E (0.0.0.37, Rick: jump and item never share a button). Camera zoom reset has no default key. P&L: guard on a mouse button, not a far keyboard key.
 
 ## Audio
 - **Audio standard**: game audio at 1.1x game speed with time-stretch, original pitch and tempo. P&L: game speed and

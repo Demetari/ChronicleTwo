@@ -30,6 +30,29 @@ the rule here in the same change.
   never lowered (40 active per floor; the port places up to 104). Measure
   active against placed before tuning.
 
+- **Storm Omens** (DRAFT names). Each Undervault dive rolls one omen that
+  holds for the whole chain and is named on the status plate. The roll is
+  repeatable: the same stage, entry floor and dive count give the same omen,
+  so a reload cannot reroll it. Each omen trades risk for reward, so no two
+  dives play alike and the player weighs whether to push deeper or bail out.
+
+  | Omen | Monster stats (on top of depth) | Reward (times the Undervault bonus) | Stamina drain | Other |
+  |---|---|---|---|---|
+  | Fair Winds | normal | main-floor rate, no bonus | none | |
+  | Squall | +30% | x1.35 | normal | |
+  | Gold Fever | normal | x1.75 | x2 | |
+  | Mimic Moon | normal | normal | normal | rare chests +15%, King Mimic from depth 5 |
+  | Lightning Storm | +10% | normal | normal | stamina per kill x2, rare +10% |
+  | Fool's Night | +15% | normal | normal | Fool's Coffer on every floor |
+  | Dead Calm | -10% | x0.85 | x0.5 | |
+  | Thunderhead | +50% | x2 | x1.5 | rare +25%, King Mimic from depth 7 |
+
+  Rare-chest chance is 5% per depth plus the omen bonus, capped at 50% plus
+  the bonus and never above 90%. Monster stats never drop below 50%. Without
+  an omen (setting `game.rea_pl_omens` off) the old rules apply: King Mimic
+  from depth 10, Fool's Coffer every second floor. Prototyped on branch
+  `claude/project-thread-25omm5-pl`; not yet proven in a play build.
+
 ## 3. Weapons
 
 - 40 DC1 weapons join the hero's weapon list with their DC1 stats, elements

@@ -205,3 +205,43 @@ TEST(ReaRoguelike, BlessedChestQueuesOnePickOnOpen) {
     ConfigChange(saved);
     ReaRoguelikeResetForTest();
 }
+
+namespace {
+unsigned card_seed = 1;
+int CardRoll(int limit) {
+    card_seed = card_seed * 1103515245u + 12345u;
+    return static_cast<int>((card_seed >> 16) % static_cast<unsigned>(limit));
+}
+} // namespace
+
+TEST(ReaRoguelike, CardsAreDistinctAndNeverPassTheMax) {
+    int have[kReaChoiceCount] = {};
+    for (int i = 0; i < kReaChoiceCount; i++) {
+        have[i] = ReaRoguelikeMaxLevel(static_cast<ReaChoice>(i)) - i % 3;
+    }
+    for (int n = 0; n < 2000; n++) {
+        ReaCard cards[kReaCardCount];
+        ASSERT_EQ(ReaDealCards(cards, have, n % 2 != 0, CardRoll), kReaCardCount);
+        for (int i = 0; i < kReaCardCount; i++) {
+            EXPECT_GE(cards[i].levels, 1);
+            EXPECT_LE(have[cards[i].choice] + cards[i].levels, ReaRoguelikeMaxLevel(static_cast<ReaChoice>(cards[i].choice)));
+            for (int j = 0; j < i; j++) {
+                EXPECT_NE(cards[i].choice, cards[j].choice);
+            }
+        }
+    }
+    for (int i = 0; i < kReaChoiceCount; i++) {
+        have[i] = ReaRoguelikeMaxLevel(static_cast<ReaChoice>(i));
+    }
+    ReaCard cards[kReaCardCount];
+    EXPECT_EQ(ReaDealCards(cards, have, false, CardRoll), 0);
+    have[4]--;
+    EXPECT_EQ(ReaDealCards(cards, have, true, CardRoll), 1);
+    EXPECT_EQ(cards[0].choice, 4);
+    EXPECT_EQ(cards[0].levels, 1);
+    EXPECT_EQ(ReaCardLevels(69, false), 1);
+    EXPECT_EQ(ReaCardLevels(93, false), 2);
+    EXPECT_EQ(ReaCardLevels(94, false), 3);
+    EXPECT_EQ(ReaCardLevels(0, true), 2);
+    EXPECT_EQ(ReaCardLevels(70, true), 3);
+}

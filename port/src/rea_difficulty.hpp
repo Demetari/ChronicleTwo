@@ -64,6 +64,10 @@ bool ReaJump();
 // button, and the active-item button (c01/c02 scripts' button 51, item map events, Max's camera) that is the other
 // of Square and L2. game.rea_jump_on_square off swaps them; with game.rea_jump off, items stay on Square.
 int ReaJumpButton();
+// 0.0.0.37 blessed chests glow gold: lights a blessed box's draw (CTreasureBox::Draw seam) and returns true, with the
+// ambient light to put back afterwards in ambient.
+class CTreasureBox;
+bool ReaChestGlowStart(const CTreasureBox *box, float *ambient);
 int ReaItemButton();
 // Points PAD_BTN_ACTION_SQUARE at ReaItemButton() in the dungeon field and back at Square anywhere else (town,
 // georama, taking a photo). Call before PadCtrl.Update.

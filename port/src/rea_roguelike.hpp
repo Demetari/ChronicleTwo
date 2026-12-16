@@ -18,6 +18,17 @@ void ReaRoguelikePad();
 void ReaRoguelikeDraw();
 bool ReaRoguelikeMenuOpen();
 
+// 0.0.0.37 upgrade cards (game.rea_pick_cards): a pick offers three different random upgrades instead of the whole
+// list. Common +1 level 70%, Rare +2 24%, Epic +3 6%; from a blessed chest Rare 70%, Epic 30%. One reroll a pick.
+constexpr int kReaCardCount = 3;
+struct ReaCard {
+    int choice;
+    int levels;
+};
+// Pure: roll(n) gives 0..n-1. ReaDealCards returns the cards dealt, fewer than three once most upgrades are maxed.
+int ReaCardLevels(int roll_0_99, bool from_blessed);
+int ReaDealCards(ReaCard *out, const int *have, bool from_blessed, int (*roll)(int));
+
 // 0.0.0.35a: the Character menu's evolution list (Triangle). Banked = saved "Decide later" points; SpendBanked
 // queues one for the pick screen, which opens back on the floor.
 int         ReaRoguelikeBanked();

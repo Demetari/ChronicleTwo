@@ -23,7 +23,8 @@ Lane: **PC port**. The PS2 ISO mod has no matching build: surround and the fish 
   - **Move Speed**: +3% run speed per level (20 levels; rea-mods allowed 40, which is +120%).
   - **Jump**: +5% jump height per level (10 levels).
   The pick screen now scrolls (8 rows shown) and number keys 1-8 pick the row at that place. The Character menu list (Triangle / Y) shows all 13.
-- **Blessed chests** (`game.rea_blessed_chests`, on; needs the roguelike system): about 1 in 4 floor chests is blessed (never mimics, the Map or the Magic Crystal). Opening one still gives its loot and also opens the pick screen ("Blessed chest! Choose an upgrade."). A blessed chest looks the same as any other chest for now.
+- **Blessed chests** (`game.rea_blessed_chests`, on; needs the roguelike system): about 1 in 4 floor chests is blessed (never mimics, the Map or the Magic Crystal). Opening one still gives its loot and also opens the pick screen ("Blessed chest! Choose an upgrade."). Blessed chests glow gold, and each floor starts with a note saying how many it has.
+- **Upgrade cards** (`game.rea_pick_cards`, on): a level-up now offers 3 random upgrades instead of the whole list, so every run builds differently. Common is +1 level (70%), Rare +2 (24%) and Epic +3 (6%). Blessed chests give only Rare (70%) or Epic (30%). You get one reroll a pick, and "Decide later" keeps the same cards. Upgrades you already own come up a little more often. Off brings back the full list, +1 level a pick.
 
 ## QA fixes from Rick's first playtest
 - **Jump is Square (Space on keyboard), and items moved to L2 (Q or E)** in dungeons. Before, one Square press could jump and eat a bread at the same time. Space still confirms in menus, and towns are unchanged. To swap the two buttons: PC SETTINGS > "Jump / item buttons" (`game.rea_jump_on_square`). L2 no longer swings the camera behind Max in dungeons; Cross still does.

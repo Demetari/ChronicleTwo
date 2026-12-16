@@ -195,6 +195,8 @@ REA_DIFFICULTY_SEAMS = {
     ],
     "dng_event.cpp": [
         ("    AutoMapGen.UpdateNaviMap(pos, 4);", "    AutoMapGen.UpdateNaviMap(pos, ReaNaviDepth(4));"),
+        ("            this->model->DrawDirect();",
+         "            { sceVu0FVECTOR rea_light; const bool rea_glow = ReaChestGlowStart(this, rea_light); this->model->DrawDirect(); if (rea_glow) { mgSetAmbient(rea_light); } }"),
     ],
     "monster.cpp": [
         ("        prim = ColPrimMan.CheckHit(i + MONSTER_ACTIVE_MAX);",

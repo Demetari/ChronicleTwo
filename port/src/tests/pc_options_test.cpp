@@ -97,6 +97,7 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.rea_auto_equip",
         "game.rea_lost_rescue",
         "game.rea_relocator",
+        "game.rea_pick_cards",
         "game.rea_blessed_chests",
         "game.rea_wide_view",
         "game.rea_jump_on_square",

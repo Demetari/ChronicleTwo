@@ -1668,7 +1668,7 @@ void CPullItem::IsGet(float *player_pos) {
     }
 
 #ifdef CHRONICLETWO_MOD
-    // Mod (wider pickup): drops come to the player from twice as far, as Grokbot's "pickup 60" did.
+    // Mod (wider pickup): drops come to the player from twice as far.
     if (mgDistVector(player_pos, pos) < 40.0f * get_range) {
 #else
     if (mgDistVector(player_pos, pos) < 20.0f * get_range) {

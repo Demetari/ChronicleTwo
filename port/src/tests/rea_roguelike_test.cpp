@@ -26,14 +26,14 @@ TEST(ReaRoguelike, AttackRangeStacksToDoubleAtTwenty) {
     ReaRoguelikeResetForTest();
     EXPECT_NEAR(ReaRoguelikeFalloffScale(), 1.0f, 1e-5f);
     EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::AttackRange)),
-              "Attack Range Lv 1: +5% projectile range, falloff 10% further");
+              "Attack Range Lv 1: +5% range, falloff 10% further");
     EXPECT_NEAR(ReaRoguelikeFalloffScale(), 1.1f, 1e-5f);
     for (int i = 1; i < 19; i++) {
         ReaRoguelikePick(ReaChoice::AttackRange);
     }
     EXPECT_NEAR(ReaRoguelikeFalloffScale(), 2.9f, 1e-5f);
     EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::AttackRange)),
-              "Attack Range Lv 20: +100% projectile range, no distance falloff (MAX)");
+              "Attack Range Lv 20: +100% range, no falloff (MAX)");
     EXPECT_GE(ReaRoguelikeFalloffScale(), kReaNoFalloffScale);
     EXPECT_EQ(std::string(ReaRoguelikePick(ReaChoice::AttackRange)), "");
     EXPECT_NEAR(ReaRoguelikeRangeScale(), 2.0f, 1e-5f);

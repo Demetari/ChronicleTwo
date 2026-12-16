@@ -163,12 +163,16 @@ std::string EffectText(int choice, int level) {
         std::snprintf(text, sizeof text, "-%d%% throw delay", pct);
     } else if (choice == static_cast<int>(ReaChoice::AttackRange)) {
         if (level >= kChoices[choice].max_level) {
-            std::snprintf(text, sizeof text, "+%d%% projectile range, no distance falloff", pct);
+            std::snprintf(text, sizeof text, "+%d%% range, no falloff", pct);
         } else {
-            std::snprintf(text, sizeof text, "+%d%% projectile range, falloff %d%% further", pct, level * 10);
+            std::snprintf(text, sizeof text, "+%d%% range, falloff %d%% further", pct, level * 10);
         }
     } else if (choice == static_cast<int>(ReaChoice::StackSize)) {
-        std::snprintf(text, sizeof text, "+%d item stack cap (max %d)", level <= 0 ? 0 : 25 + 10 * (level - 1), kReaStackCeiling);
+        if (level >= kChoices[choice].max_level) {
+            std::snprintf(text, sizeof text, "stacks up to %d", kReaStackCeiling);
+        } else {
+            std::snprintf(text, sizeof text, "+%d stack cap (max %d)", level <= 0 ? 0 : 25 + 10 * (level - 1), kReaStackCeiling);
+        }
     } else if (choice == static_cast<int>(ReaChoice::Stealth)) {
         std::snprintf(text, sizeof text, "-%d%% monster aggro range", pct);
     } else if (choice == static_cast<int>(ReaChoice::LimitBreak)) {
@@ -188,7 +192,7 @@ std::string EffectText(int choice, int level) {
     } else if (choice == static_cast<int>(ReaChoice::Jump)) {
         std::snprintf(text, sizeof text, "+%d%% jump height", pct);
     } else if (choice == static_cast<int>(ReaChoice::Bloodlust)) {
-        std::snprintf(text, sizeof text, "+%d%% per kill", pct);
+        std::snprintf(text, sizeof text, "+%d%% dmg/kill", pct);
     } else if (choice == static_cast<int>(ReaChoice::Vampire)) {
         std::snprintf(text, sizeof text, "+%d HP a kill", pct);
     } else {

@@ -2,6 +2,7 @@
 // clang-format off
 // Load JSON before legacy game headers define conflicting macros.
 #include "platform/native_config.hpp"
+#include "platform/config.hpp"
 #include "log/game_output.hpp"
 // clang-format on
 
@@ -221,6 +222,12 @@ static char MenuSpiTextureName[0x20];
 MENU_COMMAND_ANALYZE_INFO MenuCommandAnalyzeInfo;
 
 int GetRandI(int range) {
+    // game.fair_rolls: retail's rand() is an LCG whose low bits repeat (bit 0 alternates, bits 0-1 cycle every
+    // four calls), so rand() % 4 just counts. Bits 16-30 are well mixed. One rand() call either way, so the
+    // sequence the rest of the game draws is the same.
+    if (ConfigGet().fair_rolls) {
+        return (rand() >> 16) % range;
+    }
     return rand() % range;
 }
 

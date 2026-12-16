@@ -851,6 +851,13 @@ namespace dc2::dungeon {
  * Loads a complete native treasure table and publishes only its initialized entries.
  */
 bool LoadTreasureBoxInfo(TRESURE_BOX_FLOOR_INFO &table, std::string_view path);
+
+/**
+ * game.deeper_loot: adds the groups of the next floor that lists any to this floor's, so its chests can hold that
+ * floor's treasure as well. Groups the floor already lists are not repeated, and at most 64 are kept, as the loader
+ * keeps. A floor with no groups of its own is left alone.
+ */
+void AddNextFloorTreasureGroups(TRESURE_BOX_FLOOR_INFO *info, u32 floor);
 } // namespace dc2::dungeon
 
 /**

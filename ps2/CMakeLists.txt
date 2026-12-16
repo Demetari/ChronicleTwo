@@ -85,6 +85,13 @@ set(UNIT_CC_FLAGS_mg_texture -O2,p)
 set(UNIT_CC_FLAGS_password -O0)
 set(UNIT_CC_FLAGS_scriptinterpreter -inline off)
 
+# The mod build (`./run.sh ps2-pal-mod`) compiles the `#ifdef CHRONICLETWO_MOD`
+# changes into the game; see MODS.md. It no longer matches retail.
+option(CHRONICLETWO_MOD "Compile the mod changes into the PS2 game" OFF)
+if(CHRONICLETWO_MOD)
+    list(APPEND CC_FLAGS -DCHRONICLETWO_MOD)
+endif()
+
 # The compiler flags, for the diffing and decompiling tools.
 string(JOIN " " CC_FLAGS_TEXT ${CC_FLAGS})
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/compiler_flags.txt

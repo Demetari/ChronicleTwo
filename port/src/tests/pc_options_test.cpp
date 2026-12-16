@@ -68,6 +68,9 @@ TEST(PcOptions, RequestedSettingsHaveUniqueRowsAndRoundTripTheirEdits) {
         "game.transformation_stats",
         "game.transformation_exp",
         "game.shared_badge_exp",
+        "game.lucky_chests",
+        "game.deeper_loot",
+        "game.fair_rolls",
     };
     std::set<std::string> actual;
     for (const auto &page : options::Pages()) {
@@ -100,10 +103,10 @@ TEST(PcOptions, GamePageHoldsTheMonsterTransformationSettingsBeforeDebugMode) {
     for (const auto &row : game->rows) {
         keys.push_back(row.key);
     }
-    ASSERT_GE(keys.size(), 5u);
-    const std::vector<std::string> tail(keys.end() - 5, keys.end());
-    EXPECT_EQ(tail, (std::vector<std::string>{"game.more_monsters", "game.transformation_stats", "game.transformation_exp", "game.shared_badge_exp", "game.debug_mode"}));
-    for (std::size_t i = keys.size() - 4; i < keys.size() - 1; ++i) {
+    ASSERT_GE(keys.size(), 8u);
+    const std::vector<std::string> tail(keys.end() - 8, keys.end());
+    EXPECT_EQ(tail, (std::vector<std::string>{"game.more_monsters", "game.transformation_stats", "game.transformation_exp", "game.shared_badge_exp", "game.debug_mode", "game.lucky_chests", "game.deeper_loot", "game.fair_rolls"}));
+    for (std::size_t i = keys.size() - 7; i < keys.size() - 4; ++i) {
         const auto &row = game->rows[i];
         Config      config;
         EXPECT_EQ(row.value(config), "Off") << row.key;

@@ -600,6 +600,11 @@ void CGamePad::KeyLock2(int lock) {
 }
 
 void CGamePad::DebugKeyLock(int lock) {
+#ifdef CHRONICLETWO_MOD
+    // Mod: the second controller is never locked, so its retail debug keys
+    // (Circle toggles DebugFlag, L1 the performance meter) reach the game.
+    lock = 0;
+#endif
     debug_key_lock = lock;
     KeyLock2(lock);
 }

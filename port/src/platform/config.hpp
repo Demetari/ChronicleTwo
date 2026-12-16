@@ -64,6 +64,9 @@ struct Config : HostSettings {
     bool         transformation_stats = false; /**< Raises badge base attack to at least 33, grows it faster and applies Monica's defence when higher. */
     bool         transformation_exp = false;   /**< Doubles absorption earned by the active transformation badge. */
     bool         shared_badge_exp = false;     /**< Shares a quarter of Monica's absorption with other unlocked badges. */
+    bool         lucky_chests = false;         /**< One dungeon chest in ten holds two items instead of one in 33. */
+    bool         deeper_loot = false;          /**< A floor's chests also draw from the next floor's treasure groups. */
+    bool         fair_rolls = false;           /**< GetRandI uses rand()'s well-mixed high bits instead of its repeating low bits. */
     ConfigAspect aspect = ConfigAspect::Auto;
     float        ui_scale = 1.0f;
     bool         font_sharp = true;

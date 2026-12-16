@@ -66,7 +66,7 @@ int Now() { return mgPortFrameCount() + streak_offset; }
 
 namespace {
 constexpr int kToastFrames = 300;
-constexpr int kPickGuardFrames = 30; // a fresh pick screen takes no pick until Cross rests this long: it may still be opening the chest
+constexpr int kPickGuardFrames = 15; // 0.5 s at the 30 Hz game rate; a fresh pick screen takes no pick until Cross rests this long: it may still be opening the chest
 
 int  levels[kChoiceCount] = {};
 int  banked = 0; // 0.0.0.28: level-up points put off with "Decide later"
@@ -188,7 +188,7 @@ std::string EffectText(int choice, int level) {
     } else if (choice == static_cast<int>(ReaChoice::Jump)) {
         std::snprintf(text, sizeof text, "+%d%% jump height", pct);
     } else if (choice == static_cast<int>(ReaChoice::Bloodlust)) {
-        std::snprintf(text, sizeof text, "+%d%% damage per kill streak (up to %d kills)", pct, kReaStreakMax);
+        std::snprintf(text, sizeof text, "+%d%% dmg per streak kill", pct);
     } else if (choice == static_cast<int>(ReaChoice::Vampire)) {
         std::snprintf(text, sizeof text, "heal %d HP per kill", pct);
     } else {
@@ -849,7 +849,7 @@ void ReaOnMonsterKilled(int attacker) {
     const int bloodlust = levels[static_cast<int>(ReaChoice::Bloodlust)];
     if (bloodlust > 0 && streak >= 2) {
         toast_plain = true;
-        toast_until = now - streak_offset + 90;
+        toast_until = now - streak_offset + 45; // 1.5 s at 30 Hz
         std::snprintf(toast, sizeof toast, "Streak x%d: +%d%% damage", streak, bloodlust * streak);
     }
     const int vampire = levels[static_cast<int>(ReaChoice::Vampire)];

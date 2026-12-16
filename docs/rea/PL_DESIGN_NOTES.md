@@ -41,5 +41,5 @@ Format: what it does, why, the tuned numbers, and what playtesting said (if anyt
 - **Back floors** (0.0.0.30-0.0.0.35a): a chain of deeper bonus floors reached by dropping off ledges. +10% monster HP
   and attack per depth, deeper loot tables, a jester (2-item) chest every second depth, a mimic boss at depth 10,
   and a Stamina timer (100 to 0 over 4 minutes, +10 a kill, 2% HP a second at 0, never below 1 HP).
-- **Respawn waves** (0.0.0.23): one wave every 30 s, at most 80 a floor, 40 live, 800 units from the player, drawn
+- **Respawn waves** (0.0.0.23): one wave about every minute (coded as 30 s at 60 Hz, but game logic ticks at 30 Hz; QA kept the slower pace once every monster stayed awake), at most 80 a floor, 40 live, 800 units from the player, drawn
   from other dungeons' monster pools and shown blue on the minimap.

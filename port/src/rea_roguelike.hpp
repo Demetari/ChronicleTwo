@@ -15,7 +15,7 @@ enum class ReaChoice {
 // 0.0.0.38 kill picks. ReaOnMonsterKilled runs once when a player hit (attacker 0 or 1) takes a monster's life to 0
 // (CMonsterMan::CheckDamage seam). Bloodlust: a kill within kReaStreakFrames of the last one adds a streak stack
 // (max kReaStreakMax); each stack adds level% damage, so Lv 10 at 10 stacks is x2. Vampire: each kill heals level HP.
-constexpr int kReaStreakFrames = 240; // 4 s at 60 Hz
+constexpr int kReaStreakFrames = 120; // 4 s: mgPortFrameCount advances at the 30 Hz game rate (QA: 240 lasted 8 s)
 constexpr int kReaStreakMax = 10;
 void  ReaOnMonsterKilled(int attacker);
 float ReaStreakScaleFor(int level, int stacks);

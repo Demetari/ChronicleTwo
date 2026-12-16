@@ -424,6 +424,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "game.rea_pl_dodge") {
         return ReadBool(value, config.rea_pl_dodge);
     }
+    if (name == "game.rea_pl_omens") {
+        return ReadBool(value, config.rea_pl_omens);
+    }
     if (name == "game.rea_backfloor_pit") {
         return ReadBool(value, config.rea_backfloor_pit);
     }
@@ -775,6 +778,7 @@ Config ConfigParse(std::string_view text) {
         config.rea_pl_death_escape = d.rea_pl_death_escape;
         config.rea_pl_jester_boost = d.rea_pl_jester_boost;
         config.rea_pl_dodge = d.rea_pl_dodge;
+        config.rea_pl_omens = d.rea_pl_omens;
         config.more_monsters = d.more_monsters;
         config.monster_cap = d.monster_cap;
         config.monster_clip_scale = d.monster_clip_scale;
@@ -872,6 +876,7 @@ std::string ConfigSerialize(const Config &config) {
     root["game"]["rea_pl_death_escape"] = config.rea_pl_death_escape;
     root["game"]["rea_pl_jester_boost"] = config.rea_pl_jester_boost;
     root["game"]["rea_pl_dodge"] = config.rea_pl_dodge;
+    root["game"]["rea_pl_omens"] = config.rea_pl_omens;
     root["game"]["rea_roguelike"] = config.rea_roguelike;
     root["game"]["rea_aggro_scale"] = Shortest(config.rea_aggro_scale);
     root["game"]["more_monsters"] = config.more_monsters;

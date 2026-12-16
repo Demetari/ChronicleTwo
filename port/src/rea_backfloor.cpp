@@ -2,6 +2,7 @@
 #include "common.h"
 
 #include "rea_backfloor.hpp"
+#include "rea_pl_omen.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,7 @@ int            g_last_item = -1;
 int            g_last_num = 0;
 ReaFallTracker g_fall;
 int            g_clears[kReaBackFloorDungeons] = {};
+int            g_omen = -1; // PL Storm Omen of the current dive (rea_pl_omen.hpp)
 int            g_ledger_money = -1; // -1: no ledger
 ReaItemCounts  g_ledger_items;
 bool           g_dead = false;
@@ -150,11 +152,23 @@ void Reached(int stage) {
     }
 }
 
+bool OmensOn() { return ReaMod(&Config::rea_pl_omens); }
+
+const ReaPlOmen &Omen() { return ReaPlOmenAt(g_depth > 0 ? g_omen : -1); }
+
+void RollOmen(int stage, int origin, int dive) {
+    g_omen = OmensOn() ? ReaPlOmenRoll(stage, origin, dive) : -1;
+    if (g_omen >= 0) {
+        CT_LOG_INFO(Dungeon, "pl: storm omen {} for the dive under floor {} of stage {}", ReaPlOmenAt(g_omen).name, origin, stage);
+    }
+}
+
 void Begin(int stage, int floor) {
     if (g_depth == 0) {
         g_origin_floor = floor;
         g_stage = stage;
         g_stamina = kReaStaminaMax;
+        RollOmen(stage, floor, ReaBackFloorClears(stage));
         StartLedger();
     }
     g_pending = true;
@@ -298,7 +312,7 @@ void SetupFloor(int stage, int floor, const float *player) {
             g_key_chest = g_chests.front();
         }
     }
-    if (ReaBackFloorMimicBossDue(g_depth)) {
+    if (ReaPlOmenMimicDue(Omen(), g_depth)) {
         const auto [small_id, king_id] = ReaBackFloorMimicIds(stage);
         (void)small_id;
         float at[4];
@@ -349,10 +363,10 @@ void StaminaTick() {
     }
     const int live = LiveMonsters();
     if (g_stamina_kills_seen >= 0 && live < g_stamina_kills_seen) {
-        g_stamina = std::min(kReaStaminaMax, g_stamina + kReaStaminaPerKill * (g_stamina_kills_seen - live));
+        g_stamina = std::min(kReaStaminaMax, g_stamina + ReaPlOmenPerKill(Omen(), kReaStaminaPerKill) * (g_stamina_kills_seen - live));
     }
     g_stamina_kills_seen = live;
-    g_stamina = ReaBackFloorStaminaStep(g_stamina);
+    g_stamina = std::max(0.0f, g_stamina - ReaPlOmenDrainPerFrame(Omen(), kReaStaminaMax / kReaStaminaFrames));
     if (g_stamina <= 0.0f && g_frames % 60 == 0) {
         if (CBattleCharaInfo *info = GetBattleCharaInfo(); info != nullptr && info->GetNowHp_i() > 1) {
             info->AddHp_Point(-std::max(1.0f, info->GetMaxHp_i() * 0.02f), 1.0f);
@@ -390,7 +404,7 @@ bool ReaBackFloorFallStep(ReaFallTracker &t, float y) {
     return false;
 }
 
-float ReaBackFloorRewardScale() { return ReaBackFloorDepth() > 0 ? kReaBackFloorRewardScale : 1.0f; }
+float ReaBackFloorRewardScale() { return ReaBackFloorDepth() > 0 ? ReaPlOmenReward(Omen(), kReaBackFloorRewardScale) : 1.0f; }
 
 ReaItemCounts ReaBackFloorDeathLoss(const ReaItemCounts &start, const ReaItemCounts &now) {
     ReaItemCounts loss;
@@ -460,6 +474,9 @@ void ReaBackFloorImportProgress(const ReaBackFloorSave *save) {
     if (save != nullptr) {
         g_opened.insert(save->opened.begin(), save->opened.end());
     }
+    if (g_depth > 0) {
+        RollOmen(g_stage, g_origin_floor, std::max(0, ReaBackFloorClears(g_stage) - g_depth)); // same omen after a load
+    }
 }
 
 void ReaBackFloorRestoreLedger(int money, const ReaItemCounts &items) {
@@ -487,8 +504,8 @@ std::string ReaBackFloorHudText(int depth) {
     return std::format("Back Floor {}", std::min(depth, kReaBackFloorDepthMax));
 }
 
-bool ReaBackFloorWantsJester(int depth, bool already_placed, int flags, int item0) {
-    return depth > 0 && depth % kReaBackFloorJesterEvery == 0 && !already_placed && (flags & 1) == 0 &&
+bool ReaBackFloorWantsJester(int depth, bool already_placed, int flags, int item0, int every) {
+    return depth > 0 && every > 0 && depth % every == 0 && !already_placed && (flags & 1) == 0 &&
            (flags & kReaChestMimic) == 0 && (flags & kReaChestTwoItems) == 0 && item0 > 0;
 }
 
@@ -500,7 +517,7 @@ void ReaBackFloorAdjustChest(int &flags, int item0, int num0, int &item1, int &n
     if (depth <= 0) {
         return;
     }
-    if (ReaBackFloorWantsJester(depth, g_jester_done, flags, item0)) {
+    if (ReaBackFloorWantsJester(depth, g_jester_done, flags, item0, Omen().jester_every)) {
         // The second item is the previous ordinary chest's roll on this floor, or a second of the first.
         item1 = g_last_item > 0 ? g_last_item : item0;
         num1 = g_last_item > 0 ? std::max(1, g_last_num) : std::max(1, num0);
@@ -528,10 +545,13 @@ std::pair<int, int> ReaBackFloorMimicIds(int stage) {
 
 float ReaBackFloorStaminaStep(float stamina) { return std::max(0.0f, stamina - kReaStaminaMax / kReaStaminaFrames); }
 
-std::string ReaBackFloorStatusText(int depth, float stamina, bool key) {
+std::string ReaBackFloorStatusText(int depth, float stamina, bool key, const char *omen) {
     std::string text = ReaBackFloorHudText(depth);
     if (depth > 0) {
         text += std::format("   Stamina {}", static_cast<int>(std::ceil(stamina)));
+        if (omen != nullptr && omen[0] != '\0') {
+            text += std::format("   {}", omen);
+        }
     }
     if (key) {
         text += text.empty() ? "Back Floor Key" : "   Key";
@@ -586,11 +606,18 @@ void ReaBackFloorRestore(int depth, int origin, int stage) {
     g_origin_floor = origin;
     g_stage = stage;
     g_restored = true;
+    RollOmen(stage, origin, std::max(0, ReaBackFloorClears(stage) - g_depth));
     StartLedger(); // replaced by the save's own ledger in memcard.cpp when it has one
     CT_LOG_INFO(Dungeon, "rea: restored back floor {} (stage {}, origin floor {})", g_depth, g_stage, g_origin_floor);
 }
 
 void ReaBackFloorTestBegin(int stage, int floor) { Begin(stage, floor); }
+
+int  ReaBackFloorStatPercentNow() { return ReaPlOmenStatPercent(Omen(), ReaBackFloorDepth()); }
+int  ReaBackFloorRareChanceNow() { return ReaPlOmenRareChance(Omen(), ReaBackFloorDepth()); }
+bool ReaBackFloorMimicBossDueNow() { return ReaPlOmenMimicDue(Omen(), ReaBackFloorDepth()); }
+int  ReaBackFloorOmen() { return ReaBackFloorDepth() > 0 ? g_omen : -1; }
+void ReaBackFloorTestSetOmen(int omen) { g_omen = omen; }
 
 void ReaBackFloorFloorLoaded() { g_fall = {}; }
 
@@ -723,7 +750,7 @@ void ReaBackFloorDrawHud() {
         return;
     }
     const int depth = ReaBackFloorDepth();
-    if (const std::string text = ReaBackFloorStatusText(depth, g_stamina, g_key); !text.empty()) {
+    if (const std::string text = ReaBackFloorStatusText(depth, g_stamina, g_key, Omen().name); !text.empty()) {
         // Retail look: the menus' dark fill box under the menu font in the gold the floor lists use.
         DrawPlate(text, 4, 0x80, 0x68, 0x28, true);
     }

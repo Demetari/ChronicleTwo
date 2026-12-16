@@ -117,7 +117,7 @@ PORT_OVERRIDE void LoadMonsterFile() {
         }
     }
     // 0.0.0.33: the depth 10+ mimic boss and its brood.
-    if (ReaBackFloorMimicBossDue(ReaBackFloorDepth())) {
+    if (ReaBackFloorMimicBossDueNow()) {
         const auto [small_id, king_id] = ReaBackFloorMimicIds(DngSaveDataDungeon->stage_id);
         for (const int id : {small_id, king_id}) {
             if (ActiveMonster->SearchBaseIndex(id) < 0) {
@@ -401,7 +401,7 @@ PORT_OVERRIDE TRESURE_BOX_ITEM *PickupRandomItem(TRESURE_BOX_FLOOR_INFO *table, 
         want_higher = 0;
         value = -value;
     }
-    if (want_higher && iRand(100) < ReaBackFloorRareChance(ReaBackFloorDepth())) {
+    if (want_higher && iRand(100) < ReaBackFloorRareChanceNow()) {
         value = table->rank_max;
     }
     if (table->rank_max < value) {

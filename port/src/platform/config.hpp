@@ -167,6 +167,9 @@ struct Config : HostSettings {
     // game.rea_pl_dodge: PL-0.0.0.19: R1+Square (the REA backflip) becomes a directional evade: with the left stick pushed
     // Plunder turns away and flips toward the stick (stock backflip when locked on or the stick is idle), with i-frames.
     bool rea_pl_dodge = true;
+    // game.rea_pl_omens: PL: every back-floor dive rolls a Storm Omen, a named risk/reward twist for the whole dive
+    // (monster strength, haul, stamina clock, rare finds, King Mimic depth, jester chests). Off: the REA 0.0.0.33 rules.
+    bool rea_pl_omens = true;
     // game.rea_roguelike: REA mod (PC port) 0.0.0.32: the one switch for the roguelike system: the level-up pick menu, the Character menu evolution list (Triangle / Y) and every pick's effect (Throw Speed, Attack Range, Attack Power, Stealth, Stack Size, Limit Break, Engineering; 0.0.0.37 adds the blessings Max HP, Defense, Lock-On, Pickup, Move Speed, Jump). Off: none of it.
     bool rea_roguelike = true;
     // game.rea_aggro_scale: REA mod (PC port) 0.0.0.32: monsters' sight/aggro distance multiplier (1.0 retail, 2.5 default). Applied to the distance monster scripts read through GET_TARGET_DIST.

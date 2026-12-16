@@ -1755,6 +1755,16 @@ void AutoSetTreasureBox() {
                     roll = iRand(100);
                     int kind = 0x40;
 
+#ifdef CHRONICLETWO_MOD
+                    // Mod (lucky chests): 10 chests in 100 hold two items rather than 3; kind 0x200 keeps its 2.
+                    if (roll > 87) {
+                        kind = 0x200;
+                    }
+
+                    if (roll > 89) {
+                        kind = 0x80;
+                    }
+#else
                     if (roll > 94) {
                         kind = 0x200;
                     }
@@ -1762,6 +1772,7 @@ void AutoSetTreasureBox() {
                     if (roll > 96) {
                         kind = 0x80;
                     }
+#endif
 
                     flags |= kind;
 

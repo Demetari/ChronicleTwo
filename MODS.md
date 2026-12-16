@@ -9,8 +9,8 @@ builds into `build/pal-mod`, masters `Dark Chronicle (PAL Build).iso` there with
 the modded executable, and boots it in PCSX2. The same ISO runs on a real PS2
 (burned, or through OPL).
 
-The PC port already has these debug controls behind `game.debug_mode`
-(docs/DEBUG.md); the mods here are for the PS2 build.
+The PC port already has the debug controls behind `game.debug_mode`
+(docs/DEBUG.md). Its versions of the gameplay mods are options, listed at the end.
 
 ## Rules for a mod change
 
@@ -25,4 +25,15 @@ The PC port already has these debug controls behind `game.debug_mode`
 
 | Mod | Where | Effect |
 | --- | --- | --- |
+| Lucky chests | `AutoSetTreasureBox` (`ps2/src/dng_event.cpp`) | 10 dungeon chests in 100 hold two items, rather than 3. Same size: only two compare constants change. |
 | Debug controller unlocked | `CGamePad::DebugKeyLock` (`ps2/src/gamepad.cpp`) | Controller 2 is never locked. In retail its Circle button toggles `DebugFlag`, and L1 the performance meter. With `DebugFlag` on, pressing the right stick (R3) on controller 1 opens the dungeon debug menu (enemy loader, event runner, debug camera). |
+
+## PC port
+
+The PC port takes the same ideas as options on **PC SETTINGS** > **Game**, all
+off by default, so they can be switched without a rebuild:
+
+| Option | Key | Effect |
+| --- | --- | --- |
+| Lucky chests | `game.lucky_chests` | As the PS2 mod above. |
+| Deeper loot | `game.deeper_loot` | A floor's chests also draw from the next floor's treasure groups, so every floor can turn up something from further down. PC only, because on the PS2 it would grow `dng_event`. |

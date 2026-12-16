@@ -172,6 +172,47 @@ TEST_F(NativeDungeon, TreasureTablesStayInsideTheirLimits) {
     EXPECT_EQ(table->floor[1].group_id[1], 13);
 }
 
+TEST(NativeDungeonDeeperLoot, AddsTheNextListedFloorsGroupsOnce) {
+    auto table = std::make_unique<TRESURE_BOX_FLOOR_INFO>();
+    table->floor[1].group_num = 2;
+    table->floor[1].group_id[0] = 12;
+    table->floor[1].group_id[1] = 13;
+    table->floor[3].group_num = 3;
+    table->floor[3].group_id[0] = 13;
+    table->floor[3].group_id[1] = 24;
+    table->floor[3].group_id[2] = 63;
+    table->floor[5].group_num = 1;
+    table->floor[5].group_id[0] = 44;
+
+    dc2::dungeon::AddNextFloorTreasureGroups(table.get(), 1);
+    ASSERT_EQ(table->floor[1].group_num, 4);
+    EXPECT_EQ(table->floor[1].group_id[2], 24);
+    EXPECT_EQ(table->floor[1].group_id[3], 63);
+    EXPECT_EQ(table->floor[3].group_num, 3);
+
+    dc2::dungeon::AddNextFloorTreasureGroups(table.get(), 5);
+    EXPECT_EQ(table->floor[5].group_num, 1);
+    dc2::dungeon::AddNextFloorTreasureGroups(table.get(), 2);
+    EXPECT_EQ(table->floor[2].group_num, 0);
+    dc2::dungeon::AddNextFloorTreasureGroups(table.get(), 500);
+}
+
+TEST(NativeDungeonDeeperLoot, KeepsAtMostSixtyFourGroups) {
+    auto table = std::make_unique<TRESURE_BOX_FLOOR_INFO>();
+    table->floor[1].group_num = 63;
+    for (int i = 0; i < 63; ++i) {
+        table->floor[1].group_id[i] = i;
+    }
+    table->floor[2].group_num = 3;
+    table->floor[2].group_id[0] = 100;
+    table->floor[2].group_id[1] = 101;
+    table->floor[2].group_id[2] = 102;
+
+    dc2::dungeon::AddNextFloorTreasureGroups(table.get(), 1);
+    EXPECT_EQ(table->floor[1].group_num, 64);
+    EXPECT_EQ(table->floor[1].group_id[63], 100);
+}
+
 TEST_F(NativeDungeon, MonsterFloorsFillOnlyTheCurrentFloor) {
     Json many = Json::array();
     for (int i = 0; i < 40; ++i) {

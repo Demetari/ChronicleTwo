@@ -1,5 +1,6 @@
 // clang-format off
 #include "platform/native_config.hpp"
+#include "platform/config.hpp"
 #include "memory/tracked_copy.hpp"
 #include "log/game_output.hpp"
 // clang-format on
@@ -1551,6 +1552,32 @@ void AutoSetTreasureBox(int id, float *position, float power) {
     DngMainScene->battle_area.treasure_box->PutTreasureBox(-1, position, power, 0x41, id, 1, -1, 0);
 }
 
+void dc2::dungeon::AddNextFloorTreasureGroups(TRESURE_BOX_FLOOR_INFO *info, u32 floor) {
+    constexpr int kFloors = static_cast<int>(sizeof(info->floor) / sizeof(info->floor[0]));
+    constexpr int kGroups = static_cast<int>(sizeof(info->floor[0].group_id) / sizeof(info->floor[0].group_id[0]));
+    if (floor >= static_cast<u32>(kFloors) || info->floor[floor].group_num <= 0) {
+        return;
+    }
+    TRESURE_BOX_FLOOR &here = info->floor[floor];
+    for (int next = static_cast<int>(floor) + 1; next < kFloors; ++next) {
+        const TRESURE_BOX_FLOOR &deeper = info->floor[next];
+        if (deeper.group_num <= 0) {
+            continue;
+        }
+        for (int i = 0; i < deeper.group_num && i < kGroups && here.group_num < kGroups; ++i) {
+            const s32 id = deeper.group_id[i];
+            bool      listed = false;
+            for (int j = 0; j < here.group_num; ++j) {
+                listed = listed || here.group_id[j] == id;
+            }
+            if (!listed) {
+                here.group_id[here.group_num++] = id;
+            }
+        }
+        return;
+    }
+}
+
 void AutoSetTreasureBox() {
     DNG_BATTLE_AREA     *area = &DngMainScene->battle_area;
     CTreasureBoxManager *manager = DngMainScene->battle_area.treasure_box;
@@ -1571,6 +1598,9 @@ void AutoSetTreasureBox() {
     auto      *info = table.get();
     if (!dc2::dungeon::LoadTreasureBoxInfo(*info, path)) {
         return;
+    }
+    if (ConfigGet().deeper_loot) {
+        dc2::dungeon::AddNextFloorTreasureGroups(info, floor);
     }
     PickupRandomItemCheckMax(info, floor);
 
@@ -1624,11 +1654,14 @@ void AutoSetTreasureBox() {
                     roll = iRand(100);
                     int kind = 0x40;
 
-                    if (roll > 94) {
+                    // game.lucky_chests: 10 chests in 100 hold two items rather than 3; kind 0x200 keeps its 2 in 100.
+                    const bool lucky = ConfigGet().lucky_chests;
+
+                    if (roll > (lucky ? 87 : 94)) {
                         kind = 0x200;
                     }
 
-                    if (roll > 96) {
+                    if (roll > (lucky ? 89 : 96)) {
                         kind = 0x80;
                     }
 

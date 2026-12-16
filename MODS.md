@@ -28,6 +28,7 @@ The PC port already has the debug controls behind `game.debug_mode`
 | Lucky chests | `AutoSetTreasureBox` (`ps2/src/dng_event.cpp`) | 10 dungeon chests in 100 hold two items, rather than 3. Same size: only two compare constants change. |
 | Fair rolls | `GetRandI` (`ps2/src/menucommon.cpp`) | Small random picks use `rand()`'s high bits. Retail's `rand() % 4` just counts 2, 3, 0, 1, so a synth's +4 chance lands on exactly every fourth roll and two stats can never both hit. One more instruction, which fits in the padding before `GetRandF`. |
 | Loot x3 | `_SET_DEAD_START` (`ps2/src/runscript_opcodes.cpp`) | The PS2 form of the PC port's `game.rea_loot_x3` (PR 3): monsters drop three times the money, their first item 1 in 2 (was 1 in 6) and their second item always (was 1 in 4). The changes only swap constants or drop a roll, so the unit does not grow. |
+| Wider pickup | `CPullItem::IsGet` (`ps2/src/dng_object.cpp`) | Money, items and badges come to the player from twice as far (the 20-unit base becomes 40). One float constant changes. The PC port has this as the REA line's Pickup roguelike pick. |
 | Debug controller unlocked | `CGamePad::DebugKeyLock` (`ps2/src/gamepad.cpp`) | Controller 2 is never locked. In retail its Circle button toggles `DebugFlag`, and L1 the performance meter. With `DebugFlag` on, pressing the right stick (R3) on controller 1 opens the dungeon debug menu (enemy loader, event runner, debug camera). |
 
 ## PC port

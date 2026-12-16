@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "common.h"
 
 #include "rea_backfloor.hpp"
@@ -495,6 +496,7 @@ int ReaBackFloorJesterFlags(int flags) { return (flags & ~kReaChestKindMask) | k
 
 void ReaBackFloorAdjustChest(int &flags, int item0, int num0, int &item1, int &num1) {
     const int depth = ReaBackFloorDepth();
+    CT_LOG_DEBUG(Dungeon, "rea: chest placed (depth {}, flags {:#x}, item {} x{})", depth, flags, item0, num0);
     if (depth <= 0) {
         return;
     }
@@ -592,7 +594,39 @@ void ReaBackFloorTestBegin(int stage, int floor) { Begin(stage, floor); }
 
 void ReaBackFloorFloorLoaded() { g_fall = {}; }
 
+// PL test hook (env only, off unless set): PL_TEST_CLOSEUP=K pins the K-th live monster (1-based) 70 units in
+// front of the player each field frame, for in-game close-up screenshots of monster packs.
+static void PlTestCloseupStep() {
+    static const int k = [] { const char *v = std::getenv("PL_TEST_CLOSEUP"); return v ? std::atoi(v) : 0; }();
+    if (k <= 0 || ActiveMonster == nullptr || MainChara__2 == nullptr || DngStatus.mode != DNG_STATUS_FIELD) {
+        return;
+    }
+    int n = 0;
+    for (int i = 0; i < PortMonsterActiveLimit() && i < MONSTER_ACTIVE_MAX; ++i) {
+        CActiveMonster *m = ActiveMonster->active[i];
+        if (!Alive(m) || ++n != k) {
+            continue;
+        }
+        float p[4], r[4], q[4];
+        MainChara__2->GetPosition(p);
+        MainChara__2->GetRotation(r);
+        // 0.0.0.13: 90 units ahead and 45 to the side so the player no longer hides it from the chase camera, turned to face the player.
+        const float s = std::sin(r[1]), c = std::cos(r[1]);
+        q[0] = p[0] + s * 90.0f + c * 45.0f; q[1] = p[1]; q[2] = p[2] + c * 90.0f - s * 45.0f; q[3] = 1.0f;
+        m->SetPosition(q);
+        float face[4] = {0.0f, std::atan2(p[0] - q[0], p[2] - q[2]), 0.0f, 0.0f};
+        m->SetRotation(face);
+        m->attack = 0;
+        static int logged = 0;
+        if ((logged++ % 300) == 0) {
+            std::fprintf(stderr, "pl: closeup monster id %d (slot %d)\n", m->monster_id, i);
+        }
+        return;
+    }
+}
+
 void ReaBackFloorTick() {
+    PlTestCloseupStep();
     if (On() && g_depth > 0 && MainChara__2 != nullptr && DngStatus.mode == DNG_STATUS_FIELD) {
         if (CBattleCharaInfo *info = GetBattleCharaInfo(); info != nullptr) {
             g_dead = info->GetNowHp_i() <= 0;
@@ -716,6 +750,13 @@ void ReaBackFloorDrawHud() {
 }
 
 void ReaBackFloorBeforeLoopInit(int loop_no, INIT_LOOP_ARG &arg) {
+    // PL test hook: PL_TEST_BACKFLOOR=N starts the first dungeon entry as back floor N (scripted checks only).
+    if (loop_no == LOOP_DUNGEON && g_depth == 0) {
+        if (const char *v = std::getenv("PL_TEST_BACKFLOOR"); v != nullptr && std::atoi(v) > 0) {
+            ReaBackFloorRestore(std::atoi(v), arg.floor_no, arg.map_no);
+            CT_LOG_INFO(Dungeon, "pl: PL_TEST_BACKFLOOR {} (test hook)", std::atoi(v));
+        }
+    }
     if (loop_no == LOOP_MENU) {
         return;
     }

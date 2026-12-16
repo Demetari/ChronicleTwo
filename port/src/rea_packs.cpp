@@ -1,4 +1,5 @@
 #include "rea_packs.hpp"
+#include <algorithm>
 
 #include <random>
 #include <system_error>
@@ -74,6 +75,28 @@ std::vector<std::filesystem::path> ReaPackDirectories() {
         if (std::filesystem::is_directory(root / name, error)) {
             directories.push_back(root / name);
         }
+    }
+    // PL-0.0.0.1 (Plunder & Lightning DC-merge lane): optional overlay packs, highest priority last. pl_dc1 holds
+    // converted Dark Cloud 1 content, pl_retheme the P&L re-theme (text, textures). Absent folders are skipped,
+    // so DC2 lanes that ship without them are unaffected.
+    if (!g_rea_force_retail && ConfigGet().rea_mod) {
+        for (const char *name : {"pl_dc1", "pl_retheme", "pl_systems"}) {
+            std::error_code error;
+            if (std::filesystem::is_directory(root / name, error)) {
+                directories.push_back(root / name);
+            }
+        }
+        // Original replacement asset packs: every rea_packs/pl_orig_* folder, sorted by name, loaded last (highest).
+        std::vector<std::filesystem::path> orig;
+        std::error_code                    scan_error;
+        for (const auto &entry : std::filesystem::directory_iterator(root, scan_error)) {
+            std::error_code entry_error;
+            if (entry.is_directory(entry_error) && entry.path().filename().string().rfind("pl_orig_", 0) == 0) {
+                orig.push_back(entry.path());
+            }
+        }
+        std::sort(orig.begin(), orig.end());
+        directories.insert(directories.end(), orig.begin(), orig.end());
     }
     return directories;
 }

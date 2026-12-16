@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "common.h"
 
 #include <cstdint>
@@ -57,6 +58,22 @@ struct Replacement {
 // message's last line, which holds the button prompts.
 constexpr Replacement kReplacements[] = {
     // English
+    // PL DRAFT - pending Rick/Lorekeeper: save-list chapter labels (0xC7F + chapter) re-themed as voyages.
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3199, .text = "Shore Leave"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3200, .text = "Voyage 1"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3201, .text = "Voyage 2"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3202, .text = "Voyage 3"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3203, .text = "Voyage 4"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3204, .text = "Voyage 5"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3205, .text = "Voyage 6"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3206, .text = "Voyage 7"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3207, .text = "Voyage 8"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3208, .text = "Voyage 9"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3209, .text = "Voyage 10"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 3210, .text = "Voyage's End"},
+    // PL DRAFT - pending Rick/Lorekeeper: costume select names the hero Plunder.
+    {.file = MesFile::kAllMenu, .language = 1, .id = 4600, .text = "Confirm Plunder's costume?"},
+    {.file = MesFile::kAllMenu, .language = 1, .id = 4601, .text = "Select Plunder's costume."},
     {.file = MesFile::kAllMenu, .language = 1, .id = 153,  .text = "You can only carry {FBFA} \"{FAF9}\".\nPress {FD07} to Move or use the\n\"Throw away\" command to tidy up."            },
     {.file = MesFile::kAllMenu, .language = 1, .id = 670,  .text = "View Album?"                                                                                                           },
     {.file = MesFile::kAllMenu, .language = 1, .id = 671,  .text = "No Album data was found."                                                                                              },
@@ -495,12 +512,49 @@ u16 *Lookup(short *table, int line_id) {
     return original;
 }
 
+// PL: the hero is Plunder (CANON, Rick). Rewrites "Maximilian" in any retail line to "Plunder".
+u16 *PlRename(u16 *line) {
+    if (line == nullptr) {
+        return line;
+    }
+    static const std::vector<std::uint16_t> from = Encode("Maximilian", nullptr);
+    static const std::vector<std::uint16_t> to   = Encode("Plunder", nullptr);
+    const std::size_t                       n    = from.size() - 1;
+    std::size_t                             len  = 0;
+    bool                                    hit  = false;
+    while (len < 8192 && line[len] != kCodeEnd) {
+        if (!hit && std::equal(from.begin(), from.begin() + n, line + len, [](auto a, auto b) { return a == b; })) {
+            hit = true;
+        }
+        ++len;
+    }
+    if (!hit || len >= 8192) {
+        return line;
+    }
+    std::vector<std::uint16_t> key(line, line + len + 1);
+    static std::map<std::vector<std::uint16_t>, std::vector<std::uint16_t> > renamed;
+    if (auto found = renamed.find(key); found != renamed.end()) {
+        return reinterpret_cast<u16 *>(found->second.data());
+    }
+    std::vector<std::uint16_t> out;
+    for (std::size_t i = 0; i <= len;) {
+        if (i + n <= len && std::equal(from.begin(), from.begin() + n, key.begin() + i)) {
+            out.insert(out.end(), to.begin(), to.end() - 1);
+            i += n;
+        } else {
+            out.push_back(key[i++]);
+        }
+    }
+    auto &stored = renamed[key] = std::move(out);
+    return reinterpret_cast<u16 *>(stored.data());
+}
+
 } // namespace
 
 PORT_OVERRIDE u16 *ClsMes::GetTextLineDataTop(int line_id) {
-    return Lookup(buff, line_id);
+    return PlRename(Lookup(buff, line_id));
 }
 
 PORT_OVERRIDE u16 *ClsMes::GetTextLineDataTop_system(int line_id) {
-    return Lookup(buff_system, line_id);
+    return PlRename(Lookup(buff_system, line_id));
 }

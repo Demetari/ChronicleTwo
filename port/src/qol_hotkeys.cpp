@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdlib>
 #include <format>
 #include <string>
 
@@ -122,6 +123,10 @@ void QolSetTurbo(bool on) {
 }
 
 bool QolTakeQuickSave() {
+    // PL test hook (env only, off unless set): PL_QUICKSAVE_AT=N requests one F5 quick save on the Nth poll.
+    static const int pl_qs_at = [] { const char *v = std::getenv("PL_QUICKSAVE_AT"); return v ? std::atoi(v) : 0; }();
+    static int pl_qs_polls = 0;
+    if (pl_qs_at > 0 && ++pl_qs_polls == pl_qs_at) { g_quick_save = true; CT_LOG_INFO(Main, "pl: PL_QUICKSAVE_AT test quick save requested"); }
     const bool take = g_quick_save;
     g_quick_save = false;
     return take;

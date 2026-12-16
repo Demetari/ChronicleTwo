@@ -125,6 +125,13 @@ struct Config : HostSettings {
     // game.rea_backfloor_pit: REA mod (PC port) 0.0.0.33: falling off a floor is a second way into its back floor
     // (it needs the same key as the pink "?" spot, or a floor whose back floor is already opened).
     bool rea_backfloor_pit = true;
+    // game.rea_pl_death_escape: Plunder & Lightning PL-0.0.0.2: fatal damage in a dungeon auto-uses an Escape Powder (if owned): back to town, half of the loot gained this run (items and Gilda since entering) is lost.
+    bool rea_pl_death_escape = true;
+    // game.rea_pl_jester_boost: PL-0.0.0.2: opening the jester chest (every 2nd back floor) also grants one permanent roguelike boost pick.
+    bool rea_pl_jester_boost = true;
+    // game.rea_pl_dodge: PL-0.0.0.19: R1+Square (the REA backflip) becomes a directional evade: with the left stick pushed
+    // Plunder turns away and flips toward the stick (stock backflip when locked on or the stick is idle), with i-frames.
+    bool rea_pl_dodge = true;
     // game.rea_roguelike: REA mod (PC port) 0.0.0.32: the one switch for the roguelike system: the level-up pick menu, the Character menu evolution list (Triangle / Y) and every pick's effect (Throw Speed, Attack Range, Attack Power, Stealth, Stack Size, Limit Break, Engineering). Off: none of it.
     bool rea_roguelike = true;
     // game.rea_aggro_scale: REA mod (PC port) 0.0.0.32: monsters' sight/aggro distance multiplier (1.0 retail, 2.5 default). Applied to the distance monster scripts read through GET_TARGET_DIST.

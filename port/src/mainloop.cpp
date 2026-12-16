@@ -65,6 +65,7 @@
 #include "vlgr_info.hpp"
 #include "rea_respawn.hpp"
 #include "rea_backfloor.hpp"
+#include "rea_pl.hpp"
 #include "rea_map_rotation.hpp"
 #include "dng_main.hpp"
 #include "savedata.hpp"
@@ -460,6 +461,7 @@ PORT_OVERRIDE void MainLoop() {
         PortCancelQuickChangeBanner();
         PortQuickLoadoutReset();
         ItemIcons3DReset();
+        ReaPlBeforeLoopInit(PortLoopNo);
         ReaBackFloorBeforeLoopInit(PortLoopNo, InitArg);
         ReaStashBeforeLoopInit(PortLoopNo);
         RecordCrashContext(PortLoopNo, InitArg);
@@ -558,6 +560,7 @@ PORT_OVERRIDE void MainLoop() {
             ReaRespawnTick();
             ReaPickupRescueTick();
             ReaBackFloorTick();
+            ReaPlTick();
             if (DngSaveData != nullptr && ReaMapRotationOn()) {
                 SV_CONFIG_OPTION *rea_cfg = DngSaveData->GetConfig();
                 if (rea_cfg != nullptr) rea_cfg->map = ReaMapConfigFix(rea_cfg->map);

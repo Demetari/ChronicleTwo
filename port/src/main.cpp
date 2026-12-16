@@ -330,6 +330,10 @@ int Run(int argc, const char **argv) {
         Usage(argv[0]);
     }
     PortAutosave = !options.headless && !GameHasJump() && options.input.empty();
+    if (const char *pl_save_test = std::getenv("PL_SAVE_TEST"); pl_save_test && pl_save_test[0] == '1') {
+        PortAutosave = true;  // PL test hook: autosave in scripted runs
+        std::fprintf(stderr, "pl: PL_SAVE_TEST autosave forced on\n");
+    }
     const char *fast = SettingsEnv("FAST_LOAD");
     GameSetFastLoad(options.fast_load || (fast && *fast && *fast != '0'));
     const char *skip_events = SettingsEnv("SKIP_EVENTS");

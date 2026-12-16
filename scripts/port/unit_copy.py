@@ -209,6 +209,8 @@ REA_DIFFICULTY_SEAMS = {
     "actionchara.cpp": [
         ("        if ((hit->param->hit_flags & DAMAGE_HIT_IGNORE_GUARD) != 0) {\n            guard_flag = false;",
          "        if ((hit->param->hit_flags & DAMAGE_HIT_IGNORE_GUARD) != 0 && !ReaGuardBlocksAll()) {\n            guard_flag = false;"),
+        ("            if (CheckEquipSetItem(ITEM_ID_RESURRECTION_POWDER) == 0) {\n                reaction = ACTION_REACTION_DEAD;",
+         "            if (CheckEquipSetItem(ITEM_ID_RESURRECTION_POWDER) == 0 && !ReaPlDeathEscape(battle)) {\n                reaction = ACTION_REACTION_DEAD;"),
         ("        battle->AddHp_Point(-damage, 0.0f);",
          "        damage = ReaPlayerHitApply(battle, hit, damage, guarded);"),
         ("damage_time = hit->param->stun_time * 2;", "damage_time = hit->param->stun_time * ReaStunMultiplier(2);"),

@@ -3,6 +3,10 @@
 #include "villagermngr.hpp"
 #include "vlgr_info.hpp"
 
+#include <algorithm>
+
+#include "rea_pl.hpp"
+
 // Retail walks place[alternative][time] and the output arrays with 4-byte strides.
 PORT_OVERRIDE int CVillagerMngr::GetAppearVlgr(int progress, int time, int map_no, int *villager_ids,
                                                CVillagerPlaceInfo **places) {
@@ -66,5 +70,39 @@ PORT_OVERRIDE int CVillagerMngr::GetAppearVlgr(int progress, int time, int map_n
         }
     }
 
+    // PL-0.0.0.18 (DRAFT): P&L towns have no schedule rows, so each placed house's residents stand by their house.
+    // The place copies the villager's first scheduled place (talk area, motion), standing still. PL_HOUSE_VILLAGERS=0 = off.
+    constexpr int kOutMax = 32;
+    int   house_ids[kOutMax];
+    float house_pos[kOutMax][4];
+    const int residents = ReaPlHouseResidents(house_ids, house_pos, kOutMax);
+    static CVillagerPlaceInfo pool[kOutMax];
+    CVillagerPlace *table = GetVlgrPlaceTable(&table_count);
+    for (int r = 0, used = 0; r < residents && found < kOutMax; r++) {
+        const int id = house_ids[r];
+        if (table == nullptr || id <= 0 || id >= table_count ||
+            std::find(villager_ids, villager_ids + found, id) != villager_ids + found) {
+            continue;
+        }
+        const CVillagerPlaceInfo *tmpl = nullptr;
+        const CVillagerPlace     &row = table[id];
+        for (int point = 0; point < row.prog_num && row.prog_info != nullptr && tmpl == nullptr; point++) {
+            for (const auto *alternative : row.prog_info[point].place) {
+                for (int t = 0; t < 2 && tmpl == nullptr; t++) {
+                    if (alternative[t] != nullptr) tmpl = alternative[t];
+                }
+            }
+        }
+        if (tmpl == nullptr) continue;
+        CVillagerPlaceInfo &place = pool[used++];
+        place = *tmpl;
+        for (int k = 0; k < 4; k++) place.pos[k] = house_pos[r][k];
+        place.map_no = map_no;
+        place.route = nullptr;
+        if (place.motion < 0) place.motion = VLGR_MOTION_STAND;
+        places[found] = &place;
+        villager_ids[found] = id;
+        found++;
+    }
     return found;
 }
